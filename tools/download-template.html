@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'sha256-${script_hash}'; base-uri 'none'; form-action 'none'">
+  <title>听书 ${version} · 下载正式版</title>
+  <link rel="icon" href="./logo.png" type="image/png">
+  <style>
+    :root {--ink:#152D48;--blue:#2459C5;--muted:#536981;--paper:#FAF9F5;--rule:#CFD8E3;
+      font:16px/1.65 "PingFang SC","Microsoft YaHei UI","Noto Sans CJK SC",sans-serif;
+      color:var(--ink);background:var(--paper);scrollbar-color:var(--muted) var(--paper);font-variant-numeric:tabular-nums}
+    * {box-sizing:border-box}
+    body,p,h1,h2 {margin:0}
+    main {width:min(calc(100% - 48px),640px);margin:auto;padding:64px 0}
+    header,article,footer,.flex {display:flex;align-items:center}
+    header,footer,article {justify-content:space-between}
+    .flex {gap:12px}
+    img {border-radius:12px}
+    strong {font-size:22px}
+    .serif {font-family:"Songti SC","STSong","SimSun",serif}
+    header {border-top:3px double currentColor;padding-top:16px}
+    header span {font-size:15px;font-weight:600;letter-spacing:.04em}
+    h1 {font-size:36px;line-height:1.35;letter-spacing:.04em;margin:48px 0 12px}
+    p,.small {color:var(--muted)}
+    section {margin-top:32px;border-top:1px solid currentColor}
+    article {padding:24px 0;gap:24px;border-bottom:1px solid var(--rule)}
+    h2 {font-size:21px;line-height:1.5;margin-bottom:4px}
+    h2 span {font-size:14px;font-weight:400;margin-left:12px;white-space:nowrap}
+    article p {font-size:15px}
+    a {color:var(--blue);text-underline-offset:4px;text-decoration-thickness:1px}
+    a:focus-visible {outline:3px solid var(--blue);outline-offset:4px}
+    a.download {display:flex;align-items:center;justify-content:center;gap:8px;background:var(--blue);color:white;
+      text-decoration:none;font-weight:600;min-height:48px;padding:8px 16px;min-width:144px;border-radius:12px;white-space:nowrap}
+    a.download:hover,a.download:active {background:var(--ink)}
+    footer {gap:16px;flex-wrap:wrap;margin-top:16px;font-size:14px}
+    footer a {padding:12px 0}
+    footer a:hover {color:var(--ink)}
+    ::selection {color:white;background:var(--blue)}
+    @media (max-width:560px) {
+      main {padding:32px 0}
+      article {align-items:stretch;flex-direction:column;gap:16px}
+      h1 {margin-top:32px;font-size:32px}
+      section {margin-top:24px}
+    }
+  </style>
+</head>
+<body>
+  <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="down" viewBox="0 0 24 24">
+      <path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+        d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3"/>
+    </symbol>
+  </svg>
+  <main>
+    <header>
+      <div class="flex"><img src="./logo.png" width="48" height="48" alt=""><strong class="serif">听书</strong></div>
+      <span>正式版 · ${version}</span>
+    </header>
+    <h1 class="serif">下载听书</h1>
+    <p><span id="choice">仅提供安卓和 iOS 安装包，请按手机系统选择。<br></span>更新时请保留旧版，避免丢失书架和收听进度。</p>
+    <section aria-label="安装包">
+      <article id="android">
+        <div>
+          <h2>Android<span class="small">ARM64</span></h2>
+          <p>下载后打开 APK，按系统提示覆盖安装。</p>
+        </div>
+        <a class="download" download href="./tingyou-android-release.apk" data-digest="${apk_sha}" aria-label="下载 Android 正式版 APK">
+          <svg width="20" height="20" aria-hidden="true"><use href="#down"/></svg>下载 APK
+        </a>
+      </article>
+      <article id="ios">
+        <div>
+          <h2>iOS<span class="small">未签名 · ${build}</span></h2>
+          <p>下载 IPA 后需自行签名安装。更新时请沿用原签名账号和应用标识。</p>
+        </div>
+        <a class="download" download href="./TingYou-unsigned-${version}-${build}.ipa" data-digest="${ipa_sha}" aria-label="下载 iOS 未签名 IPA">
+          <svg width="20" height="20" aria-hidden="true"><use href="#down"/></svg>下载 IPA
+        </a>
+      </article>
+    </section>
+    <footer>
+      <a id="checksum" href="./SHA256SUMS.txt" download>下载 SHA-256 校验值</a>
+      <a id="backup" href="https://github.com/tangxl00/tingshu/releases/tag/v${version}" rel="noreferrer">GitHub 备用下载</a>
+    </footer>
+  </main>
+  <script>
+    (() => {
+      const ua = navigator.userAgent || '';
+      const system = navigator.userAgentData?.platform || navigator.platform || '';
+      const ios = /iPhone|iPad|iPod/i.test(ua) ||
+        (/^Mac/i.test(system) && navigator.maxTouchPoints > 1);
+      const android = /Android/i.test(ua) || system === 'Android';
+      const checksum = document.getElementById('checksum');
+      const setDigest = links => {
+        const lines = links.map(link =>
+          link.dataset.digest + '  ' + link.getAttribute('href').slice(2) + '\n'
+        );
+        checksum.href = 'data:text/plain;charset=utf-8,' + encodeURIComponent(lines.join(''));
+      };
+      if (ios === android) {
+        setDigest([...document.querySelectorAll('a.download')]);
+        checksum.download = 'SHA256SUMS.txt';
+        return;
+      }
+      const platform = ios ? 'ios' : 'android';
+      const article = document.getElementById(platform);
+      const link = article.querySelector('a.download');
+      const filename = link.getAttribute('href').slice(2);
+      document.getElementById(ios ? 'android' : 'ios').remove();
+      document.getElementById('choice').remove();
+      document.getElementById('backup').href =
+        'https://github.com/tangxl00/tingshu/releases/download/v${version}/' + filename;
+      setDigest([link]);
+      checksum.download = filename + '.sha256';
+    })();
+  </script>
+</body>
+</html>
