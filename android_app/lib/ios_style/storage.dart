@@ -332,7 +332,9 @@ class LocalStore extends ChangeNotifier {
     // 清空前已打开的章节仍会定时、暂停和退后台写入，但不能重建历史。
     if (playbackRevision != null && playbackRevision != _historyRevision) {
       if (!isFavorite(record.key) ||
-          historyFor(record.key)?.hiddenFromHistory == false) return;
+          historyFor(record.key)?.hiddenFromHistory == false) {
+        return;
+      }
       record = record.hideFromHistory();
     }
     _histories.removeWhere((h) => h.key == record.key);
