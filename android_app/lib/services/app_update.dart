@@ -3,6 +3,7 @@ import 'package:dio/dio.dart';
 import '../core/app_meta.dart';
 import 'apk_installer.dart';
 import 'device_id.dart';
+import 'release_apk.dart';
 import 'required_update.dart';
 import 'source_config.dart';
 import 'usage_tracker.dart';
@@ -21,6 +22,8 @@ class UpdateResult {
     this.changelog,
     this.htmlUrl,
     this.apkUrl,
+    this.apkSize,
+    this.apkSha256,
     this.publishedAt,
   });
 
@@ -32,6 +35,8 @@ class UpdateResult {
   final String? changelog;
   final String? htmlUrl;
   final String? apkUrl;
+  final int? apkSize;
+  final String? apkSha256;
 
   /// Release 发布日期，格式 yyyy-MM-dd
   final String? publishedAt;
@@ -58,7 +63,7 @@ class UpdateResult {
 class DownloadMirrors {
   DownloadMirrors._();
 
-  /// 依次尝试的镜像前缀；拼接方式为 `前缀 + 原 GitHub 直链`。
+  /// 备用列表的显示顺序，自动模式由原生层比较实际下载速度。
   static const List<String> prefixes = <String>[
     'https://gh-proxy.com/',
     'https://ghproxy.net/',
@@ -148,14 +153,14 @@ class AppUpdate {
             'User-Agent': 'TingYou/${AppMeta.version}',
             ...stats,
           },
-          followRedirects: !own,
+          followRedirects: !own && apiUrl != _githubLatest,
           responseType: ResponseType.json,
           connectTimeout: const Duration(seconds: 10),
           receiveTimeout: const Duration(seconds: 10),
         ),
       );
-      if (own && (resp.statusCode != 200 || resp.redirects.isNotEmpty ||
-          resp.realUri.toString() != _ownLatest)) {
+      if ((own || apiUrl == _githubLatest) && (resp.statusCode != 200 ||
+          resp.redirects.isNotEmpty || resp.realUri.toString() != apiUrl)) {
         throw const FormatException('无效的更新来源');
       }
       final data = resp.data as Map;
@@ -222,6 +227,21 @@ class AppUpdate {
   static String get _downloadBase =>
       'https://github.com/$githubOwner/$githubRepo/releases/latest';
 
+  static const _githubLatest =
+      'https://api.github.com/repos/$githubOwner/$githubRepo/releases/latest';
+
+  /// 同版本优先采用有正式包、可信摘要的完整响应，避免旧入口缺摘要时重复查询。
+  static UpdateResult preferred(UpdateResult? best, UpdateResult candidate) {
+    if (best == null) return candidate;
+    final order = _compareVersion(candidate.latestVersion ?? '', best.latestVersion ?? '');
+    if (order != 0) return order > 0 ? candidate : best;
+    if (candidate.apkUrl != null && (best.apkUrl == null ||
+        (best.apkSha256 == null && candidate.apkSha256 != null))) {
+      return candidate;
+    }
+    return best;
+  }
+
   /// v2.2.1：对齐「读书」双保险——遍历全部 API 源，取版本最高者。
   ///
   /// 中转源（云函数）元数据可能滞后；只看首个成功源会把新版本误判为「已是最新」。
@@ -248,16 +268,10 @@ class AppUpdate {
         if (data['gateway'] != null) {
           await GatewayConfigStore.apply(data['gateway']);
         }
-        String? apkUrl;
-        final assets = data['assets'] as List? ?? const [];
-        for (final a in assets) {
-          final m = a as Map?;
-          final name = '${m?['name'] ?? ''}';
-          if (name.endsWith('.apk')) {
-            apkUrl = '${m?['browser_download_url'] ?? ''}';
-            break;
-          }
-        }
+        final apk = ReleaseApk.parse(
+          data,
+          trusted: apiUrl == _ownLatest || apiUrl == _githubLatest,
+        );
         final tag = '${data['tag_name'] ?? ''}';
         final published = '${data['published_at'] ?? ''}';
         final candidate = UpdateResult(
@@ -266,14 +280,12 @@ class AppUpdate {
           latestName: '${data['name'] ?? ''}',
           changelog: '${data['body'] ?? ''}'.trim(),
           htmlUrl: '${data['html_url'] ?? _downloadBase}',
-          apkUrl: apkUrl?.isEmpty == true ? null : apkUrl,
+          apkUrl: apk?.url,
+          apkSize: apk?.size,
+          apkSha256: apk?.sha256,
           publishedAt: published.length >= 10 ? published.substring(0, 10) : null,
         );
-        final cv = candidate.latestVersion ?? '';
-        final bv = best?.latestVersion ?? '';
-        if (best == null || _compareVersion(cv, bv) > 0) {
-          best = candidate;
-        }
+        best = preferred(best, candidate);
       } catch (_) {
         continue;
       }

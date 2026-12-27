@@ -1,19 +1,16 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
-import 'package:share_plus/share_plus.dart';
 
 import '../core/app_meta.dart';
-import '../services/apk_installer.dart';
 import '../services/app_icon_service.dart';
 import '../services/app_update.dart';
 import '../services/auto_update_checker.dart';
 import '../services/feedback_service.dart';
-import '../services/browser.dart';
 import '../services/wuyu_gateway.dart';
+import 'apk_update_actions.dart';
 import 'existing_books.dart';
 import 'cache_cleaner.dart';
 import 'disclaimer_screen.dart';
@@ -571,135 +568,16 @@ class _MineScreenState extends State<MineScreen> {
 }
 
 /// 自动检测在「我的」页内展示，手动检查使用相同的内容和安装流程。
-class OptionalUpdatePanel extends StatefulWidget {
+class OptionalUpdatePanel extends StatelessWidget {
   const OptionalUpdatePanel({super.key, required this.info, required this.onDismiss});
 
   final UpdateResult info;
   final VoidCallback onDismiss;
 
   @override
-  State<OptionalUpdatePanel> createState() => _OptionalUpdatePanelState();
-}
-
-class _OptionalUpdatePanelState extends State<OptionalUpdatePanel> {
-  int _mirrorIndex = 0;
-  bool _installing = false;
-
-  void _toast(BuildContext context, String message) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
-  }
-
-  /// v2.5.4：主按钮恢复应用内下载 + 拉起系统安装器（安卓先做，iOS 仍跳浏览器）。
-  /// 复用 v2.2.1 落地的 tingyou/apk_installer Channel；镜像切换仍生效。
-  /// 下载/安装失败回退浏览器直链，再失败回退分享直链。
-  Future<void> _downloadAndInstall(UpdateResult info) async {
-    final candidates = info.apkCandidates;
-    if (candidates.isEmpty) return;
-    final idx = _mirrorIndex.clamp(0, candidates.length - 1).toInt();
-    final url = candidates[idx];
-
-    // 非 Android（或 Channel 不可用）回退浏览器直链。
-    if (!ApkInstaller.isSupported) {
-      final ok = await Browser.open(url);
-      if (!ok) await SharePlus.instance.share(ShareParams(text: url));
-      return;
-    }
-
-    // Android 8+ 未知来源权限：未授权先引导设置页，用户返回后需再次点击。
-    if (!await ApkInstaller.canInstallUnknownApps()) {
-      await ApkInstaller.openInstallSettings();
-      if (mounted) _toast(context, '请先允许「安装未知应用」，再点立即更新');
-      return;
-    }
-
-    if (!mounted || _installing) return;
-    setState(() => _installing = true);
-    try {
-      final dl = await ApkInstaller.download(url: url);
-      if (!mounted) return;
-      final res = await ApkInstaller.install(dl.path);
-      if (res.needPermission) {
-        if (mounted) _toast(context, '授权「安装未知应用」后，再点立即更新');
-        return;
-      }
-      if (res.installed) {
-        if (mounted) _toast(context, '已拉起安装，请确认完成更新');
-        return;
-      }
-      throw Exception(res.message ?? 'install failed');
-    } catch (e) {
-      if (!mounted) return;
-      // 下载/安装失败：回退浏览器直链，再失败回退分享。
-      final ok = await Browser.open(url);
-      if (!ok) await SharePlus.instance.share(ShareParams(text: url));
-    } finally {
-      if (mounted) setState(() => _installing = false);
-    }
-  }
-
-  /// v2.2.1：GitHub 备用直链（读书：中转不可用时用户主动选择）。
-  Future<void> _openGithubAsset(UpdateResult info) async {
-    final url = info.apkUrl;
-    if (url == null || url.isEmpty) return;
-    final ok = await Browser.open(url);
-    if (!ok) await SharePlus.instance.share(ShareParams(text: url));
-  }
-
-  Future<void> _alternate() async {
-    final info = widget.info;
-    final candidates = info.apkCandidates;
-    if (candidates.isEmpty) return;
-    final idx = _mirrorIndex.clamp(0, candidates.length - 1).toInt();
-    final choice = await showModalBottomSheet<int>(
-      context: context,
-      builder: (sheet) => SafeArea(
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (final entry in candidates.indexed)
-                ListTile(
-                  leading: const Icon(Icons.system_update_rounded),
-                  title: Text(entry.$1 == candidates.length - 1
-                      ? '原始下载地址' : '加速下载 ${entry.$1 + 1}'),
-                  subtitle: Text(Uri.tryParse(entry.$2)?.host ?? ''),
-                  trailing: idx == entry.$1 ? const Icon(Icons.check) : null,
-                  onTap: () => Navigator.pop(sheet, entry.$1),
-                ),
-              const Divider(),
-              ListTile(
-                leading: const Icon(Icons.open_in_browser),
-                title: const Text('GitHub 备用直链'),
-                onTap: () => Navigator.pop(sheet, -1),
-              ),
-              ListTile(
-                leading: const Icon(Icons.copy_outlined),
-                title: const Text('复制下载链接'),
-                onTap: () => Navigator.pop(sheet, -2),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-    if (!mounted || choice == null) return;
-    if (choice == -1) {
-      await _openGithubAsset(info);
-    } else if (choice == -2) {
-      await Clipboard.setData(ClipboardData(text: candidates[idx]));
-      if (mounted) _toast(context, '已复制下载链接');
-    } else {
-      setState(() => _mirrorIndex = choice);
-      await _downloadAndInstall(info);
-    }
-  }
-
-  @override
   Widget build(BuildContext context) {
     final colors = UpdatePalette(context);
-    final info = widget.info;
     final notes = info.changelog?.trim() ?? '';
-    final canInstall = info.apkCandidates.isNotEmpty;
     return Container(
       color: colors.background,
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
@@ -724,15 +602,14 @@ class _OptionalUpdatePanelState extends State<OptionalUpdatePanel> {
               ],
             ),
           ),
-          const SizedBox(height: 48),
-          if (!canInstall)
-            Text('安装包暂未就绪，请稍后重新检查。', style: colors.body, textAlign: TextAlign.center),
-          UpdateActions(
-            primaryLabel: _installing ? '正在下载安装…' : '立即更新',
-            onInstall: !canInstall || _installing ? null : () => _downloadAndInstall(info),
-            onAlternate: !canInstall || _installing ? null : _alternate,
+          const SizedBox(height: 24),
+          ApkUpdateActions(
+            version: info.latestVersion,
+            directUrl: info.apkUrl,
+            expectedSize: info.apkSize,
+            sha256: info.apkSha256,
             finalLabel: '暂不更新',
-            onFinal: widget.onDismiss,
+            onFinal: onDismiss,
           ),
         ],
       ),

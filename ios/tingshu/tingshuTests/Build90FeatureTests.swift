@@ -70,7 +70,7 @@ final class Build90FeatureTests: XCTestCase {
     }
 
     func testAndroidTriButtonPanel() throws {
-        let src = try Self.source("../../android_app/lib/ios_style/mine_screen.dart")
+        let src = try Self.source("../../android_app/lib/ios_style/apk_update_actions.dart")
         XCTAssertTrue(src.contains("const Text('GitHub 备用直链')"), "须有 GitHub 备用直链按钮")
         XCTAssertTrue(src.contains("primaryLabel: _installing ? '正在下载安装…' : '立即更新'"), "须有立即更新主按钮")
     }
@@ -94,8 +94,8 @@ final class Build90FeatureTests: XCTestCase {
         XCTAssertTrue(svc.contains("MethodChannel('tingyou/apk_installer')"), "Dart 服务须绑定同一 Channel")
         XCTAssertTrue(svc.contains("Future<({String path, int size})> download"), "须封装 download")
         XCTAssertTrue(svc.contains("Future<ApkInstallResult> install"), "须封装 install")
-        let mine = try Self.source("../../android_app/lib/ios_style/mine_screen.dart")
-        // v2.5.4：主按钮恢复应用内下载安装；浏览器直链保留作失败兜底
+        let mine = try Self.source("../../android_app/lib/ios_style/apk_update_actions.dart")
+        // 主按钮应用内下载安装，浏览器只用于用户明确选择的备用下载。
         XCTAssertTrue(mine.contains("ApkInstaller.download("), "主按钮须走原生下载")
         XCTAssertTrue(mine.contains("ApkInstaller.install("), "主按钮须走原生安装")
         XCTAssertTrue(mine.contains("Browser.open(url)"), "浏览器直链保留作失败兜底")

@@ -78,6 +78,16 @@ flutter {
 }
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
     // v2.2.1：应用内安装 APK 需要 FileProvider（androidx.core）
     implementation("androidx.core:core-ktx:1.13.1")
+}
+
+// 正式包必须通过原生下载器测试，覆盖 Flutter 测试无法执行的网络及文件逻辑。
+tasks.matching { it.name == "assembleRelease" }.configureEach {
+    dependsOn("testReleaseUnitTest")
+}
+
+tasks.withType<Test>().configureEach {
+    testLogging { events("passed", "failed", "skipped") }
 }

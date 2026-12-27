@@ -2,10 +2,12 @@ import 'dart:io' show Platform;
 
 import 'package:flutter/services.dart';
 
+import 'release_apk.dart';
+
 /// v2.2.1：应用内直接下载并安装 APK，对齐「读书」UpdaterPlugin 的两步法。
 ///
 /// 原生层在 MainActivity 注册 `tingyou/apk_installer` Channel：
-/// - download(url, fileName) -> {path, size}，后台线程下载到外部私有目录；
+/// - download 只尝试传入的线路，校验成功后返回 {path, size}；
 /// - install(path) -> {installed} 或 {needPermission}（Android 8+ 引导授权未知来源）。
 ///
 /// 仅 Android 支持；iOS（IPA 未签名）由调用方跳浏览器自签，不走本服务。
@@ -37,15 +39,29 @@ class ApkInstaller {
     return await _channel.invokeMethod<bool>('supportsOfficialRelease') ?? false;
   }
 
-  /// 下载 APK 到应用私有目录，返回本地路径与字节数。
-  /// 失败抛 [PlatformException]，由调用方决定是否回退浏览器直链。
+  /// 摘要只从原始正式包获取。指定单条线路时，原生下载器不能换到其他线路。
   static Future<({String path, int size})> download({
-    required String url,
+    required String directUrl,
+    required List<String> urls,
+    required String expectedVersion,
+    int? expectedSize,
+    String? sha256,
     String fileName = 'tingyou-update.apk',
   }) async {
+    if (urls.isEmpty || expectedVersion.isEmpty) {
+      throw PlatformException(code: 'MISSING_URL', message: '安装包信息不完整');
+    }
+    final digest = await ReleaseApk.resolveSha256(directUrl, expectedSize, sha256);
     final res = await _channel.invokeMapMethod<String, dynamic>(
       'download',
-      <String, dynamic>{'url': url, 'fileName': fileName},
+      <String, dynamic>{
+        'url': urls.first,
+        'urls': urls,
+        'fileName': fileName,
+        'expectedVersion': expectedVersion,
+        'expectedSize': ?expectedSize,
+        'sha256': ?digest,
+      },
     );
     if (res == null) {
       throw PlatformException(
@@ -55,10 +71,10 @@ class ApkInstaller {
     }
     final path = res['path'] as String? ?? '';
     final size = (res['size'] as num?)?.toInt() ?? 0;
-    if (path.isEmpty) {
+    if (path.isEmpty || size <= 0 || (expectedSize != null && size != expectedSize)) {
       throw PlatformException(
-        code: 'DOWNLOAD_FAILED',
-        message: '下载路径为空',
+        code: 'INVALID_APK',
+        message: '安装包不完整',
       );
     }
     return (path: path, size: size);
@@ -66,12 +82,12 @@ class ApkInstaller {
 
   /// 拉起系统安装器。needPermission=true 表示已打开授权设置页，
   /// 用户返回后需再次调用 install。
-  static Future<ApkInstallResult> install(String path, {String? expectedVersion}) async {
+  static Future<ApkInstallResult> install(String path, {required String expectedVersion}) async {
     final res = await _channel.invokeMapMethod<String, dynamic>(
       'install',
       <String, dynamic>{
         'path': path,
-        'expectedVersion': ?expectedVersion,
+        'expectedVersion': expectedVersion,
       },
     );
     return ApkInstallResult(

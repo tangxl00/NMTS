@@ -4,6 +4,7 @@ import 'dart:io' show HttpDate;
 import 'package:flutter/foundation.dart';
 
 import '../core/app_meta.dart';
+import 'release_apk.dart';
 
 /// 仅自有 HTTPS 接口保留响应头。其他来源可提示普通更新，不能触发拦截。
 class ReleaseResponse {
@@ -39,14 +40,15 @@ class ReleaseResponse {
 
 /// 仅从同一份正式发布响应提取门槛、时间和安装包，不能与其他源拼接。
 class RequiredUpdate {
-  const RequiredUpdate._(this.version, this.minimum, this.apkUrl, this.apkSize);
+  const RequiredUpdate._(this.version, this.minimum, this.apkUrl, this.apkSize, this.apkSha256);
 
   final String version;
   final String minimum;
   final String apkUrl;
   final int apkSize;
+  final String? apkSha256;
 
-  static const _apk = 'tingyou-android-release.apk';
+  static const _apk = ReleaseApk.name;
   static final _version = RegExp(r'^(?:0|[1-9][0-9]{0,4})(?:\.(?:0|[1-9][0-9]{0,4})){2}$');
   static final _utc = RegExp(
     r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z$',
@@ -128,7 +130,7 @@ class RequiredUpdate {
       final size = asset['size'];
       if (size is! int || size <= 0) continue;
       return (
-        update: RequiredUpdate._(version, minimum, url, size),
+        update: RequiredUpdate._(version, minimum, url, size, ReleaseApk.parseDigest(asset['digest'])),
         remaining: enforceAt.difference(server),
       );
     }

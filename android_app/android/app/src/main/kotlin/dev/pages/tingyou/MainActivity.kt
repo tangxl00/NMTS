@@ -382,117 +382,82 @@ class MainActivity : AudioServiceActivity() {
             }
         }
 
-        // v2.2.1：应用内直接下载并安装 APK（对齐「读书」UpdaterPlugin）
-        // download 在后台线程下载到 getExternalFilesDir("downloads")；
-        // install 用 FileProvider 授予临时读权限后拉起系统安装器。
+        // 下载、续传和签名校验均在后台执行。只向系统安装器共享已验证的私有文件。
+        val updateDir = File(cacheDir, "downloads/updates")
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             "tingyou/apk_installer",
         ).setMethodCallHandler { call, result ->
             when (call.method) {
                 "download" -> {
-                    val url = call.argument<String>("url")
-                    val fileName = call.argument<String>("fileName") ?: "tingyou-update.apk"
-                    if (url.isNullOrBlank()) {
-                        result.error("MISSING_URL", "missing url", null)
-                        return@setMethodCallHandler
-                    }
-                    java.util.concurrent.Executors.newSingleThreadExecutor().execute {
+                    ApkVerifier.worker.execute {
                         try {
-                            var dir = getExternalFilesDir("downloads")
-                            if (dir == null) dir = File(cacheDir, "downloads")
-                            if (!dir.exists() && !dir.mkdirs()) {
-                                throw java.io.IOException("cannot create download directory")
-                            }
-                            val out = File(dir, fileName)
-                            if (out.exists() && !out.delete()) {
-                                throw java.io.IOException("cannot replace existing update file")
-                            }
-                            val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
-                            conn.requestMethod = "GET"
-                            conn.connectTimeout = 20000
-                            conn.readTimeout = 60000
-                            conn.instanceFollowRedirects = true
-                            val code = conn.responseCode
-                            if (code < 200 || code >= 300) {
-                                throw java.io.IOException("HTTP $code")
-                            }
-                            conn.inputStream.use { input ->
-                                java.io.FileOutputStream(out).use { fos ->
-                                    val buffer = ByteArray(8192)
-                                    var read: Int
-                                    while (input.read(buffer).also { read = it } > 0) {
-                                        fos.write(buffer, 0, read)
-                                    }
-                                }
-                            }
-                            val path = out.absolutePath
-                            val size = out.length()
+                            val url = requireNotNull(call.argument<String>("url"))
+                            val request = ApkRequest(
+                                version = requireNotNull(call.argument<String>("expectedVersion")),
+                                urls = (listOf(url) + call.argument<List<String>>("urls").orEmpty()).distinct(),
+                                size = call.argument<Number>("expectedSize")?.toLong(),
+                                sha256 = call.argument<String>("sha256"),
+                                fileName = call.argument<String>("fileName") ?: "tingyou-update.apk",
+                            )
+                            val file = ApkDownload(updateDir, { apk, version ->
+                                ApkVerifier.valid(applicationContext, apk, version)
+                            }).download(request)
                             runOnUiThread {
-                                result.success(mapOf("path" to path, "size" to size))
+                                result.success(mapOf("path" to file.absolutePath, "size" to file.length()))
                             }
-                        } catch (e: Exception) {
-                            val message = e.message ?: e.toString()
-                            runOnUiThread { result.error("DOWNLOAD_FAILED", message, null) }
+                        } catch (_: Exception) {
+                            runOnUiThread { result.error("DOWNLOAD_FAILED", "APK download failed", null) }
                         }
                     }
                 }
 
                 "install" -> {
-                    val path = call.argument<String>("path")
-                    if (path.isNullOrBlank()) {
-                        result.error("MISSING_PATH", "missing path", null)
-                        return@setMethodCallHandler
-                    }
-                    try {
-                        val file = File(path)
-                        if (!file.exists()) {
-                            result.error("FILE_NOT_FOUND", "update file not found", null)
-                            return@setMethodCallHandler
-                        }
-                        // 拦截页的镜像下载必须是预期版本的当前应用。系统安装器再校验签名。
-                        val expected = call.argument<String>("expectedVersion")
-                        if (expected != null) {
-                            @Suppress("DEPRECATION")
-                            val archive = packageManager.getPackageArchiveInfo(path, 0)
-                            if (archive == null || archive.packageName != packageName ||
-                                archive.versionName != expected) {
-                                result.error("INVALID_APK", "unexpected app or version", null)
-                                return@setMethodCallHandler
+                    val file = File(call.argument<String>("path").orEmpty())
+                    val version = call.argument<String>("expectedVersion").orEmpty()
+                    ApkVerifier.worker.execute {
+                        val valid = file.parentFile == updateDir && file.isFile &&
+                            file.name.startsWith("$version-") && !file.name.endsWith(".part.apk") &&
+                            ApkVerifier.valid(applicationContext, file, version)
+                        runOnUiThread {
+                            if (!valid) {
+                                result.error("INVALID_APK", "Unexpected APK, version or signer", null)
+                                return@runOnUiThread
                             }
-                        }
-                        // Android 8+：安装未知来源应用需用户授权，先引导到设置页
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-                            !packageManager.canRequestPackageInstalls()
-                        ) {
                             try {
-                                startActivity(
-                                    Intent(
-                                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                                        Uri.parse("package:$packageName"),
-                                    ),
+                                // Android 8+：安装未知来源应用需用户授权，先引导到设置页
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                                    !packageManager.canRequestPackageInstalls()
+                                ) {
+                                    try {
+                                        startActivity(
+                                            Intent(
+                                                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                                Uri.parse("package:$packageName"),
+                                            ),
+                                        )
+                                    } catch (_: Exception) {
+                                        // 部分 TV/定制 ROM 无该设置页，忽略后仍尝试安装
+                                    }
+                                    result.success(mapOf("needPermission" to true))
+                                    return@runOnUiThread
+                                }
+                                val uri = androidx.core.content.FileProvider.getUriForFile(
+                                    this,
+                                    "$packageName.fileprovider",
+                                    file,
                                 )
-                            } catch (_: Exception) {
-                                // 部分 TV/定制 ROM 无该设置页，忽略后仍尝试安装
+                                val intent = Intent(Intent.ACTION_VIEW).apply {
+                                    setDataAndType(uri, "application/vnd.android.package-archive")
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                startActivity(intent)
+                                result.success(mapOf("installed" to true))
+                            } catch (e: Exception) {
+                                result.error("INSTALL_FAILED", e.message, null)
                             }
-                            result.success(mapOf("needPermission" to true))
-                            return@setMethodCallHandler
                         }
-                        val uri = androidx.core.content.FileProvider.getUriForFile(
-                            this,
-                            "$packageName.fileprovider",
-                            file,
-                        )
-                        val intent = Intent(Intent.ACTION_VIEW).apply {
-                            setDataAndType(uri, "application/vnd.android.package-archive")
-                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        }
-                        startActivity(intent)
-                        result.success(mapOf("installed" to true))
-                    } catch (e: Exception) {
-                        val message = e.message ?: e.toString()
-                        result.error("INSTALL_FAILED", message, null)
                     }
                 }
 

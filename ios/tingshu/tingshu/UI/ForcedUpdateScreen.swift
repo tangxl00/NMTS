@@ -16,8 +16,10 @@ struct UpdatePromptStyle {
 }
 
 struct UpdatePrimaryLabel: View {
+    var checkingRoutes = false
+
     var body: some View {
-        Text("立即更新")
+        Text(checkingRoutes ? "正在选择线路…" : "立即更新")
             .font(.headline)
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity, minHeight: 51)
@@ -68,15 +70,8 @@ struct ForcedUpdateScreen: View {
 
     private var actions: some View {
         VStack(spacing: 0) {
-            Link(destination: update.primaryURL) { UpdatePrimaryLabel() }
-                .accessibilityIdentifier("forcedUpdate.download")
-                .padding(.bottom, 8)
-            Link(destination: update.directURL) {
-                Text("备用下载")
-                    .foregroundStyle(style.link)
-                    .frame(maxWidth: .infinity, minHeight: 50)
-                    .contentShape(Rectangle())
-            }
+            IPAUpdateActions(info: update)
+                .id(update.directURL)
             Button {
                 Task { await gate.refresh() }
             } label: {

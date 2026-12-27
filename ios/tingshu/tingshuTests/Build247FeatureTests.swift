@@ -30,18 +30,21 @@ final class Build247FeatureTests: XCTestCase {
             .contains("UIActivityViewController"))
     }
 
-    // MARK: - 2. Android 主按钮跳浏览器
+    // MARK: - 2. Android 下载验包和显式备用入口
 
     func testAndroidMainButtonInstallsInApp() throws {
-        let mine = try Self.source("../../android_app/lib/ios_style/mine_screen.dart")
+        for path in ["mine_screen.dart", "required_update_screen.dart"] {
+            XCTAssertTrue(try Self.source("../../android_app/lib/ios_style/" + path).contains("ApkUpdateActions("))
+        }
+        let mine = try Self.source("../../android_app/lib/ios_style/apk_update_actions.dart")
         XCTAssertTrue(mine.contains("ApkInstaller.download("), "主按钮须应用内下载")
         XCTAssertTrue(mine.contains("ApkInstaller.install("), "主按钮须拉起系统安装器")
         XCTAssertTrue(mine.contains("ApkInstaller.canInstallUnknownApps()"), "须检查未知来源权限")
         XCTAssertTrue(mine.contains("ApkInstaller.openInstallSettings()"), "须引导未知来源授权")
         XCTAssertTrue(mine.contains("_installing"), "须有安装中态")
-        XCTAssertTrue(mine.contains("_mirrorIndex.clamp"), "须按选中镜像取直链")
-        XCTAssertTrue(mine.contains("Browser.open(url)"), "失败须回退浏览器直链")
-        XCTAssertTrue(mine.contains("Clipboard.setData(ClipboardData(text: candidates[idx]))"), "保留复制直链兜底")
+        XCTAssertTrue(mine.contains("selected == null ? candidates : [selected]"), "手选线路只传一条")
+        XCTAssertTrue(mine.contains("choice == _Alternate.browser"), "允许用户主动选择浏览器")
+        XCTAssertTrue(mine.contains("Clipboard.setData(ClipboardData(text: link))"), "保留复制直链兜底")
         // Channel 代码保留供存量
         XCTAssertTrue(try Self.source("../../android_app/android/app/src/main/kotlin/dev/pages/tingyou/MainActivity.kt")
             .contains("\"tingyou/apk_installer\""), "原生 Channel 保留供存量")
@@ -52,8 +55,8 @@ final class Build247FeatureTests: XCTestCase {
     func testHintTextUpdatedBothPlatforms() throws {
         let ios = try Self.source("tingshu/UI/Mine/MineScreen.swift")
         XCTAssertFalse(ios.contains("v2.4.7 起"), "更新提示不得含过时版本号")
-        let and = try Self.source("../../android_app/lib/ios_style/mine_screen.dart")
-        XCTAssertTrue(and.contains("Icons.system_update_rounded"), "Android 主按钮图标须体现安装")
+        let and = try Self.source("../../android_app/lib/ios_style/apk_update_actions.dart")
+        XCTAssertTrue(and.contains("自动测速"), "Android 更新页应显示自动测速选项")
     }
 
     // MARK: - 4. 版本号

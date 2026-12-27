@@ -17,10 +17,6 @@ struct MineScreen: View {
     private var updateStyle: UpdatePromptStyle { UpdatePromptStyle(scheme: updateScheme) }
     /// 自动检测结果在「我的」页只自动展开一次，避免每次进页重复打云函数。
     @State private var didAutoPresentUpdate = false
-    // v2.0.6：下载镜像选择（0 = 首选镜像，最后一个 = 原直链）
-    @State private var mirrorIndex = 0
-    // v2.4.7：主按钮改为跳浏览器打开选中镜像直链；复制下载链接仍作兜底。
-    @State private var copiedDownloadLink = false
     @State private var showingMessage = false
     @State private var updateMessage = ""
     // v2.4.2：「暂不更新」仅当次启动有效——重新进入 App 后失效，正常提示新版本。
@@ -225,7 +221,6 @@ struct MineScreen: View {
                 updateAvailableVersion = info.displayVersion
                 // v2.4.2：「暂不更新」仅当次有效——同版本本次启动内不再弹卡片，
                 // 也不弹「已暂不更新」提醒窗（用户反馈重复打扰）。
-                copiedDownloadLink = false
                 showUpdateDialog = dismissedVersion != info.displayVersion
             } else {
                 showUpdateDialog = false
@@ -304,74 +299,6 @@ struct MineScreen: View {
         }
     }
 
-    @MainActor
-    private func openDownload(for info: UpdateInfo) {
-        // v2.4.7：主按钮直接跳浏览器打开当前选中镜像的 IPA 直链。
-        // 镜像切换仍生效（首选镜像在前、原直链兜底）；复制下载链接保留作兜底。
-        let candidates = info.ipaCandidates
-        let link = candidates.indices.contains(mirrorIndex)
-            ? candidates[mirrorIndex]
-            : (info.ipaUrl ?? info.htmlUrl)
-        guard !link.isEmpty, let u = URL(string: link) else {
-            updateMessage = "无可用的 iOS 安装包下载链接，请稍后重试"
-            showingMessage = true
-            return
-        }
-        showUpdateDialog = false
-        UIApplication.shared.open(u)
-    }
-
-    /// v2.4.3：复制当前选中镜像的直链，供用户在自签工具/下载器中手动粘贴。
-    private func copyDownloadLink(_ info: UpdateInfo) {
-        let candidates = info.ipaCandidates
-        let target = candidates.indices.contains(mirrorIndex)
-            ? candidates[mirrorIndex]
-            : (info.ipaDownloadURL ?? info.ipaUrl ?? "")
-        guard !target.isEmpty else { return }
-        UIPasteboard.general.string = target
-        copiedDownloadLink = true
-    }
-
-    /// 备用入口同时提供 GitHub 原直链、镜像选择和复制，主操作保持一键下载。
-    private func alternateDownloads(_ info: UpdateInfo) -> some View {
-        let candidates = info.ipaCandidates
-        return Menu {
-            Button {
-                let link = info.ipaUrl ?? info.htmlUrl
-                if let u = URL(string: link) {
-                    showUpdateDialog = false
-                    UIApplication.shared.open(u)
-                }
-            } label: {
-                Text("GitHub 备用直链")
-            }
-            if !candidates.isEmpty {
-                Picker("下载源", selection: $mirrorIndex) {
-                    ForEach(candidates.indices, id: \.self) { index in
-                        Text(index == candidates.count - 1 ? "原直链" : "加速镜像 \(index + 1)")
-                            .tag(index)
-                    }
-                }
-                Button {
-                    copyDownloadLink(info)
-                } label: {
-                    Label(copiedDownloadLink ? "已复制下载链接" : "复制下载链接",
-                          systemImage: copiedDownloadLink ? "checkmark.circle.fill" : "doc.on.doc")
-                }
-            }
-            if let page = URL(string: info.htmlUrl) {
-                Link("查看发布说明", destination: page)
-            }
-        } label: {
-            Text("备用下载")
-                .foregroundStyle(updateStyle.link)
-                .frame(maxWidth: .infinity, minHeight: 50)
-                .contentShape(Rectangle())
-        }
-        .accessibilityHint("切换下载源或复制 IPA 下载链接，下载后需自签安装。")
-        .onChange(of: mirrorIndex) { _, _ in copiedDownloadLink = false }
-    }
-
     /// 宽限期使用原来的页内卡片。长发布说明可在卡片内滚动，按钮始终紧随其后。
     private func updateDialog(_ info: UpdateInfo) -> some View {
         VStack(spacing: 0) {
@@ -404,10 +331,8 @@ struct MineScreen: View {
             .padding(.top, 28)
 
             VStack(spacing: 0) {
-                Button { openDownload(for: info) } label: { UpdatePrimaryLabel() }
-                    .accessibilityHint("在浏览器下载 IPA，下载后需自签安装。")
-                    .padding(.bottom, 8)
-                alternateDownloads(info)
+                IPAUpdateActions(info: info)
+                    .id(info.ipaUrl)
                 Button {
                     dismissedVersion = info.displayVersion
                     showUpdateDialog = false
@@ -446,6 +371,111 @@ struct MineScreen: View {
         let m = (sec % 3600) / 60
         if h > 0 { return "\(h)小时\(m)分" }
         return "\(m)分钟"
+    }
+}
+
+/// 普通与强制更新共用。仅用户点下载或复制时才发起选线，检查更新本身不耗测速流量。
+struct IPAUpdateActions: View {
+    let info: any IPADownloadSource
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.scenePhase) private var phase
+    @State private var mirrorIndex = IPADownloadRoutes.automatic
+    @State private var pending: Task<Void, Never>?
+    @State private var message = ""
+
+    private func label(_ index: Int) -> String {
+        let candidates = info.ipaCandidates
+        guard candidates.indices.contains(index) else { return "自动选线" }
+        if index == candidates.count - 1 { return "GitHub 直链" }
+        return URL(string: candidates[index])?.host ?? "加速镜像 \(index + 1)"
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Button { openDownload(for: info) } label: {
+                UpdatePrimaryLabel(checkingRoutes: pending != nil)
+            }
+            .accessibilityIdentifier(info is ForcedUpdate ? "forcedUpdate.download" : "update.download")
+            .accessibilityHint("在浏览器下载 IPA，下载后需自签安装。")
+            .padding(.bottom, 8)
+            Menu {
+                Picker("下载源", selection: $mirrorIndex) {
+                    Text("自动选线").tag(IPADownloadRoutes.automatic)
+                    ForEach(info.ipaCandidates.indices, id: \.self) { index in
+                        Text(label(index)).tag(index)
+                    }
+                }
+                Button {
+                    openDownload(for: info, copy: true)
+                } label: {
+                    Label("复制下载链接", systemImage: "doc.on.doc")
+                }
+                Button {
+                    let link = info.ipaUrl ?? info.htmlUrl
+                    openDownload(for: info, direct: link)
+                } label: {
+                    Text("GitHub 备用直链")
+                }
+                if info.htmlUrl.hasPrefix("https://github.com/tangxl00/tingshu/releases/"),
+                   let page = URL(string: info.htmlUrl) {
+                    Link("查看发布说明", destination: page)
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Text("备用下载")
+                    Text("· \(label(mirrorIndex))")
+                    Image(systemName: "chevron.down").font(.caption)
+                }
+                .foregroundStyle(UpdatePromptStyle(scheme: scheme).link)
+                .frame(maxWidth: .infinity, minHeight: 50)
+                .contentShape(Rectangle())
+            }
+            .accessibilityHint("切换下载源或复制 IPA 下载链接，下载后需自签安装。")
+            if !message.isEmpty {
+                Text(message).font(.footnote).foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .disabled(pending != nil)
+        .onChange(of: mirrorIndex) { _, _ in message = "" }
+        .onChange(of: phase) { _, next in if next != .active { cancel() } }
+        .onDisappear { cancel() }
+    }
+
+    private func cancel() {
+        pending?.cancel()
+        pending = nil
+    }
+
+    @MainActor
+    private func openDownload(for info: any IPADownloadSource, copy: Bool = false, direct: String? = nil) {
+        guard pending == nil, phase == .active else { return }
+        let candidates = info.ipaCandidates
+        guard let raw = info.ipaUrl, IPADownloadRoutes.isRelease(raw),
+              candidates == DownloadMirrors.candidates(for: raw) else {
+            message = "未找到有效的 IPA 下载地址，请重新检查更新。"
+            return
+        }
+        let link = candidates.indices.contains(mirrorIndex) ? candidates[mirrorIndex] : nil
+        let preferred = (direct ?? link).flatMap { URL(string: $0) }
+        let urls = candidates.compactMap { URL(string: $0) }
+        message = ""
+        pending = Task { @MainActor in
+            defer { if !Task.isCancelled { pending = nil } }
+            let ordered = await IPADownloadRoutes.ordered(urls, preferred: preferred)
+            guard !Task.isCancelled, phase == .active, let first = ordered.first else { return }
+            if copy {
+                UIPasteboard.general.string = first.absoluteString
+                message = "已复制 \(first.host ?? "") 下载链接"
+                return
+            }
+            let opened = await IPADownloadRoutes.openFirst(ordered) { u in
+                await UIApplication.shared.open(u)
+            }
+            if !Task.isCancelled, opened == nil {
+                message = "无法打开浏览器，请从备用下载复制链接。"
+            }
+        }
     }
 }
 

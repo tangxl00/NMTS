@@ -43,9 +43,10 @@ final class Build243FeatureTests: XCTestCase {
         XCTAssertTrue(mine.contains("自签"), "仍提示需自签安装")
         XCTAssertTrue(mine.contains("复制下载链接"))
 
-        let andMine = try Self.source("../../android_app/lib/ios_style/mine_screen.dart")
+        let andMine = try Self.source("../../android_app/lib/ios_style/apk_update_actions.dart")
         XCTAssertTrue(andMine.contains("复制下载链接"))
-        XCTAssertTrue(andMine.contains("Clipboard.setData(ClipboardData(text: candidates[idx]))"))
+        XCTAssertTrue(andMine.contains("final link = _selected ?? url;"))
+        XCTAssertTrue(andMine.contains("Clipboard.setData(ClipboardData(text: link))"))
     }
 
     // MARK: - 3. 版本号
