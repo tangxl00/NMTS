@@ -1,10 +1,7 @@
 import XCTest
 @testable import tingshu
 
-/// v2.4.7 守卫（原 v2.4.3 App 内下载已由主按钮改为跳浏览器）：
-/// 1. App 内下载管理器 / 分享面板代码保留供存量，主按钮不再调用；
-/// 2. 镜像候选手动切换 + 复制下载链接兜底（双端）；
-/// 3. 版本号 2.4.7 / 116 / 2.4.7+65。
+/// 双端均提供自动选线和手动备用入口，iOS 通过系统分享面板交付已验证的 IPA。
 final class Build243FeatureTests: XCTestCase {
 
     // MARK: - 1. iOS App 内下载 + 文件 App 分享
@@ -13,8 +10,8 @@ final class Build243FeatureTests: XCTestCase {
         let manager = try Self.source("tingshu/Services/IPADownloadManager.swift")
         XCTAssertTrue(manager.contains("final class IPADownloadManager: ObservableObject"),
                       "须有 App 内 IPA 下载管理器")
-        XCTAssertTrue(manager.contains("func download(candidates: [String], version: String) async"),
-                      "下载须逐个尝试镜像候选")
+        XCTAssertTrue(manager.contains("func download(routes: [URL], direct: URL, expectedSize: Int, sha256: String) async"),
+                      "下载须绑定同一发布文件的大小和摘要")
         XCTAssertTrue(manager.contains("URLSession"), "须用 URLSession 下载，不跳浏览器")
         XCTAssertTrue(manager.contains("case ready(URL)"), "下载成功须带落盘文件 URL")
 
@@ -23,15 +20,12 @@ final class Build243FeatureTests: XCTestCase {
                       "须弹系统分享面板把 IPA 交到文件 App / 自签工具")
 
         let mine = try Self.source("tingshu/UI/Mine/MineScreen.swift")
-        // v2.4.7：主按钮改跳浏览器，App 内下载状态/调用/分享面板须从 MineScreen 移除
-        XCTAssertFalse(mine.contains("@StateObject private var ipaDownloader"),
-                       "主按钮不再走 App 内下载")
-        XCTAssertFalse(mine.contains("ipaDownloader.download("),
-                       "不得再调用 App 内下载")
-        XCTAssertFalse(mine.contains(".sheet(isPresented: $showIPAShare)"),
-                       "不再弹分享面板")
-        XCTAssertTrue(mine.contains("UIApplication.shared.open("),
-                       "主按钮须跳浏览器打开下载直链")
+        XCTAssertTrue(mine.contains("@StateObject private var ipaDownloader"))
+        XCTAssertTrue(mine.contains("await ipaDownloader.download("))
+        XCTAssertTrue(mine.contains(".sheet(isPresented: $showIPAShare)"))
+        XCTAssertTrue(mine.contains("case .ready(let file) = ipaDownloader.phase"))
+        XCTAssertTrue(mine.contains("IPAShareSheet(fileURL: file)"))
+        XCTAssertTrue(mine.contains("UIApplication.shared.open("), "保留显式浏览器入口")
     }
 
     // MARK: - 2. 镜像切换 + 复制链接兜底（保留历史 needle，双端）

@@ -8,6 +8,7 @@ struct ForcedUpdate: Equatable {
     let minimum: String
     let directURL: URL
     let remaining: TimeInterval
+    var ipaAsset: IPAReleaseAsset? = nil
 
     var required: ForcedUpdate? { remaining <= 0 ? self : nil }
 
@@ -109,7 +110,9 @@ struct ForcedUpdate: Equatable {
                   let raw = asset["browser_download_url"] as? String,
                   raw == "https://github.com/tangxl00/tingshu/releases/download/\(tag)/\(name)",
                   let url = URL(string: raw) else { continue }
-            return ForcedUpdate(version: version, minimum: minimum, directURL: url, remaining: remaining)
+            return ForcedUpdate(version: version, minimum: minimum, directURL: url, remaining: remaining,
+                                ipaAsset: IPAReleaseAsset.parse(json, direct: url, source: source,
+                                                               response: response))
         }
         return nil
     }

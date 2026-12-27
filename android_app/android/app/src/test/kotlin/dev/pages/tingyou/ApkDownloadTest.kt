@@ -1,11 +1,13 @@
 package dev.pages.tingyou
 
+import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
@@ -30,10 +32,13 @@ class ApkDownloadTest {
         val body: ByteArray,
         val range: String? = null,
         val length: Int = body.size,
+        val delayPerChunkMs: Long = 0L,
     )
 
+    private val clock = AtomicLong()
+
     private fun downloader(signed: Boolean = true, reply: (URL, String?) -> Reply) =
-        ApkDownload(tmp.root, { _, version -> signed && version == "1.0.0" }, open = { address ->
+        ApkDownload(tmp.root, { _, version -> signed && version == "1.0.0" }, nowMs = clock::get, open = { address ->
             object : HttpURLConnection(address) {
                 private val response by lazy { reply(address, getRequestProperty("Range")) }
                 override fun getResponseCode() = response.status
@@ -42,7 +47,14 @@ class ApkDownloadTest {
                     "Content-Length" -> response.length.toString()
                     else -> null
                 }
-                override fun getInputStream() = response.body.inputStream()
+                override fun getInputStream(): ByteArrayInputStream = object : ByteArrayInputStream(response.body) {
+                    // Simulate one network chunk at a time, without real sleeps.
+                    override fun available() = 0
+                    override fun read(dst: ByteArray, offset: Int, length: Int): Int {
+                        clock.addAndGet(response.delayPerChunkMs)
+                        return super.read(dst, offset, minOf(length, 4096))
+                    }
+                }
                 override fun connect() {}
                 override fun disconnect() {}
                 override fun usingProxy() = false
@@ -72,6 +84,25 @@ class ApkDownloadTest {
         interrupt()
         val file = downloader { _, range ->
             assertEquals("bytes=4096-", range)
+            complete
+        }.download(request)
+        assertArrayEquals(apk, file.readBytes())
+    }
+
+    @Test fun recoversVerifiedCompletePartBeforeAnyNetworkCall() {
+        interrupt()
+        val part = tmp.root.listFiles()!!.single()
+        part.writeBytes(apk)
+        val file = downloader { _, _ -> error("Unnecessary download") }.download(request)
+        assertTrue(!part.exists() && !file.name.endsWith(".part.apk"))
+        assertArrayEquals(apk, file.readBytes())
+    }
+
+    @Test fun discardsCorruptCompletePartBeforeRestarting() {
+        interrupt()
+        tmp.root.listFiles()!!.single().writeBytes(ByteArray(apk.size))
+        val file = downloader { _, range ->
+            assertEquals(null, range)
             complete
         }.download(request)
         assertArrayEquals(apk, file.readBytes())
@@ -135,6 +166,57 @@ class ApkDownloadTest {
         }.download(request.copy(urls = listOf(github, mirror)))
         assertEquals(listOf("gh-proxy.com" to null, "github.com" to "bytes=4096-"), calls)
         assertArrayEquals(apk, file.readBytes())
+    }
+
+    @Test fun failedProbesFallBackToOriginalOrder() {
+        val calls = mutableListOf<String>()
+        val file = downloader { address, range ->
+            if (range == "bytes=0-32767") Reply(503, byteArrayOf())
+            else {
+                calls.add(address.host)
+                if (address.host == "github.com") Reply(502, byteArrayOf()) else complete
+            }
+        }.download(request.copy(urls = listOf(github, mirror)))
+        assertEquals(listOf("github.com", "gh-proxy.com"), calls)
+        assertArrayEquals(apk, file.readBytes())
+    }
+
+    @Test fun switchesAfterSlowWindowAndResumesOnNextRoute() {
+        val calls = mutableListOf<Pair<String, String?>>()
+        val file = downloader { address, range ->
+            if (range == "bytes=0-32767") {
+                if (address.host == "github.com") Reply(503, byteArrayOf()) else complete
+            } else {
+                calls.add(address.host to range)
+                if (address.host == "github.com") suffix else complete.copy(delayPerChunkMs = 8000)
+            }
+        }.download(request.copy(urls = listOf(github, mirror)))
+        assertEquals(listOf("gh-proxy.com" to null, "github.com" to "bytes=4096-"), calls)
+        assertArrayEquals(apk, file.readBytes())
+    }
+
+    @Test fun verySlowManualRouteStopsAndKeepsProgressForRetry() {
+        assertThrows(IOException::class.java) {
+            downloader { _, _ -> complete.copy(delayPerChunkMs = 7500) }.download(request)
+        }
+        assertEquals(30_000L, clock.get())
+        assertEquals(16384L, tmp.root.listFiles()!!.single().length())
+        val file = downloader { _, range ->
+            assertEquals("bytes=16384-", range)
+            Reply(206, apk.copyOfRange(16384, apk.size), "bytes 16384-65539/65540")
+        }.download(request)
+        assertArrayEquals(apk, file.readBytes())
+    }
+
+    @Test fun lastAutomaticRouteAlsoStopsIfExtremelySlow() {
+        assertThrows(IOException::class.java) {
+            downloader { address, range ->
+                if (range != null || address.host == "github.com") Reply(503, byteArrayOf())
+                else complete.copy(delayPerChunkMs = 7500)
+            }.download(request.copy(urls = listOf(github, mirror)))
+        }
+        assertEquals(30_000L, clock.get())
+        assertEquals(16384L, tmp.root.listFiles()!!.single().length())
     }
 
     @Test fun rejectsUnrelatedUrlVersionAndPathTraversal() {

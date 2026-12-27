@@ -3,7 +3,7 @@ import XCTest
 
 /// 检查更新回归守卫：
 /// - iOS 版本必须从 IPA 资产名解析，不能拿 Release tag（Android 版本号）比较
-/// - iOS 点击下载跳 IPA 直链，浏览器下载后由用户自签
+/// - iOS 支持应用内下载 IPA 和浏览器备用入口，均需用户自签
 final class AppUpdateTests: XCTestCase {
 
     // MARK: - IPA 资产名解析

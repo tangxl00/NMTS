@@ -1,8 +1,7 @@
 import XCTest
 @testable import tingshu
 
-/// v2.5.4：Android「立即更新」主按钮恢复应用内下载安装；iOS 仍跳浏览器。
-/// 保留镜像切换与复制下载链接兜底；失败回退浏览器直链。
+/// 两端主按钮在应用内下载，用户仍可选择浏览器和复制链接。
 final class Build247FeatureTests: XCTestCase {
     private static func source(_ rel: String) throws -> String {
         let root = URL(fileURLWithPath: #filePath)
@@ -10,17 +9,20 @@ final class Build247FeatureTests: XCTestCase {
         return try String(contentsOf: root.appendingPathComponent(rel), encoding: .utf8)
     }
 
-    // MARK: - 1. iOS 主按钮跳浏览器
+    // MARK: - 1. iOS 主按钮使用可续传下载器
 
-    func testIOSMainButtonOpensBrowser() throws {
+    func testIOSMainButtonDownloadsVerifiedIPAWithExplicitBrowserFallback() throws {
         let mine = try Self.source("tingshu/UI/Mine/MineScreen.swift")
         XCTAssertTrue(mine.contains("openDownload(for: info)"), "主按钮仍调用 openDownload")
         XCTAssertTrue(mine.contains("UIApplication.shared.open(u)"), "须跳浏览器打开直链")
         XCTAssertTrue(mine.contains("let link = candidates.indices.contains(mirrorIndex)"),
                       "须按选中镜像取直链")
-        XCTAssertFalse(mine.contains("ipaDownloader.download("), "不再 App 内下载")
-        XCTAssertFalse(mine.contains("showIPAShare"), "不再弹分享面板")
-        XCTAssertFalse(mine.contains("ipaIsDownloading"), "不再有下载中态")
+        XCTAssertTrue(mine.contains("IPAReleaseAsset.resolve("))
+        XCTAssertTrue(mine.contains("ipaDownloader.download("))
+        XCTAssertTrue(mine.contains("showIPAShare"))
+        XCTAssertTrue(mine.contains("IPAUpdateActions(info: info)"))
+        XCTAssertTrue(try Self.source("tingshu/UI/ForcedUpdateScreen.swift").contains("IPAUpdateActions(info: update)"))
+        XCTAssertTrue(mine.contains("在浏览器中下载"))
         XCTAssertTrue(mine.contains("复制下载链接"), "保留复制直链兜底")
         XCTAssertTrue(mine.contains("UIApplication.shared.open"), "备用直链仍在")
         // 代码保留供存量

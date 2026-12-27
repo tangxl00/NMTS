@@ -382,6 +382,21 @@ struct IPAUpdateActions: View {
     @State private var mirrorIndex = IPADownloadRoutes.automatic
     @State private var pending: Task<Void, Never>?
     @State private var message = ""
+    @StateObject private var ipaDownloader = IPADownloadManager()
+    @State private var showIPAShare = false
+    @State private var paused = false
+
+    private var primaryTitle: String {
+        if pending != nil {
+            if case .downloading = ipaDownloader.phase { return "暂停下载" }
+            return "正在选择线路…"
+        }
+        switch ipaDownloader.phase {
+        case .ready: return "保存或分享 IPA"
+        case .failed: return "重新下载"
+        default: return paused ? "继续下载" : "立即更新"
+        }
+    }
 
     private func label(_ index: Int) -> String {
         let candidates = info.ipaCandidates
@@ -392,12 +407,21 @@ struct IPAUpdateActions: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Button { openDownload(for: info) } label: {
-                UpdatePrimaryLabel(checkingRoutes: pending != nil)
+            Button {
+                if pending != nil { cancel() }
+                else if case .ready = ipaDownloader.phase { showIPAShare = true }
+                else { openDownload(for: info) }
+            } label: {
+                UpdatePrimaryLabel(title: primaryTitle)
             }
             .accessibilityIdentifier(info is ForcedUpdate ? "forcedUpdate.download" : "update.download")
-            .accessibilityHint("在浏览器下载 IPA，下载后需自签安装。")
+            .accessibilityHint("下载并校验 IPA，保存后需自签安装。")
             .padding(.bottom, 8)
+            if case .downloading(let index, let count) = ipaDownloader.phase {
+                ProgressView(value: ipaDownloader.progress).tint(UpdatePromptStyle.blue)
+                Text("线路 \(index)/\(count) · \(Int(ipaDownloader.progress * 100))%")
+                    .font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
+            }
             Menu {
                 Picker("下载源", selection: $mirrorIndex) {
                     Text("自动选线").tag(IPADownloadRoutes.automatic)
@@ -416,6 +440,9 @@ struct IPAUpdateActions: View {
                 } label: {
                     Text("GitHub 备用直链")
                 }
+                Button("在浏览器中下载") {
+                    openDownload(for: info, browser: true)
+                }
                 if info.htmlUrl.hasPrefix("https://github.com/tangxl00/tingshu/releases/"),
                    let page = URL(string: info.htmlUrl) {
                     Link("查看发布说明", destination: page)
@@ -430,28 +457,45 @@ struct IPAUpdateActions: View {
                 .frame(maxWidth: .infinity, minHeight: 50)
                 .contentShape(Rectangle())
             }
+            .disabled(pending != nil)
             .accessibilityHint("切换下载源或复制 IPA 下载链接，下载后需自签安装。")
-            if !message.isEmpty {
+            if case .failed(let reason) = ipaDownloader.phase, message.isEmpty {
+                Text(reason).font(.footnote).foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            } else if !message.isEmpty {
                 Text(message).font(.footnote).foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            } else if pending == nil {
+                Text("下载后保存到「文件」或交给自签工具安装。")
+                    .font(.footnote).foregroundStyle(.secondary)
                     .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
             }
         }
-        .disabled(pending != nil)
+        .sheet(isPresented: $showIPAShare) {
+            if case .ready(let file) = ipaDownloader.phase { IPAShareSheet(fileURL: file) }
+        }
         .onChange(of: mirrorIndex) { _, _ in message = "" }
-        .onChange(of: phase) { _, next in if next != .active { cancel() } }
+        .onChange(of: phase) { _, next in if next == .background { cancel() } }
         .onDisappear { cancel() }
     }
 
     private func cancel() {
-        pending?.cancel()
+        guard let task = pending else { return }
+        if case .downloading = ipaDownloader.phase {
+            paused = true
+            message = "已暂停，继续时会从保存的进度下载。"
+            ipaDownloader.reset()
+        }
+        task.cancel()
         pending = nil
     }
 
     @MainActor
-    private func openDownload(for info: any IPADownloadSource, copy: Bool = false, direct: String? = nil) {
+    private func openDownload(for info: any IPADownloadSource, copy: Bool = false,
+                              direct: String? = nil, browser: Bool = false) {
         guard pending == nil, phase == .active else { return }
         let candidates = info.ipaCandidates
-        guard let raw = info.ipaUrl, IPADownloadRoutes.isRelease(raw),
+        guard let raw = info.ipaUrl, IPADownloadRoutes.isRelease(raw), let original = URL(string: raw),
               candidates == DownloadMirrors.candidates(for: raw) else {
             message = "未找到有效的 IPA 下载地址，请重新检查更新。"
             return
@@ -459,9 +503,26 @@ struct IPAUpdateActions: View {
         let link = candidates.indices.contains(mirrorIndex) ? candidates[mirrorIndex] : nil
         let preferred = (direct ?? link).flatMap { URL(string: $0) }
         let urls = candidates.compactMap { URL(string: $0) }
+        let known = info.ipaAsset
         message = ""
         pending = Task { @MainActor in
             defer { if !Task.isCancelled { pending = nil } }
+            if !copy && direct == nil && !browser {
+                async let metadata = IPAReleaseAsset.resolve(direct: original, known: known)
+                let routes = await IPADownloadRoutes.ordered(urls, preferred: preferred)
+                let asset = await metadata
+                guard !Task.isCancelled, phase == .active else { return }
+                guard let asset else {
+                    message = "暂时无法取得 GitHub 校验信息。请重试，或从备用下载选择浏览器并自行核对文件。"
+                    return
+                }
+                paused = false
+                await ipaDownloader.download(routes: preferred.map { [$0] } ?? routes, direct: original,
+                                             expectedSize: asset.size, sha256: asset.sha256)
+                guard !Task.isCancelled, phase == .active else { return }
+                if case .ready = ipaDownloader.phase { showIPAShare = true }
+                return
+            }
             let ordered = await IPADownloadRoutes.ordered(urls, preferred: preferred)
             guard !Task.isCancelled, phase == .active, let first = ordered.first else { return }
             if copy {

@@ -16,10 +16,10 @@ struct UpdatePromptStyle {
 }
 
 struct UpdatePrimaryLabel: View {
-    var checkingRoutes = false
+    var title = "立即更新"
 
     var body: some View {
-        Text(checkingRoutes ? "正在选择线路…" : "立即更新")
+        Text(title)
             .font(.headline)
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity, minHeight: 51)

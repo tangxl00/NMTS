@@ -44,6 +44,8 @@ internal class ApkDownload(
         private const val SAMPLE = 32 * 1024
         private const val SLOW_WINDOW = 8000L
         private const val MIN_BYTES_PER_SECOND = 24 * 1024L
+        private const val LAST_ROUTE_WINDOW = 30_000L
+        private const val LAST_ROUTE_MIN_BYTES_PER_SECOND = 4 * 1024L
         private val probes = Executors.newFixedThreadPool(3) { job ->
             Thread(job, "apk-probe").apply { isDaemon = true }
         }
@@ -166,6 +168,10 @@ internal class ApkDownload(
                 (req.size == null || req.size - start == declared))
             val expected = req.size ?: declared ?: throw IOException("No length for APK")
             val buffer = ByteArray(32 * 1024)
+            // A connection trickling bytes can evade readTimeout indefinitely.
+            // Give the last (or manually selected) route more time before allowing a retry.
+            val windowMs = if (canSwitch) SLOW_WINDOW else LAST_ROUTE_WINDOW
+            val minRate = if (canSwitch) MIN_BYTES_PER_SECOND else LAST_ROUTE_MIN_BYTES_PER_SECOND
             var written = start
             var window = nowMs()
             var windowBytes = 0L
@@ -185,8 +191,8 @@ internal class ApkDownload(
                         windowBytes += count
                         val now = nowMs()
                         val elapsed = now - window
-                        if (elapsed >= SLOW_WINDOW && written < expected) {
-                            if (canSwitch && windowBytes * 1000 < MIN_BYTES_PER_SECOND * elapsed) {
+                        if (elapsed >= windowMs && written < expected) {
+                            if (windowBytes * 1000 < minRate * elapsed) {
                                 throw IOException("Slow APK connection")
                             }
                             window = now
@@ -211,6 +217,11 @@ internal class ApkDownload(
             validPackage(file, request.version)
         if (request.sha256 != null && verified(ready)) return ready
         if (ready.exists()) checkIO(ready.delete())
+        // Process death may leave a complete download just before the final rename.
+        if (resumable && verified(part)) {
+            checkIO(part.renameTo(ready))
+            return ready
+        }
         if (part.exists() && (!resumable || part.length() >= request.size!!)) checkIO(part.delete())
 
         val candidates = ranked(request)

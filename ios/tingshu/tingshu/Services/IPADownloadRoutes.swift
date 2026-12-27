@@ -2,6 +2,7 @@ import Foundation
 
 protocol IPADownloadSource {
     var ipaUrl: String? { get }
+    var ipaAsset: IPAReleaseAsset? { get }
     var ipaCandidates: [String] { get }
     var htmlUrl: String { get }
 }
@@ -14,7 +15,7 @@ extension ForcedUpdate: IPADownloadSource {
     var htmlUrl: String { "https://github.com/tangxl00/tingshu/releases/tag/v\(version)" }
 }
 
-/// 每次点击只比较同一个 IPA 的开头，完整下载仍交给浏览器。
+/// 每次点击只比较同一个 IPA 的开头，胜出线路交给下载器。
 enum IPADownloadRoutes {
     static let sampleSize = 16 * 1024
     static let timeout: TimeInterval = 3

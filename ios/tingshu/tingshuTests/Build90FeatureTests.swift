@@ -22,8 +22,9 @@ final class Build90FeatureTests: XCTestCase {
         let src = try Self.source("../../android_app/lib/services/app_update.dart")
         XCTAssertTrue(src.contains("return best ?? UpdateResult("),
                       "安卓 check 须遍历全部源后取最高版本")
-        XCTAssertTrue(src.contains("_compareVersion(cv, bv) > 0"),
-                      "安卓须以版本号比较取较高者")
+        XCTAssertTrue(src.contains("best = preferred(best, candidate)"))
+        XCTAssertTrue(src.contains("_compareVersion(candidate.latestVersion"))
+        XCTAssertTrue(src.contains("order > 0 ? candidate : best"), "安卓须以版本号比较取较高者")
     }
 
     // MARK: - 「暂不更新」记忆

@@ -6,7 +6,7 @@ struct UpdateInfo {
     let changelog: String
     let htmlUrl: String
     let apkUrl: String?
-    /// iOS 安装包直链（unsigned IPA），用于跳转到浏览器下载后自签。
+    /// 用于定位本次发布的未签名 IPA 及其下载线路。
     let ipaUrl: String?
 
     /// 加速下载链接（国内镜像），主下载按钮使用；非 GitHub 直链原样返回。
@@ -19,6 +19,13 @@ struct UpdateInfo {
     /// 不能拿 Release tag 比较——tag 跟随 Android 版本号（如 v1.2.7），与 iOS 版本不同步。
     let iosVersion: String?
     let publishedAt: String?
+    var ipaAsset: IPAReleaseAsset? = nil
+
+    /// 版本相同时优先完整的可信下载信息，不将一个版本的摘要拼到另一条地址上。
+    func preferred(over other: UpdateInfo) -> Bool {
+        let order = Self.compare(displayVersion, other.displayVersion)
+        return order > 0 || (order == 0 && ipaAsset != nil && other.ipaAsset == nil)
+    }
 
     /// 弹窗副标题：当前版本 → 最新版本 · 发布日期
     var versionLine: String {
@@ -187,12 +194,8 @@ enum AppUpdate {
                 } else {
                     info = try await fetch(from: api).info
                 }
-                let candidate = info.iosVersion ?? info.latestVersion
-                if let bestCandidate = best {
-                    let bestVersion = bestCandidate.iosVersion ?? bestCandidate.latestVersion
-                    if UpdateInfo.compare(candidate, bestVersion) > 0 {
-                        best = info
-                    }
+                if let current = best {
+                    if info.preferred(over: current) { best = info }
                 } else {
                     best = info
                 }
@@ -225,8 +228,8 @@ enum AppUpdate {
     static func fetch(from apiURL: String, sendStatistics: Bool = false) async throws -> UpdateGate.Result {
         guard let url = URL(string: apiURL) else { throw UpdateError.badJSON }
         let request = updateRequest(for: url, sendStatistics: sendStatistics)
-        // 自有源禁止重定向，包含更新策略的响应必须来自原始 HTTPS 地址。
-        let session = apiURL == apiURLs[0] ? StatisticsTransport.session : URLSession.shared
+        // 自有接口和 GitHub 直连接口都禁止重定向。第三方镜像不提供可信摘要。
+        let session = (apiURL == apiURLs[0] || apiURL == apiURLs[1]) ? StatisticsTransport.session : URLSession.shared
         let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw UpdateError.badJSON }
         guard (200...299).contains(http.statusCode) else {
@@ -273,7 +276,10 @@ enum AppUpdate {
             apkUrl: apk,
             ipaUrl: ipa,
             iosVersion: iosVersion,
-            publishedAt: published.map { String($0.prefix(10)) }
+            publishedAt: published.map { String($0.prefix(10)) },
+            ipaAsset: ipa.flatMap { URL(string: $0) }.flatMap {
+                IPAReleaseAsset.parse(json, direct: $0, source: apiURL, response: http)
+            }
         )
         let policy = ForcedUpdate.evaluate(json, response: http, source: apiURL,
                                            current: UpdateInfo.currentVersion)
