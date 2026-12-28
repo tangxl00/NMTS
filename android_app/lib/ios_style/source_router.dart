@@ -12,6 +12,7 @@ import 'models.dart';
 import 'qingting_api.dart';
 import 'source_registry.dart';
 import 'tingyou_api.dart';
+import 'public_rss.dart';
 import 'ximalaya_api.dart';
 import 'tingyou_web_api.dart';
 import 'children_api.dart';
@@ -102,6 +103,7 @@ class SourceRouter {
     YtysxsSource? ytysxs,
     QingtingApi? qingting,
     QingtingApi? wuyuQingting,
+    PublicRss? rss,
     XimalayaApi? ximalaya,
     TingyouWebApi? tingyouWeb,
     ChildrenApi? children,
@@ -115,6 +117,7 @@ class SourceRouter {
         _qingting = qingting ?? QingtingApi(source: SourceRegistry.qingting),
         _wuyuQingting = wuyuQingting ??
             QingtingApi(source: SourceRegistry.wuyuQingting),
+        _rss = rss ?? PublicRss(),
         _ximalaya = ximalaya ?? XimalayaApi(),
         _tingyouWeb = tingyouWeb ?? TingyouWebApi(),
         _children = children ?? ChildrenApi(),
@@ -130,6 +133,7 @@ class SourceRouter {
   final YtysxsSource _ytysxs;
   final QingtingApi _qingting;
   final QingtingApi _wuyuQingting;
+  final PublicRss _rss;
   final XimalayaApi _ximalaya;
   final TingyouWebApi _tingyouWeb;
   final ChildrenApi _children;
@@ -190,6 +194,9 @@ class SourceRouter {
       case SourceRegistry.wuyuQingting:
         // v2.2.4：唔语蜻蜓FM 新入口，同链路新 source 标记
         return _wuyuQingting.search(keyword);
+      case SourceRegistry.xmRss:
+      case SourceRegistry.lizhiRss:
+        return _rss.browse(source, keyword: keyword);
       case SourceRegistry.ximalaya:
         return _ximalaya.search(keyword);
       case SourceRegistry.tingyouWeb:
@@ -285,6 +292,9 @@ class SourceRouter {
         return _qingting.detail(album.albumId);
       case SourceRegistry.wuyuQingting:
         return _wuyuQingting.detail(album.albumId);
+      case SourceRegistry.xmRss:
+      case SourceRegistry.lizhiRss:
+        return (await _rss.book(album.source, album.albumId)).album;
       case SourceRegistry.ximalaya:
         return _ximalaya.detail(album.albumId);
       case SourceRegistry.tingyouWeb:
@@ -342,6 +352,10 @@ class SourceRouter {
         return _qingting.chapters(album.albumId);
       case SourceRegistry.wuyuQingting:
         return _wuyuQingting.chapters(album.albumId);
+      case SourceRegistry.xmRss:
+      case SourceRegistry.lizhiRss:
+        final tracks = await _rss.tracks(album, refresh: forceRefresh);
+        return tracks.map((t) => t.chapter).toList();
       case SourceRegistry.ximalaya:
         // v2.2.4：chapterId = trackId，index 0 基。
         return _ximalaya.chapters(album.albumId);
@@ -460,6 +474,10 @@ class SourceRouter {
         final r = await _tingyouQingting.categoryBooks(categoryId, page: page,
           typeMap: TingyouTellerApi.qingtingTypes, maxPages: 1);
         return (items: r.items, hasMore: r.hasMore);
+      case SourceRegistry.xmRss:
+      case SourceRegistry.lizhiRss:
+        final books = page == 1 ? await _rss.browse(source, category: categoryId) : <AppAlbum>[];
+        return (items: books, hasMore: false);
       case SourceRegistry.ximalaya:
         final items = await _ximalaya.categoryBooks(categoryId, page: page);
         // 发现页增强：与 iOS 同步——每页固定 10 条，本页非空即允许继续翻页，
@@ -545,6 +563,9 @@ class SourceRouter {
         return ResolvedAudio(
           url: await _tingyouWeb.playUrl(album.albumId, chapter.index + 1),
         );
+      case SourceRegistry.xmRss:
+      case SourceRegistry.lizhiRss:
+        return ResolvedAudio(url: await _rss.playUrl(album, chapter));
       case SourceRegistry.ximalaya:
         if (chapter.paid) {
           final g = await _tryGateway(album.source, album.albumId, chapter.chapterId);

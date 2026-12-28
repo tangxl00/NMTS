@@ -23,14 +23,14 @@ final class Build93FeatureTests: XCTestCase {
         XCTAssertEqual(search, [SourceRegistry.TINGYOU, SourceRegistry.BILI,
                                 SourceRegistry.YTYSXS,
                                 SourceRegistry.CHILDREN,
-                                SourceRegistry.QINGTING])
+                                SourceRegistry.QINGTING, SourceRegistry.XM_RSS, SourceRegistry.LIZHI_RSS])
         XCTAssertFalse(search.contains(SourceRegistry.XIMALAYA))
         XCTAssertFalse(search.contains(SourceRegistry.WUYU_QINGTING))
         XCTAssertTrue(search.contains(SourceRegistry.QINGTING),
                       "v2.4.1 旧蜻蜓音源恢复，参与搜索聚合")
         XCTAssertEqual(SourceRegistry.discoverSources,
                        [SourceRegistry.BILI, SourceRegistry.TINGYOU, SourceRegistry.YTYSXS,
-                        SourceRegistry.CHILDREN, SourceRegistry.QINGTING],
+                        SourceRegistry.CHILDREN, SourceRegistry.QINGTING, SourceRegistry.XM_RSS, SourceRegistry.LIZHI_RSS],
                        "发现页下拉不含听友网站与唔语解析源；两清单故意不同")
         XCTAssertFalse(search.contains(SourceRegistry.TINGYOU_WEB),
                        "听友网站已从搜索聚合移除；常量/适配器/路由保留供儿童源与存量书架")

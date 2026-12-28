@@ -131,10 +131,10 @@ final class SourceManageModel {
         Row(id: SourceRegistry.BILI, name: "B站", note: nil),
         Row(id: SourceRegistry.TINGYOU, name: "听友", note: nil),
         Row(id: SourceRegistry.YTYSXS, name: "悦听", note: nil),
-        // v2.3.9：唔语解析源 XIMALAYA / WUYU_QINGTING 已从清单移除（路由/适配器保留供存量书架与日后恢复）。
-        // 听友FM teller 分离源接替喜马拉雅 / 蜻蜓FM 位置。
         Row(id: SourceRegistry.CHILDREN, name: "儿童", note: nil),
         Row(id: SourceRegistry.QINGTING, name: "蜻蜓", note: "无VIP破解"),
+        Row(id: SourceRegistry.XM_RSS, name: "喜马拉雅", note: nil),
+        Row(id: SourceRegistry.LIZHI_RSS, name: "荔枝", note: nil),
         Row(id: SourceRegistry.IMPORT, name: "导入", note: "不参与搜索与检测"),
     ]
 
@@ -206,6 +206,8 @@ final class SourceManageModel {
             group.addTask {
                 do {
                     switch id {
+                    case SourceRegistry.XM_RSS, SourceRegistry.LIZHI_RSS:
+                        _ = try await router.discoverCategory(src: id, categoryId: "probe", page: 1)
                     case SourceRegistry.TINGYOU, SourceRegistry.CHILDREN:
                         _ = try await router.discoverCategory(src: id, categoryId: "recommend", page: 1)
                     case SourceRegistry.BILI:

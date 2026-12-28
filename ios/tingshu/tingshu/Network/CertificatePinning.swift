@@ -33,6 +33,7 @@ enum PinnedDomainAllowlist {
     /// 共 7 条精确域仍留在白名单里，等于给已下架站点保留出站许可。
     /// v2.0.1：易听书下架，其 3 个精确域同步摘除；现仅在役两源（听友FM / B站）。
     static let exactDomains: Set<String> = [
+        "rss.lizhi.fm", "cdn.lizhi.fm",
         "file.hgeuz.cn",
         "imge.kugou.com",
     ]

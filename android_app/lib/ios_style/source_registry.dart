@@ -5,8 +5,9 @@ class SourceRegistry {
   static const String importSource = 'import';
   /// v2.0.2：悦听有声书（ytysxs.com）重新接入——独立适配器 + 本地索引。
   static const String ytysxs = 'ytysxs';
-  /// v2.0.13：蜻蜓FM（webapi + SSR 分类页，付费内容只提示不绕过）。
-  /// v2.2.4：旧链路仅做存量书架兼容，不再进入搜索/发现/音源管理可选清单。
+  /// 精选公开订阅，独立于旧版喜马拉雅的书架标识和授权开关。
+  static const String xmRss = 'xm_rss';
+  static const String lizhiRss = 'lizhi_rss';
   static const String qingting = 'qingting';
   /// v2.2.4：喜马拉雅（唔语同款公开链路）。
   static const String ximalaya = 'ximalaya';
@@ -24,7 +25,7 @@ class SourceRegistry {
   /// 适配器 / 路由 / 播放 / 常量全部保留，日后恢复只需把两常量加回本清单。
   /// 听友FM网站（tingyouWeb）已从搜索聚合移除；常量/适配器/路由保留供儿童源与存量书架。
   static const List<String> searchSources = [
-    tingyou, bili, ytysxs, children, qingting
+    tingyou, bili, ytysxs, children, qingting, xmRss, lizhiRss
   ];
 
   /// v2.1.3：发现页可选音源唯一真源（用户要求「加入音源后，要在发现页可以
@@ -33,7 +34,7 @@ class SourceRegistry {
   /// _browseSources 里逐源手写 if（蜻蜓FM v2.0.13 接入时漏掉下拉项的教训）。
   /// 与 iOS SourceRegistry.discoverSources 必须逐项一致（守卫测试校验）。
   static const List<String> discoverSources = [
-    bili, tingyou, ytysxs, children, qingting
+    bili, tingyou, ytysxs, children, qingting, xmRss, lizhiRss
   ];
 
   /// v2.2.6：需授权码才显示的音源（喜马拉雅 / 蜻蜓FM）。
@@ -66,6 +67,10 @@ class SourceRegistry {
         return 'B站';
       case ytysxs:
         return '悦听';
+      case xmRss:
+        return '喜马拉雅';
+      case lizhiRss:
+        return '荔枝';
       case qingting:
         return '蜻蜓'; // 存量书架兼容，不进入可选清单
       case ximalaya:
@@ -159,6 +164,17 @@ class DiscoverCatalog {
     ],
     // v2.0.13 · 蜻蜓FM 站点原始分类（m.qtfm.cn 首页 SSR recSecList 实测 8 个）
     // v2.2.4：旧 qingting 保留仅供存量书架路由；可选入口切到 wuyuQingting。
+    SourceRegistry.xmRss: [
+      DiscoverCategory('recommend', '全部'),
+      DiscoverCategory('novel', '小说'),
+      DiscoverCategory('history', '历史评书'),
+      DiscoverCategory('kids', '儿童'),
+    ],
+    SourceRegistry.lizhiRss: [
+      DiscoverCategory('recommend', '全部'),
+      DiscoverCategory('history', '历史评书'),
+      DiscoverCategory('kids', '儿童'),
+    ],
     SourceRegistry.qingting: [
       DiscoverCategory('521', '小说'),
       DiscoverCategory('1599', '儿童故事'),
@@ -252,6 +268,9 @@ class DiscoverCatalog {
           DiscoverGroup('history', '历史都市', cats.sublist(3, 6)),
           DiscoverGroup('other', '武侠科幻', cats.sublist(6)),
         ];
+      case SourceRegistry.xmRss:
+      case SourceRegistry.lizhiRss:
+        return [DiscoverGroup('catalog', '分类', cats)];
       case SourceRegistry.qingting:
         return [
           DiscoverGroup('novel', '小说', cats.sublist(0, 2)),

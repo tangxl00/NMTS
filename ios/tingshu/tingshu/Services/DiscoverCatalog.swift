@@ -24,9 +24,10 @@ enum DiscoverCatalog {
         (SourceRegistry.BILI, "B站"),
         (SourceRegistry.TINGYOU, "听友"),
         (SourceRegistry.YTYSXS, "悦听"),
-        // v2.3.9：唔语解析源已从清单移除（代码保留）；听友FM 分离的喜马/蜻蜓接替其位置。
         (SourceRegistry.CHILDREN, "儿童"),
         (SourceRegistry.QINGTING, "蜻蜓"),
+        (SourceRegistry.XM_RSS, "喜马拉雅"),
+        (SourceRegistry.LIZHI_RSS, "荔枝"),
     ]
 
     /// 不支持发现页的源（UI 显示提示而非空列表）
@@ -141,6 +142,14 @@ enum DiscoverCatalog {
                 DiscoverGroup(id: "story", name: "故事", categories: Array(cats[4...8])),
                 DiscoverGroup(id: "life", name: "生活", categories: Array(cats[9...15])),
             ]
+        case SourceRegistry.XM_RSS, SourceRegistry.LIZHI_RSS:
+            var categories = [DiscoverCategory(id: "recommend", name: "全部")]
+            if src == SourceRegistry.XM_RSS {
+                categories.append(DiscoverCategory(id: "novel", name: "小说"))
+            }
+            categories += [DiscoverCategory(id: "history", name: "历史评书"),
+                           DiscoverCategory(id: "kids", name: "儿童")]
+            return [DiscoverGroup(id: "catalog", name: "分类", categories: categories)]
         case SourceRegistry.CHILDREN:
             return [
                 DiscoverGroup(id: "recommend", name: "推荐", categories: [

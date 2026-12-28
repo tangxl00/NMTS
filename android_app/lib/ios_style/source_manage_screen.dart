@@ -26,10 +26,10 @@ class _SourceManageScreenState extends State<SourceManageScreen> {
     (id: SourceRegistry.bili, name: 'B站', note: null),
     (id: SourceRegistry.tingyou, name: '听友', note: null),
     (id: SourceRegistry.ytysxs, name: '悦听', note: null),
-    // v2.3.9：唔语解析源已移除（路由/适配器保留供存量书架与日后恢复）；
-    // 听友FM teller 分离源接替喜马拉雅 / 蜻蜓FM 位置。
     (id: SourceRegistry.children, name: '儿童', note: null),
     (id: SourceRegistry.qingting, name: '蜻蜓', note: '无VIP破解'),
+    (id: SourceRegistry.xmRss, name: '喜马拉雅', note: null),
+    (id: SourceRegistry.lizhiRss, name: '荔枝', note: null),
     (
       id: SourceRegistry.importSource,
       name: '导入',
@@ -83,6 +83,9 @@ class _SourceManageScreenState extends State<SourceManageScreen> {
 
   String _probeCategory(String id) {
     switch (id) {
+      case SourceRegistry.xmRss:
+      case SourceRegistry.lizhiRss:
+        return 'probe';
       case SourceRegistry.bili:
         return 'hot';
       case SourceRegistry.ytysxs:

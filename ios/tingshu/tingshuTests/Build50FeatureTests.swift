@@ -17,8 +17,8 @@ final class Build50FeatureTests: XCTestCase {
         XCTAssertEqual(DiscoverCatalog.sourceOptions.map(\.id),
                        [SourceRegistry.BILI, SourceRegistry.TINGYOU,
                         SourceRegistry.YTYSXS, SourceRegistry.CHILDREN,
-                        SourceRegistry.QINGTING],
-                       "发现页下拉须为五源（teller 喜马入口已移除，存量路由保留）")
+                        SourceRegistry.QINGTING, SourceRegistry.XM_RSS, SourceRegistry.LIZHI_RSS],
+                       "发现页下拉须为七源（teller 喜马入口已移除，存量路由保留）")
         XCTAssertFalse(DiscoverCatalog.sourceOptions.contains { $0.id == "yitingshu" },
                        "易听书已下架，不得出现在发现页音源清单")
         XCTAssertTrue(DiscoverCatalog.categories(for: "yitingshu").isEmpty,

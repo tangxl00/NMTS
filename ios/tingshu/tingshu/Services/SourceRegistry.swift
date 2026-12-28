@@ -7,8 +7,9 @@ enum SourceRegistry {
     /// v2.0.2：悦听有声书（ytysxs.com）重新接入——独立适配器（非 MSRC），
     /// 搜索/分类走随包本地索引（规避站内搜索滑块），详情/章节/播放走站点公开页面与 JSON。
     static let YTYSXS = "ytysxs"
-    /// v2.0.13：蜻蜓FM（webapi + SSR 分类页，付费内容只提示不绕过）。
-    /// v2.2.4：旧链路继续保留，仅供存量书架兼容；不再进入搜索/发现/音源管理可选清单。
+    /// 精选公开订阅，独立于旧版喜马拉雅的书架标识和授权开关。
+    static let XM_RSS = "xm_rss"
+    static let LIZHI_RSS = "lizhi_rss"
     static let QINGTING = "qingting"
     /// v2.2.4：喜马拉雅（唔语同款公开链路：revision 搜索/详情/章节 + baseInfo 播放）。
     static let XIMALAYA = "ximalaya"
@@ -33,7 +34,7 @@ enum SourceRegistry {
     /// v2.2.4：旧 QINGTING 仅做存量兼容；面向用户的新音源为 XIMALAYA 与 WUYU_QINGTING。
     /// v2.3.9：唔语解析源 XIMALAYA / WUYU_QINGTING 已从清单移除（云手机搁置），
     /// 适配器 / 路由 / 播放 / 常量与白名单代码全部保留，日后恢复只需把两常量加回本清单。
-    static let discoverSources: [String] = [BILI, TINGYOU, YTYSXS, CHILDREN, QINGTING]
+    static let discoverSources: [String] = [BILI, TINGYOU, YTYSXS, CHILDREN, QINGTING, XM_RSS, LIZHI_RSS]
 
     /// v2.2.6：需授权码才显示的音源（喜马拉雅 / 蜻蜓FM）。
     static let gatedSources: Set<String> = [XIMALAYA, WUYU_QINGTING]
@@ -103,6 +104,8 @@ enum SourceRegistry {
         case IMPORT: return "导入"
         case BILI: return "B站"
         case YTYSXS: return "悦听"
+        case XM_RSS: return "喜马拉雅"
+        case LIZHI_RSS: return "荔枝"
         case QINGTING: return "蜻蜓" // 存量书架兼容，不在可选清单中展示
         case XIMALAYA: return "喜马拉雅"
         case WUYU_QINGTING: return "蜻蜓"
@@ -116,7 +119,7 @@ enum SourceRegistry {
 
     static func isKnown(src: String) -> Bool {
         src == TINGYOU || msrcSources[src] != nil || src == BILI || src == YTYSXS ||
-            src == QINGTING || src == XIMALAYA || src == WUYU_QINGTING ||
+            src == XM_RSS || src == LIZHI_RSS || src == QINGTING || src == XIMALAYA || src == WUYU_QINGTING ||
             src == TINGYOU_WEB || src == CHILDREN ||
             src == TINGYOU_XIMALAYA || src == TINGYOU_QINGTING
     }

@@ -56,6 +56,8 @@ actor SourceRouter {
         case SourceRegistry.WUYU_QINGTING:
             // v2.2.4：唔语蜻蜓FM 新入口，复用已验证 qtfm.cn 链路。
             return try await QingtingAdapter.search(keyword: keyword, source: SourceRegistry.WUYU_QINGTING)
+        case SourceRegistry.XM_RSS, SourceRegistry.LIZHI_RSS:
+            return try await PublicRSS.shared.browse(src, keyword: keyword)
         case SourceRegistry.XIMALAYA:
             return try await XimalayaAdapter.search(keyword: keyword)
         case SourceRegistry.TINGYOU_WEB:
@@ -103,6 +105,8 @@ actor SourceRouter {
             return try await QingtingAdapter.detail(albumId: albumId, source: SourceRegistry.QINGTING)
         case SourceRegistry.WUYU_QINGTING:
             return try await QingtingAdapter.detail(albumId: albumId, source: SourceRegistry.WUYU_QINGTING)
+        case SourceRegistry.XM_RSS, SourceRegistry.LIZHI_RSS:
+            return try await PublicRSS.shared.book(src, albumId).album
         case SourceRegistry.XIMALAYA:
             return try await XimalayaAdapter.detail(albumId: albumId)
         case SourceRegistry.TINGYOU_WEB:
@@ -164,6 +168,9 @@ actor SourceRouter {
                 Chapter(chapterId: p.programId, index: idx,
                         title: p.title, durationSec: p.duration, isPaid: QingtingAdapter.isPaid(p))
             }
+        case SourceRegistry.XM_RSS, SourceRegistry.LIZHI_RSS:
+            let tracks = try await PublicRSS.shared.tracks(src, albumId, refresh: forceRefresh)
+            return tracks.map(\.chapter)
         case SourceRegistry.XIMALAYA:
             // v2.2.4：chapterId = trackId，index 0 基；付费在播放时按授权状态提示。
             let tracks = try await XimalayaAdapter.chapters(albumId: albumId)
@@ -270,6 +277,9 @@ actor SourceRouter {
         case SourceRegistry.TINGYOU_QINGTING:
             let r = try await TingyouTellerAdapter.Qingting.categoryBooks(categoryId: categoryId, page: page)
             return (r.items, r.hasMore)
+        case SourceRegistry.XM_RSS, SourceRegistry.LIZHI_RSS:
+            guard page == 1 else { return ([], false) }
+            return (try await PublicRSS.shared.browse(src, category: categoryId), false)
         case SourceRegistry.XIMALAYA:
             let albums = try await XimalayaAdapter.categoryBooks(categoryId: categoryId, page: page)
             // 发现页增强：喜马搜索每页固定 10 条，本页非空即允许继续翻页；

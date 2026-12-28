@@ -132,6 +132,10 @@ final class PlaybackRepository: Sendable {
                 channelId: albumId, programId: program.programId,
                 programTitle: program.title,
                 isPaid: false)
+        case SourceRegistry.XM_RSS, SourceRegistry.LIZHI_RSS:
+            let tracks = try await PublicRSS.shared.tracks(src, albumId)
+            guard tracks.indices.contains(chapterIdx) else { throw URLError(.resourceUnavailable) }
+            return tracks[chapterIdx].url
         case SourceRegistry.XIMALAYA:
             // v2.2.4：按 chapterIdx 取 trackId，baseInfo 带 reqId 后解密 AES 地址。
             // v2.2.6：付费章节先尝试网关，失败回落原 PaidError。

@@ -205,6 +205,7 @@ final class SourceEnabledStore {
         SourceRegistry.YTYSXS,
         SourceRegistry.CHILDREN,
         SourceRegistry.QINGTING,
+        SourceRegistry.XM_RSS, SourceRegistry.LIZHI_RSS,
     ]
 
     func isEnabled(_ src: String) -> Bool {
