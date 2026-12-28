@@ -115,6 +115,10 @@ void main() {
       await router.discoverCategory(source, 'probe');
     }
     expect(calls, 6);
+    expect((await rss.book('lizhi_rss', 1710118)).reverse, isFalse);
+    expect((await rss.book('lizhi_rss', 1819271)).category, 'novel');
+    expect(SourceRegistry.displayName('xm_rss'), '喜马拉雅');
+    expect(SourceRegistry.displayName('lizhi_rss'), '荔枝');
     await expectLater(rss.book('ximalaya', 83145214), throwsFormatException);
   });
 
@@ -132,6 +136,9 @@ void main() {
           final entries = PublicRss.parse((book: b, data: bytes));
           expect(entries.length, album.chapterCount, reason: album.title);
           expect(entries.last.chapter.index, entries.length - 1);
+          if (album.albumId == 1710118) {
+            expect(entries.first.chapter.title, contains('五凤朝阳刀》001'));
+          }
           total += entries.length;
         }
       }

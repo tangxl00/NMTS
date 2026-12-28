@@ -24,6 +24,11 @@ final class PublicRSSTests: XCTestCase {
                 XCTAssertTrue(books.allSatisfy { $0.source == src })
             }
         }
+        // 清评书苑按集数倒着上传，原始订阅中第一条才是 001。
+        let pingshu = try await rss.book("lizhi_rss", 1710118)
+        XCTAssertFalse(pingshu.reverse)
+        let literature = try await rss.book("lizhi_rss", 1819271)
+        XCTAssertEqual(literature.category, "novel")
         for old in ["ximalaya", "tingyou_ximalaya"] {
             XCTAssertTrue(SourceRegistry.isKnown(src: old))
             XCTAssertFalse(SourceRegistry.discoverSources.contains(old))

@@ -144,9 +144,7 @@ enum DiscoverCatalog {
             ]
         case SourceRegistry.XM_RSS, SourceRegistry.LIZHI_RSS:
             var categories = [DiscoverCategory(id: "recommend", name: "全部")]
-            if src == SourceRegistry.XM_RSS {
-                categories.append(DiscoverCategory(id: "novel", name: "小说"))
-            }
+            categories.append(DiscoverCategory(id: "novel", name: src == SourceRegistry.XM_RSS ? "小说" : "文学"))
             categories += [DiscoverCategory(id: "history", name: "历史评书"),
                            DiscoverCategory(id: "kids", name: "儿童")]
             return [DiscoverGroup(id: "catalog", name: "分类", categories: categories)]

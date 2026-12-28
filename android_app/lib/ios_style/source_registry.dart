@@ -172,6 +172,7 @@ class DiscoverCatalog {
     ],
     SourceRegistry.lizhiRss: [
       DiscoverCategory('recommend', '全部'),
+      DiscoverCategory('novel', '文学'),
       DiscoverCategory('history', '历史评书'),
       DiscoverCategory('kids', '儿童'),
     ],

@@ -357,7 +357,7 @@
     "teller": "清评书苑",
     "count": 250,
     "category": "history",
-    "reverse": true
+    "reverse": false
   },
   {
     "source": "lizhi_rss",
@@ -376,7 +376,7 @@
     "cover": "https://cdn.lizhi.fm/podcast_cover/podcast_imgthum_8199274009678054538.jpg",
     "teller": "过儿睡前故事",
     "count": 331,
-    "category": "kids",
+    "category": "novel",
     "reverse": true
   },
   {
