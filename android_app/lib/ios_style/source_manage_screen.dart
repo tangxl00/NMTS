@@ -54,7 +54,7 @@ class _SourceManageScreenState extends State<SourceManageScreen> {
     });
     await Future.wait(targets.map((id) async {
       final started = DateTime.now().millisecondsSinceEpoch;
-      // v2.3.2：瞬时抖动不再直接标红——失败后重试一次（含喜马拉雅），
+      // v2.3.2：瞬时抖动不再直接标红——失败后重试一次，
       // 两次都失败才判「不可用」，避免用户看到误报后反复手动点检测。
       var ok = false;
       for (var attempt = 0; attempt < 2 && !ok; attempt++) {
@@ -93,9 +93,6 @@ class _SourceManageScreenState extends State<SourceManageScreen> {
       case SourceRegistry.qingting:
       case SourceRegistry.wuyuQingting:
         return '521'; // v2.0.13：站点分类 JSON 探测（小说）
-      case SourceRegistry.ximalaya:
-        return 'novel'; // v2.2.4：分类名搜索探测
-      case SourceRegistry.tingyouXimalaya:
       case SourceRegistry.tingyouQingting:
         return 'recommend'; // v2.3.9：teller 分离源显式列出，避免后续分类扩展时错配
       default:
@@ -143,7 +140,7 @@ class _SourceManageScreenState extends State<SourceManageScreen> {
                 style: Theme.of(context).textTheme.labelLarge),
           ),
           // v2.3.1：音源管理页须按启动授权快照过滤，而非写死剔除 gatedSources。
-          // 否则授权码解锁后这里仍永久隐藏喜马拉雅/蜻蜓FM（与 iOS visible() 对齐）。
+          // 否则授权码解锁后这里仍永久隐藏唔语蜻蜓FM（与 iOS visible() 对齐）。
           for (final row in _rows.where(
               (r) => SourceRegistry.visible([r.id]).contains(r.id)))
             ListTile(

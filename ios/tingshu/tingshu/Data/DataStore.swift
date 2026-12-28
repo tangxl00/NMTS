@@ -196,8 +196,6 @@ final class SourceEnabledStore {
     /// build 50 · 任务 2（音源对齐 PC）：补入易听书（yitingshu），2 → 3 源
     ///（与 PC 端 v1.1.13 音源清单对齐：tingyou / bili / yitingshu）。
     /// v2.0.2 · 悦听（ytysxs）重新接入，2 → 3 源（本地索引搜索，参与聚合）。
-    /// v2.2.4 · 喜马拉雅 + 唔语蜻蜓接入，旧 QINGTING 仅保留存量书架兼容，
-    /// 不进入搜索/发现/音源管理可选清单。
     /// 听友FM网站（tingyou_web）已从搜索聚合移除；常量/适配器/路由保留供儿童源与存量书架。
     static let searchSources: [String] = [
         SourceRegistry.TINGYOU,
@@ -219,7 +217,7 @@ final class SourceEnabledStore {
 
     /// 参与搜索聚合的启用音源（按 searchSources 固定顺序，过滤启用集）。
     /// v2.2.6：再经 SourceRegistry.visible 按启动授权快照剔除未授权的
-    /// 喜马拉雅 / 蜻蜓FM（静态 searchSources 清单本身保持不变，供旧守卫校验）。
+    /// 唔语蜻蜓FM（静态 searchSources 清单本身保持不变，供旧守卫校验）。
     func enabledSearchSources() -> [String] {
         SourceRegistry.visible(Self.searchSources).filter { isEnabled($0) }
     }

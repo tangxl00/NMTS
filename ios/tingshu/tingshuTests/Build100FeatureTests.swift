@@ -3,7 +3,7 @@ import XCTest
 
 /// v2.3.4 守卫（双端同步）：
 /// 修复 Android 音源管理页写死按 gatedSources 过滤——授权码解锁后
-/// 喜马拉雅/蜻蜓FM 仍被永久剔除，与 iOS 行为不一致。
+/// 唔语蜻蜓FM 仍被永久剔除，与 iOS 行为不一致。
 /// 1) Android 音源管理页须走 SourceRegistry.visible() 按启动授权快照过滤；
 /// 2) 不得再写死 !gatedSources.contains(r.id)；
 /// 3) iOS 音源管理页继续走 visible()（回归确认，不变）；
@@ -16,7 +16,7 @@ final class Build100FeatureTests: XCTestCase {
     func testAndroidManageUsesVisibleSnapshot() throws {
         let manage = try Self.source("../../android_app/lib/ios_style/source_manage_screen.dart")
         XCTAssertTrue(manage.contains("SourceRegistry.visible([r.id]).contains(r.id)"),
-                      "音源管理页须走 visible() 按启动授权快照过滤，解锁后显示喜马/蜻蜓")
+                      "音源管理页须走 visible() 按启动授权快照过滤，解锁后显示唔语蜻蜓")
         XCTAssertFalse(manage.contains("!SourceRegistry.gatedSources.contains(r.id)"),
                        "不得写死剔除 gatedSources——会导致授权码解锁后仍不显示")
         // 探测仍覆盖全量搜索源（含 gated 源），与显示逻辑解耦，不受影响。

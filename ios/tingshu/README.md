@@ -351,19 +351,18 @@ b48 真机复测反馈两项遗留问题，本 build 修复。
 - 历史词条布局的真机效果需随包回归（重点：多词条换行无叠压、b44 竖排不复发）。
 - `Build45FeedbackTests.testLegacyYtysxsPlaybackErrorMessageGuard` 的改写与组长远端 b48 守卫修正同口径，推送时以先到者为准、内容一致不冲突。
 
-## 13. v2.2.4 · build 93：喜马拉雅 / 唔语蜻蜓FM
+## 13. v2.2.4 · build 93：唔语蜻蜓FM
 
-- 新增 `XimalayaAdapter`：搜索 `revision/search`、详情 `revision/album`、章节非 v1 `revision/album/getTracksList`（按 30 条/页翻全）、播放 `mobile-playpage/track/v3/baseInfo/{albumId}`（带 `reqId` 毫秒时间戳）+ AES-128-ECB / PKCS7 解密 `playUrlList[].url`。
 - 新增 `wuyu_qingting` 入口，复用已验证 `search.qtfm.cn` / `webapi.qtfm.cn` 链路；旧 `qingting` 常量、适配器与路由仅保留存量书架兼容，从搜索、发现页、音源管理全部用户可选清单隐藏。
 - `PinnedDomainAllowlist` 后缀域新增 `ximalaya.com` / `xmcdn.com`；fail-closed 语义不变。
-- 版本落点：MARKETING_VERSION 2.2.4 / CURRENT_PROJECT_VERSION 93；守卫 Build93FeatureTests 固化双端清单、路由、播放、AES 解密与版本断言。
+- 版本落点：MARKETING_VERSION 2.2.4 / CURRENT_PROJECT_VERSION 93；守卫 Build93FeatureTests 固化双端清单、路由、播放与版本断言。
 
 ## 14. v2.2.5 · build 94：启动不弹窗 / 音源链路修复
 
 - `ContentView` 冷启动与回前台不再赋 `launchUpdateInfo`、不再渲染启动更新覆盖层；只触发 `autoCheckOnLaunch` / `autoCheckOnForeground` 写「有更新」标记与「我的」Tab 红点，用户主动进「我的」→「检查更新」才展开面板。Android `app.dart` 同步移除 `launchUpdateResult` 广播与 `showDialog`，保留 `availableVersion` 红点监听。
 - 修复蜻蜓 FM 章节 `NSURLErrorDomain -1002`：`QingtingAdapter.categoryBooks` 的 `for source in jsonSources` 循环变量遮蔽函数参数，把接口 URL 写成专辑 source，进入详情后 `chapters(src: URL)` 落入 `unsupportedURL`。循环变量改名 `endpoint`，`sourceId` 传函数参数 `wuyu_qingting`。
-- 喜马拉雅章节：`XimalayaAdapter.chapters` 由纯串行分页改为「首页取 total → 分批并发（`chaptersConcurrency=6`）拉剩余页并保序」，单页失败留空不拖垮整体；Android `XimalayaApi.chapters` 同步用 `Future.wait` 并发。`AlbumScreen` 章节加载改非结构化 `Task` 脱离视图取消传播，`URLError.cancelled` 显示中文「章节加载中断，请重新进入重试」。
-- `PlaybackManager` 两处「B站取证：截图反馈此段」诊断插入加音源判断（仅 `SourceRegistry.BILI`），消除喜马拉雅/蜻蜓播放失败串出 B站诊断。
+- AlbumScreen 章节加载改用独立 Task，避免视图取消中断加载。
+- `PlaybackManager` 两处「B站取证：截图反馈此段」诊断插入加音源判断（仅 `SourceRegistry.BILI`），消除其他音源播放失败串出 B站诊断。
 - 音源管理「蜻蜓FM」备注由「唔语链路」改为 nil（双端）；`wuyu_qingting` 标识保留在内部。
 - 版本落点：MARKETING_VERSION 2.2.5 / CURRENT_PROJECT_VERSION 94 / Android 2.2.5+43；Build94FeatureTests 双端守卫，Build83/87/92 旧弹窗断言同步为新行为。
 
@@ -395,9 +394,9 @@ b48 真机复测反馈两项遗留问题，本 build 修复。
 - 版本落点：MARKETING_VERSION 2.3.0 / CURRENT_PROJECT_VERSION 99 / Android 2.3.0+48；改写 Build83（红点写法）与 Build98（入口回归/严格校验/版本）守卫。
 
 
-## 18. v2.3.1 · build 100：修复 Android 音源管理页解锁后不显示喜马/蜻蜓
+## 18. v2.3.1 · build 100：修复 Android 音源管理页解锁后不显示唔语蜻蜓
 
-- 根因：Android `source_manage_screen.dart` 音源管理页写死 `_rows.where((r) => !gatedSources.contains(r.id))` 过滤，完全没读启动授权快照 `authUnlocked`。因此即便授权码已保存、发现页/搜索已解锁并出现喜马/蜻蜓，音源管理页仍永久剔除这两个源。iOS 端正确走 `SourceRegistry.visible(model.rows.map(\.id))`，故 iOS 无此问题。
+- 根因：Android `source_manage_screen.dart` 音源管理页写死 `_rows.where((r) => !gatedSources.contains(r.id))` 过滤，完全没读启动授权快照 `authUnlocked`。因此即便授权码已保存、发现页/搜索已解锁并出现唔语蜻蜓，音源管理页仍永久剔除该源。iOS 端正确走 `SourceRegistry.visible(model.rows.map(\.id))`，故 iOS 无此问题。
 - 修复：Android 音源管理页改为 `SourceRegistry.visible([r.id]).contains(r.id)`，与 iOS 同构——解锁后按快照显示、未解锁时剔除。探测逻辑仍覆盖全量搜索源，不受影响。
 - 守卫：改写 Build95（原守卫反而锁定了写死过滤这一缺陷写法）、新增 Build100FeatureTests（校验两端音源管理页均走 visible、不得写死剔除、版本落点）。
 - 版本落点：MARKETING_VERSION 2.3.1 / CURRENT_PROJECT_VERSION 100 / Android 2.3.1+49；双端 README 同步。

@@ -255,7 +255,7 @@ struct AlbumScreen: View {
         .navigationTitle(album.title)
         .navigationBarTitleDisplayMode(.large)
         // v2.2.5：章节加载改非结构化 Task——`.task` 会随视图重渲染/滚动取消，
-        // 喜马拉雅等分页音源多页串行时更容易撞上取消，表现为「章节加载失败：cancelled」。
+        // 分页音源多页串行时更容易撞上取消，表现为「章节加载失败：cancelled」。
         // 用独立 Task 承载，不继承视图取消传播；isLoading 由 loadChapters 自身收口。
         .task {
             Task { await loadChapters() }

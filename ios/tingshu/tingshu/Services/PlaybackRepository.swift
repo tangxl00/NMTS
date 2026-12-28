@@ -136,36 +136,11 @@ final class PlaybackRepository: Sendable {
             let tracks = try await PublicRSS.shared.tracks(src, albumId)
             guard tracks.indices.contains(chapterIdx) else { throw URLError(.resourceUnavailable) }
             return tracks[chapterIdx].url
-        case SourceRegistry.XIMALAYA:
-            // v2.2.4：按 chapterIdx 取 trackId，baseInfo 带 reqId 后解密 AES 地址。
-            // v2.2.6：付费章节先尝试网关，失败回落原 PaidError。
-            let tracks = try await XimalayaAdapter.chapters(albumId: albumId)
-            guard chapterIdx >= 0, chapterIdx < tracks.count else {
-                throw URLError(.resourceUnavailable)
-            }
-            let track = tracks[chapterIdx]
-            if XimalayaAdapter.isPaid(track) {
-                // v2.2.7：同蜻蜓——网关的「无授权码/授权码过期」必须透传，
-                // 不能再用 `try?` 吞成付费提示，否则用户以为站点收费其实只是没配授权码。
-                do {
-                    return try await wuyuGateway.resolve(
-                        source: src, albumId: albumId, chapterId: track.trackId)
-                } catch let gw as GatewayError {
-                    switch gw {
-                    case .resolveFailed:
-                        throw XimalayaAdapter.PaidError(title: track.title)
-                    default:
-                        throw gw
-                    }
-                }
-            }
-            return try await XimalayaAdapter.playUrl(
-                albumId: albumId, trackId: track.trackId, title: track.title)
         case SourceRegistry.CHILDREN:
             // v2.3.8：儿童音源与听友FM网站同源，播放链路一致。
             return try await ChildrenAdapter.playUrl(
                 albumId: albumId, chapterIdx: chapterIdx + 1)
-        case SourceRegistry.TINGYOU_WEB, SourceRegistry.TINGYOU_XIMALAYA, SourceRegistry.TINGYOU_QINGTING:
+        case SourceRegistry.TINGYOU_WEB, SourceRegistry.TINGYOU_QINGTING:
             // v2.3.7：chapterIdx 0-based → 上游 1-based；直链实时取不缓存。teller 分离源复用同源链路。
             return try await TingyouWebAdapter.playUrl(
                 albumId: albumId, chapterIdx: chapterIdx + 1)

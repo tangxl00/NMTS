@@ -58,15 +58,11 @@ actor SourceRouter {
             return try await QingtingAdapter.search(keyword: keyword, source: SourceRegistry.WUYU_QINGTING)
         case SourceRegistry.XM_RSS, SourceRegistry.LIZHI_RSS:
             return try await PublicRSS.shared.browse(src, keyword: keyword)
-        case SourceRegistry.XIMALAYA:
-            return try await XimalayaAdapter.search(keyword: keyword)
         case SourceRegistry.TINGYOU_WEB:
             return try await TingyouWebAdapter.search(keyword: keyword).items
         case SourceRegistry.CHILDREN:
             // v2.3.8：儿童音源关键词由服务端固定（儿童故事 + 儿童），忽略外部 keyword。
             return try await ChildrenAdapter.search(page: 1).items
-        case SourceRegistry.TINGYOU_XIMALAYA:
-            return try await TingyouTellerAdapter.Ximalaya.search().items
         case SourceRegistry.TINGYOU_QINGTING:
             return try await TingyouTellerAdapter.Qingting.search().items
         default:
@@ -107,14 +103,10 @@ actor SourceRouter {
             return try await QingtingAdapter.detail(albumId: albumId, source: SourceRegistry.WUYU_QINGTING)
         case SourceRegistry.XM_RSS, SourceRegistry.LIZHI_RSS:
             return try await PublicRSS.shared.book(src, albumId).album
-        case SourceRegistry.XIMALAYA:
-            return try await XimalayaAdapter.detail(albumId: albumId)
         case SourceRegistry.TINGYOU_WEB:
             return try await TingyouWebAdapter.detail(albumId: albumId)
         case SourceRegistry.CHILDREN:
             return try await ChildrenAdapter.detail(albumId: albumId)
-        case SourceRegistry.TINGYOU_XIMALAYA:
-            return try await TingyouTellerAdapter.Ximalaya.detail(albumId: albumId)
         case SourceRegistry.TINGYOU_QINGTING:
             return try await TingyouTellerAdapter.Qingting.detail(albumId: albumId)
         default:
@@ -171,20 +163,13 @@ actor SourceRouter {
         case SourceRegistry.XM_RSS, SourceRegistry.LIZHI_RSS:
             let tracks = try await PublicRSS.shared.tracks(src, albumId, refresh: forceRefresh)
             return tracks.map(\.chapter)
-        case SourceRegistry.XIMALAYA:
-            // v2.2.4：chapterId = trackId，index 0 基；付费在播放时按授权状态提示。
-            let tracks = try await XimalayaAdapter.chapters(albumId: albumId)
-            return tracks.enumerated().map { idx, t in
-                Chapter(chapterId: t.trackId, index: idx,
-                        title: t.title, durationSec: t.duration, isPaid: XimalayaAdapter.isPaid(t))
-            }
         case SourceRegistry.CHILDREN:
             let rows = try await ChildrenAdapter.chapters(albumId: albumId)
             return rows.enumerated().map { idx, c in
                 Chapter(chapterId: Int64(c.index), index: idx,
                         title: c.title ?? "", durationSec: c.duration)
             }
-        case SourceRegistry.TINGYOU_WEB, SourceRegistry.TINGYOU_XIMALAYA, SourceRegistry.TINGYOU_QINGTING:
+        case SourceRegistry.TINGYOU_WEB, SourceRegistry.TINGYOU_QINGTING:
             // 上游 index 为 1-based；App Chapter.index 为 0-based。teller 分离源复用同源链路。
             let rows = try await TingyouWebAdapter.chapters(albumId: albumId)
             return rows.enumerated().map { idx, c in
@@ -271,20 +256,12 @@ actor SourceRouter {
         case SourceRegistry.TINGYOU_WEB:
             let r = try await TingyouWebAdapter.categoryBooks(categoryId: categoryId, page: page)
             return (r.items, r.hasMore)
-        case SourceRegistry.TINGYOU_XIMALAYA:
-            let r = try await TingyouTellerAdapter.Ximalaya.categoryBooks(categoryId: categoryId, page: page)
-            return (r.items, r.hasMore)
         case SourceRegistry.TINGYOU_QINGTING:
             let r = try await TingyouTellerAdapter.Qingting.categoryBooks(categoryId: categoryId, page: page)
             return (r.items, r.hasMore)
         case SourceRegistry.XM_RSS, SourceRegistry.LIZHI_RSS:
             guard page == 1 else { return ([], false) }
             return (try await PublicRSS.shared.browse(src, category: categoryId), false)
-        case SourceRegistry.XIMALAYA:
-            let albums = try await XimalayaAdapter.categoryBooks(categoryId: categoryId, page: page)
-            // 发现页增强：喜马搜索每页固定 10 条，本页非空即允许继续翻页；
-            // 末页接口返回空数组，hasMore 自然转 false 终止（实测 page=100 返回 0 条）。
-            return (albums, !albums.isEmpty)
         default:
             throw URLError(.unsupportedURL) // 该源暂不支持发现页
         }

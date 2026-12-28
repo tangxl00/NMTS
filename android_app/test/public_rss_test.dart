@@ -3,7 +3,9 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tingyou/ios_style/models.dart';
 import 'package:tingyou/ios_style/public_rss.dart';
+import 'package:tingyou/ios_style/tingyou_api.dart' show ApiException;
 import 'package:tingyou/ios_style/source_registry.dart';
 import 'package:tingyou/ios_style/source_router.dart';
 
@@ -15,6 +17,32 @@ void main() {
  <item><title><![CDATA[前 & 一]]></title><guid>1</guid><itunes:duration>91:09</itunes:duration><enclosure url="https://jt.ximalaya.com/1?a=1&amp;b=2"/></item>
  </channel></rss>''';
   Uint8List data(String text) => Uint8List.fromList(utf8.encode(text));
+
+  test('旧源不可搜索、发现或播放，也不会按相同书号回退到公开订阅', () async {
+    final router = SourceRouter();
+    const chapter = AppChapter(chapterId: 1, index: 0, title: '序');
+    for (final source in ['ximalaya', 'tingyou_ximalaya']) {
+      final album = AppAlbum(source: source, albumId: 83145214, title: '旧书');
+      expect(SourceRegistry.searchSources, isNot(contains(source)));
+      expect(SourceRegistry.discoverSources, isNot(contains(source)));
+      expect(SourceRegistry.gatedSources, isNot(contains(source)));
+      expect(DiscoverCatalog.categories(source), isEmpty);
+      expect(
+        (await router.discoverCategory(source, 'recommend')).items,
+        isEmpty,
+      );
+      expect(await router.albumDetail(album), isNull);
+      await expectLater(
+        router.search(source, '旧书'),
+        throwsA(isA<ApiException>()),
+      );
+      await expectLater(router.chapters(album), throwsA(isA<ApiException>()));
+      await expectLater(
+        router.playUrl(album, chapter),
+        throwsA(isA<ApiException>()),
+      );
+    }
+  });
 
   test('按订阅顺序解析时长、CDATA、转义、去重和地址限制', () {
     final b = RssBook({

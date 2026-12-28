@@ -161,8 +161,8 @@ function emptyUsageDay() {
 
 // 不接收任意文本维度。未识别的分类统一合计。
 const categories = {
-  sourcePlays: new Set(['tingyou', 'bili', 'import', 'ytysxs', 'qingting', 'ximalaya',
-    'wuyu_qingting', 'tingyou_web', 'children', 'tingyou_ximalaya', 'tingyou_qingting', 'xm_rss', 'lizhi_rss']),
+  sourcePlays: new Set(['tingyou', 'bili', 'import', 'ytysxs', 'qingting',
+    'wuyu_qingting', 'tingyou_web', 'children', 'tingyou_qingting', 'xm_rss', 'lizhi_rss']),
   playFailures: new Set(['PAID', 'NETWORK', 'PLAYBACK']),
   networkFailureSources: new Set(['cloud', 'github', 'proxy', 'unknown']),
   networkFailureReasons: new Set(['timeout', 'network', 'http_403', 'http_4xx', 'http_5xx', 'parse'])

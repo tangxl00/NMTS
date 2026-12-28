@@ -5,24 +5,18 @@ class SourceRegistry {
   static const String importSource = 'import';
   /// v2.0.2：悦听有声书（ytysxs.com）重新接入——独立适配器 + 本地索引。
   static const String ytysxs = 'ytysxs';
-  /// 精选公开订阅，独立于旧版喜马拉雅的书架标识和授权开关。
+  /// 精选公开订阅，无需授权码。
   static const String xmRss = 'xm_rss';
   static const String lizhiRss = 'lizhi_rss';
   static const String qingting = 'qingting';
-  /// v2.2.4：喜马拉雅（唔语同款公开链路）。
-  static const String ximalaya = 'ximalaya';
   /// v2.2.4：唔语蜻蜓FM 入口，复用已验证 qtfm.cn 链路。
   static const String wuyuQingting = 'wuyu_qingting';
   /// v2.3.8：听友FM 网站音源（tingyoufm.com/listening-api，经自有云函数代理）。
   static const String tingyouWeb = 'tingyou_web';
   /// v2.3.8：儿童独立音源（听友FM 儿童故事 + 儿童 双关键词聚合）。
   static const String children = 'children';
-  /// v2.3.9：听友FM 按 teller 分离的喜马拉雅/蜻蜓FM 音源。
-  static const String tingyouXimalaya = 'tingyou_ximalaya';
   static const String tingyouQingting = 'tingyou_qingting';
 
-  /// v2.3.9：唔语解析源 ximalaya / wuyuQingting 已从清单移除（云手机搁置），
-  /// 适配器 / 路由 / 播放 / 常量全部保留，日后恢复只需把两常量加回本清单。
   /// 听友FM网站（tingyouWeb）已从搜索聚合移除；常量/适配器/路由保留供儿童源与存量书架。
   static const List<String> searchSources = [
     tingyou, bili, ytysxs, children, qingting, xmRss, lizhiRss
@@ -37,8 +31,8 @@ class SourceRegistry {
     bili, tingyou, ytysxs, children, qingting, xmRss, lizhiRss
   ];
 
-  /// v2.2.6：需授权码才显示的音源（喜马拉雅 / 蜻蜓FM）。
-  static const Set<String> gatedSources = {ximalaya, wuyuQingting};
+  /// v2.2.6：需授权码才显示的音源（唔语蜻蜓FM）。
+  static const Set<String> gatedSources = {wuyuQingting};
 
   /// v2.2.6：授权码解锁快照——仅在 App 启动时读取一次 token 是否存在，
   /// 用户粘贴授权码后本次运行不立即改变音源显隐，重启 App 才刷新（用户要求）。
@@ -72,17 +66,13 @@ class SourceRegistry {
       case lizhiRss:
         return '荔枝';
       case qingting:
-        return '蜻蜓'; // 存量书架兼容，不进入可选清单
-      case ximalaya:
-        return '喜马拉雅';
+        return '蜻蜓';
       case wuyuQingting:
         return '蜻蜓';
       case tingyouWeb:
         return '听友网站';
       case children:
         return '儿童';
-      case tingyouXimalaya:
-        return '喜马拉雅';
       case tingyouQingting:
         return '蜻蜓';
       case importSource:
@@ -187,7 +177,6 @@ class DiscoverCatalog {
       DiscoverCategory('3496', '评书'),
     ],
     // v2.3.9：唔语 wuyuQingting 入口已移除（保留 qingting 供存量书架路由）。
-    // v2.3.9：唔语 ximalaya 分类入口已移除（适配器/路由保留）。
     // v2.3.8：上游 category/rank 的分类参数实测无效，分类走关键词搜索。
     // v2.3.8 优化：儿童独立音源扩展为 10 个儿童分类，各自映射上游精准关键词。
     SourceRegistry.children: [
@@ -201,23 +190,6 @@ class DiscoverCatalog {
       DiscoverCategory('qinzi', '亲子'),
       DiscoverCategory('qimeng', '启蒙'),
       DiscoverCategory('yingyu', '少儿英语'),
-    ],
-    // v2.3.9+：按上游 category_type 真实分布扩展（组合词搜索为 0，
-    // 平台词分页后客户端过滤；映射见 TingyouTellerApi.ximalayaTypes）。
-    SourceRegistry.tingyouXimalaya: [
-      DiscoverCategory('recommend', '推荐'),
-      DiscoverCategory('new', '最新'),
-      DiscoverCategory('urban', '都市'),
-      DiscoverCategory('fantasy', '玄幻'),
-      DiscoverCategory('mystery', '悬疑'),
-      DiscoverCategory('apocalypse', '末世'),
-      DiscoverCategory('history', '历史'),
-      DiscoverCategory('romance', '言情'),
-      DiscoverCategory('military', '军事'),
-      DiscoverCategory('female', '女生'),
-      DiscoverCategory('love', '爱情'),
-      DiscoverCategory('xianxia', '仙侠'),
-      DiscoverCategory('other', '其它'),
     ],
     // 蜻蜓 teller 命中仅 5 条（玄幻/言情/未分类），只列有数据的类。
     SourceRegistry.tingyouQingting: [
@@ -278,12 +250,6 @@ class DiscoverCatalog {
           DiscoverGroup('culture', '文化', cats.sublist(2, 6)),
           DiscoverGroup('quyi', '曲艺', cats.sublist(6)),
         ];
-      case SourceRegistry.ximalaya:
-        return [
-          DiscoverGroup('hot', '热门', cats.sublist(0, 4)),
-          DiscoverGroup('story', '故事', cats.sublist(4, 9)),
-          DiscoverGroup('life', '生活', cats.sublist(9)),
-        ];
       case SourceRegistry.children:
         return [
           DiscoverGroup('recommend', '推荐', cats.sublist(0, 1)),
@@ -295,12 +261,6 @@ class DiscoverCatalog {
           DiscoverGroup('novel', '小说', cats.sublist(0, 4)),
           DiscoverGroup('fantasy', '幻想', cats.sublist(4, 7)),
           DiscoverGroup('other', '其他', cats.sublist(7)),
-        ];
-      case SourceRegistry.tingyouXimalaya:
-        return [
-          DiscoverGroup('rank', '榜单', cats.sublist(0, 2)),
-          DiscoverGroup('fantasy', '都市幻想', cats.sublist(2, 6)),
-          DiscoverGroup('humanity', '人文', cats.sublist(6)),
         ];
       case SourceRegistry.tingyouQingting:
         return [

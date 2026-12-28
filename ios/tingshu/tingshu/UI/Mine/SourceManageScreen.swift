@@ -83,7 +83,7 @@ struct SourceManageScreen: View {
         guard let container = appContainer else { return }
         Task {
             await model.probeAll(router: container.sourceRouter)
-            // v2.3.2：瞬时抖动（含喜马拉雅分类探测）不再直接标红——
+            // v2.3.2：瞬时抖动不再直接标红——
             // 对首轮「不可用」的源静默重试一次，两次都失败才维持不可用。
             await model.retryUnavailable(router: container.sourceRouter)
         }
@@ -170,7 +170,7 @@ final class SourceManageModel {
         }
     }
 
-    /// v2.3.2：首轮探测后对「不可用」的源静默重试一次（含喜马拉雅分类探测），
+    /// v2.3.2：首轮探测后对「不可用」的源静默重试一次，
     /// 仅两次都失败才维持不可用，消除瞬时抖动导致的误报「不可用」。
     @MainActor
     func retryUnavailable(router: SourceRouter) async {
@@ -218,9 +218,7 @@ final class SourceManageModel {
                     case SourceRegistry.QINGTING, SourceRegistry.WUYU_QINGTING:
                         // v2.0.13：站点分类 JSON 探测（小说 521）；v2.2.4 新入口同链路。
                         _ = try await router.discoverCategory(src: id, categoryId: "521", page: 1)
-                    case SourceRegistry.XIMALAYA:
-                        _ = try await router.discoverCategory(src: id, categoryId: "novel", page: 1)
-                    case SourceRegistry.TINGYOU_XIMALAYA, SourceRegistry.TINGYOU_QINGTING:
+                    case SourceRegistry.TINGYOU_QINGTING:
                         // v2.3.9：teller 分离源必须显式列出——此前落 default 直接 .failed，
                         // 导致音源检测恒显示「不可用」（Android 同链路走 discoverCategory）。
                         _ = try await router.discoverCategory(src: id, categoryId: "recommend", page: 1)

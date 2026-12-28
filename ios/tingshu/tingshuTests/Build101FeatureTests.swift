@@ -7,7 +7,7 @@ import XCTest
 /// 1) 两端 403 不再映射 authExpired，独立 signatureInvalid 文案；
 /// 2) 两端 401 按响应体区分 LOGIN_REQUIRED（未送达）/ TOKEN_INVALID（字符错）；
 /// 3) 两端 resolve 前用 isExact 拦截存量错版码（旧版 331），回显诊断；
-/// 4) 两端音源探测失败重试一次（含喜马拉雅），抖动不误报「不可用」；
+/// 4) 两端音源探测失败重试一次，抖动不误报「不可用」；
 /// 5) 版本 2.3.4 / iOS build 101 / Android build 52。
 final class Build101FeatureTests: XCTestCase {
 

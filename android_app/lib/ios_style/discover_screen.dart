@@ -73,8 +73,7 @@ class DiscoverScreenState extends State<DiscoverScreen> {
   bool _loading = false;
   bool _hasMore = false;
 
-  /// 发现页增强：独立页码计数器。喜马每页 10 条、听友每页 20 条，
-  /// 旧的 _albums.length ~/ 20 公式对喜马会重复请求同一页。
+  /// 各音源每页条数不同，独立记录下一页页码。
   int _currentPage = 1;
   String? _error;
 

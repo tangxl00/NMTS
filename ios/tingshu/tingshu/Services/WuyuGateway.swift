@@ -8,7 +8,6 @@ import CommonCrypto
 ///   KEY   = "f40787883820a11zd152c83d63265c40"  (32 字节 ASCII → AES-256)
 ///   IV    = md5(utf8(entityId)).hexString.prefix(16)  (16 字节 ASCII)
 ///   param = 蜻蜓: type=qt&trackId=<channelId>&section=<programId>
-///           喜马: type=xm&trackId=<trackId>&title=<urlencoded>&entityId=<albumId>
 ///   t     = 毫秒时间戳
 ///   blob  = percentEncode(base64(AES-256-CBC(param + "&now=" + t, KEY, IV, PKCS7)))
 ///   s     = md5(entityId + param + t)
@@ -321,17 +320,12 @@ enum WuyuSigner {
     }
 
     /// 构造加密前明文参数串（不含 &now=）
-    static func buildParam(entityId: String, trackId: String,
-                           source: String, title: String? = nil,
+    static func buildParam(entityId: String,
+                           source: String,
                            section: String? = nil) throws -> String {
         if source == "qt" {
             guard let section else { throw SignError(detail: "蜻蜓需 programId") }
             return "type=qt&trackId=\(entityId)&section=\(section)"
-        }
-        if source == "xm" {
-            guard let title else { throw SignError(detail: "喜马需 title") }
-            let q = title.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? title
-            return "type=xm&trackId=\(trackId)&title=\(q)&entityId=\(entityId)"
         }
         throw SignError(detail: "未知来源 \(source)")
     }
@@ -380,11 +374,11 @@ enum WuyuSigner {
     }
 
     /// 一步生成网关签名 URL（302 入口，不直接交给播放器）
-    static func signPlayUrl(entityId: String, trackId: String,
+    static func signPlayUrl(entityId: String,
                             source: String, section: String? = nil,
-                            title: String? = nil, t: Int64? = nil) throws -> String {
-        let param = try buildParam(entityId: entityId, trackId: trackId,
-                                   source: source, title: title, section: section)
+                            t: Int64? = nil) throws -> String {
+        let param = try buildParam(entityId: entityId,
+                                   source: source, section: section)
         let sig = try sign(entityId, param, t: t)
         return "\(host)/bp/url2/\(entityId)/\(sig.blob)?s=\(sig.s)&t=\(sig.t)"
     }
@@ -452,7 +446,7 @@ final class WuyuGateway: Sendable {
             // - 后续跳是第三方 CDN audio.qtfm.cn（Bearer 已剥离）：401 是内容权限
             //   （实测蜻蜓收费章 errorno=2007「用户未购买」），与授权码无关。
             //   若判成 authInvalid 会触发 invalidateToken 清掉用户正确的码，
-            //   导致喜马等其它音源跟着报「尚未设置授权码」——必须避免。
+            //   导致其他请求误报「尚未设置授权码」——必须避免。
             if http.statusCode == 401 {
                 let body = String(data: data, encoding: .utf8) ?? ""
                 if firstHop {
@@ -487,7 +481,7 @@ final class WuyuGateway: Sendable {
         // 固定探测样本：钱文忠《玄奘西游记》cid=505730 / 付费章 29506622。
         // 仅用于鉴权探测，不涉及具体播放内容；网关先验 token 再 302。
         guard let signed = try? WuyuSigner.signPlayUrl(
-            entityId: "505730", trackId: "505730",
+            entityId: "505730",
             source: "qt", section: "29506622") else { return .unknown }
         guard let url = URL(string: signed) else { return .unknown }
         var req = URLRequest(url: url)
@@ -510,7 +504,7 @@ final class WuyuGateway: Sendable {
         return .unknown
     }
 
-    /// 解析付费章节播放地址。source 为 SourceRegistry 值（qingting/wuyu_qingting/ximalaya）。
+    /// 解析付费章节播放地址。source 为 SourceRegistry 值（qingting/wuyu_qingting）。
     /// 无 token → noToken；签名/解析失败 → resolveFailed；401 → authExpired。
     func resolve(source: String, albumId: Int64, chapterId: Int64) async throws -> String {
         guard let token = GatewayTokenStore.token else { throw GatewayError.noToken }
@@ -530,13 +524,8 @@ final class WuyuGateway: Sendable {
             case "qingting", "wuyu_qingting":
                 // 蜻蜓：entityId = trackId = channelId(albumId)，section = programId(chapterId)
                 signed = try WuyuSigner.signPlayUrl(
-                    entityId: "\(albumId)", trackId: "\(albumId)",
+                    entityId: "\(albumId)",
                     source: "qt", section: "\(chapterId)")
-            case "ximalaya":
-                // 喜马：entityId = albumId，trackId = chapterId，title 不参与校验（占位 "x"）
-                signed = try WuyuSigner.signPlayUrl(
-                    entityId: "\(albumId)", trackId: "\(chapterId)",
-                    source: "xm", title: "x")
             default:
                 throw GatewayError.resolveFailed
             }

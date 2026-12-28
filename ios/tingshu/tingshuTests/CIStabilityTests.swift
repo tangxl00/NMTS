@@ -50,12 +50,11 @@ final class CIStabilityTests: XCTestCase {
     /// 同样显式列出，防后续分类扩展时错配。
     func testSourceProbeCoversTellerSourcesOnBothPlatforms() throws {
         let ios = try Self.source("tingshu/UI/Mine/SourceManageScreen.swift")
-        XCTAssertTrue(ios.contains("case SourceRegistry.TINGYOU_XIMALAYA, SourceRegistry.TINGYOU_QINGTING:"),
+        XCTAssertTrue(ios.contains("case SourceRegistry.TINGYOU_QINGTING:"),
                       "iOS 音源检测须显式覆盖 teller 分离源，不得落 default .failed")
         XCTAssertTrue(ios.contains("discoverCategory(src: id, categoryId: \"recommend\", page: 1)"))
 
         let android = try Self.source("../../android_app/lib/ios_style/source_manage_screen.dart")
-        XCTAssertTrue(android.contains("case SourceRegistry.tingyouXimalaya:"))
         XCTAssertTrue(android.contains("case SourceRegistry.tingyouQingting:"))
     }
 
@@ -66,23 +65,18 @@ final class CIStabilityTests: XCTestCase {
         let andCatalog = try Self.source("../../android_app/lib/ios_style/source_registry.dart")
         let andAdapter = try Self.source("../../android_app/lib/ios_style/tingyou_teller_api.dart")
 
-        // 喜马 13 类（推荐/最新 + 11 个 category_type），蜻蜓 5 类（只列有数据的）。
-        for id in ["urban", "fantasy", "mystery", "apocalypse", "history", "romance",
-                   "military", "female", "love", "xianxia", "other"] {
-            XCTAssertTrue(iosCatalog.contains("DiscoverCategory(id: \"\(id)\""), "iOS 喜马缺分类 \(id)")
-            XCTAssertTrue(andCatalog.contains("DiscoverCategory('\(id)'"), "Android 喜马缺分类 \(id)")
+        for id in ["fantasy", "love", "other"] {
+            XCTAssertTrue(iosCatalog.contains("DiscoverCategory(id: \"\(id)\""), "iOS 蜻蜓缺分类 \(id)")
+            XCTAssertTrue(andCatalog.contains("DiscoverCategory('\(id)'"), "Android 蜻蜓缺分类 \(id)")
             XCTAssertTrue(iosAdapter.contains("\"\(id)\":"), "iOS 映射缺 \(id)")
             XCTAssertTrue(andAdapter.contains("'\(id)':"), "Android 映射缺 \(id)")
         }
-        XCTAssertTrue(iosCatalog.contains("case SourceRegistry.TINGYOU_XIMALAYA:"))
         XCTAssertTrue(iosCatalog.contains("case SourceRegistry.TINGYOU_QINGTING:"))
 
         // 路由必须传 categoryId 走分类过滤，而非只调 search。
         let iosRouter = try Self.source("tingshu/Services/SourceRouter.swift")
-        XCTAssertTrue(iosRouter.contains("Ximalaya.categoryBooks(categoryId: categoryId"))
         XCTAssertTrue(iosRouter.contains("Qingting.categoryBooks(categoryId: categoryId"))
         let andRouter = try Self.source("../../android_app/lib/ios_style/source_router.dart")
-        XCTAssertTrue(andRouter.contains("_tingyouXimalaya.categoryBooks(categoryId"))
         XCTAssertTrue(andRouter.contains("_tingyouQingting.categoryBooks(categoryId"))
     }
 

@@ -96,6 +96,34 @@ void main() {
   }
 
   setUp(reset);
+  test('恢复混合备份会跳过两种旧音源，保留同号公开订阅', () async {
+    const sources = ['ximalaya', 'tingyou_ximalaya', 'xm_rss'];
+    for (final source in sources) {
+      await store.addFavorite(a.copyWith(source: source));
+    }
+    final backup = jsonDecode(LibraryBackup.export(store));
+    expect(backup['favorites'], hasLength(1));
+    expect(backup['books'], hasLength(1));
+    await reset();
+    for (final field in ['favorites', 'books']) {
+      final original = backup[field].single as Map;
+      backup[field] = [
+        for (final source in sources)
+          {
+            ...original,
+            if (field == 'favorites') 'source': source else 'key': '$source:1',
+          },
+      ];
+    }
+    backup['histories'] = [
+      for (final source in sources) {...h.toJson(), 'source': source},
+    ];
+    await LibraryBackup.merge(store, jsonEncode(backup));
+    expect(store.favorites.single.key, 'xm_rss:1');
+    expect(store.playbackRecords.single.key, 'xm_rss:1');
+    expect(store.libraryKeys.where((key) => key.contains('ximalaya')), isEmpty);
+  });
+
   test('iOS 备份章号起点不同时仅匹配唯一标题，已有 ID 不回退', () async {
     const chapters = [
       AppChapter(chapterId: 71, index: 1, title: '开篇'),

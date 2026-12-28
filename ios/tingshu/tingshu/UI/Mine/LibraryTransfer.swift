@@ -3,6 +3,12 @@ import SwiftData
 import UniformTypeIdentifiers
 
 struct LibraryArchive: Codable {
+    // 仅用于过滤旧备份，不将同号书籍合并到公开订阅。
+    private static func retired(_ sourceOrKey: String) -> Bool {
+        let source = sourceOrKey.prefix { $0 != ":" }
+        return source == "ximalaya" || source == "tingyou_ximalaya"
+    }
+
     struct Favorite: Codable {
         let source: String
         let albumId: Int64
@@ -39,16 +45,16 @@ struct LibraryArchive: Codable {
     let books: [Book]
 
     @MainActor static func snapshot(_ context: ModelContext) throws -> Self {
-        let favorites = try context.fetch(FetchDescriptor<FavoriteModel>()).filter { $0.src != "import" }.map {
+        let favorites = try context.fetch(FetchDescriptor<FavoriteModel>()).filter { $0.src != "import" && !Self.retired($0.src) }.map {
             Favorite(source: $0.src, albumId: $0.albumId, title: $0.title, author: $0.author, teller: $0.teller, coverUrl: $0.coverUrl, chapterCount: $0.chapterCount, detailPath: $0.detailPath, createdAt: $0.createdAt)
         }
-        let histories = try context.fetch(FetchDescriptor<HistoryModel>()).filter { $0.src != "import" }.map {
+        let histories = try context.fetch(FetchDescriptor<HistoryModel>()).filter { $0.src != "import" && !Self.retired($0.src) }.map {
             History(source: $0.src, albumId: $0.albumId, albumTitle: $0.albumTitle, coverUrl: $0.coverUrl, chapterIdx: $0.chapterIdx, chapterTitle: $0.chapterTitle, positionMs: $0.positionMs, durationMs: $0.durationMs, detailPath: $0.detailPath, updatedAt: $0.updatedAt, hiddenFromHistory: $0.hiddenFromHistory)
         }
         let defaults = UserDefaults.standard
         let library = ListeningLibrary.shared
         let keys = Set(favorites.map(\.key)).union(histories.map(\.key)).union(library.keys)
-        let books = keys.filter { !$0.hasPrefix("import:") }.map { key in
+        let books = keys.filter { !$0.hasPrefix("import:") && !Self.retired($0) }.map { key in
             let rate = defaults.float(forKey: "speed_"+key)
             return Book(key: key, group: defaults.string(forKey: "group_"+key) ?? "", pinned: defaults.bool(forKey: "pin_"+key),
                         rate: (0.5...4).contains(rate) ? rate : 1, done: library.completed(key).map { String($0) }, marks: library.bookmarks(key))
@@ -66,12 +72,12 @@ struct LibraryArchive: Codable {
               books.allSatisfy({ valid($0.key) && (0.5...4).contains($0.rate) && $0.done.allSatisfy { Int64($0) != nil } && $0.marks.allSatisfy { (0...31536000000).contains($0.position) } })
         else { throw CocoaError(.fileReadCorruptFile) }
         var seen = Set(try context.fetch(FetchDescriptor<FavoriteModel>()).map { $0.toAlbum().listeningKey })
-        for f in favorites where seen.insert(f.key).inserted {
+        for f in favorites where !Self.retired(f.source) && seen.insert(f.key).inserted {
             context.insert(FavoriteModel(src: f.source, albumId: f.albumId, title: f.title, author: f.author, teller: f.teller, coverUrl: f.coverUrl, chapterCount: f.chapterCount, detailPath: f.detailPath, createdAt: f.createdAt))
         }
         var local = [String: HistoryModel]()
         for h in try context.fetch(FetchDescriptor<HistoryModel>()) { local[h.toAlbum().listeningKey] = h }
-        for h in histories {
+        for h in histories where !Self.retired(h.source) {
             if let item = local[h.key] {
                 if item.updatedAt == h.updatedAt && h.hiddenFromHistory == true {
                     item.hiddenFromHistory = true
@@ -96,7 +102,7 @@ struct LibraryArchive: Codable {
         try context.save()
         let library = ListeningLibrary.shared
         let defaults = UserDefaults.standard
-        for b in books {
+        for b in books where !Self.retired(b.key) {
             defaults.set(b.group, forKey: "group_"+b.key)
             defaults.set(b.pinned, forKey: "pin_"+b.key)
             defaults.set(b.rate, forKey: "speed_"+b.key)

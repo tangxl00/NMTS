@@ -12,7 +12,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 ///   KEY   = "f40787883820a11zd152c83d63265c40"  (32 字节 ASCII → AES-256)
 ///   IV    = md5(utf8(entityId)).hexdigest()[:16]  (16 字节 ASCII)
 ///   param = `type=qt&trackId=<channelId>&section=<programId>`   (蜻蜓)
-///           `type=xm&trackId=<tid>&title=<urlencoded>&entityId=<eid>`  (喜马)
 ///   t     = 当前毫秒时间戳
 ///   blob  = urlencode( base64( AES-256-CBC(param + "&now=" + t, KEY, IV, PKCS7) ) )
 ///   s     = md5( utf8(entityId + param + t) ).hexdigest()
@@ -137,7 +136,7 @@ class GatewayException implements Exception {
       : this._('播放签名已失效，请稍后重试', isAuthError: true);
   /// v2.3.6：后续跳（第三方 CDN）返回 401——内容权限问题（如蜻蜓「用户未购买」
   /// errorno=2007），与授权码无关。isAuthError=true 透传 UI，invalidateToken 保持
-  /// false，绝不清除用户正确的码，避免连累喜马等其它音源。
+  /// false，绝不清除用户正确的码。
   GatewayException.contentUnavailable(String detail)
       : this._('该章节授权码无播放权限（$detail），授权码已保留，可播放其它已授权章节',
               isAuthError: true);
@@ -378,20 +377,13 @@ class WuyuGateway {
 
   /// 构造加密前明文参数串（不含 &now=）
   static String buildParam(
-    String entityId,
-    String trackId, {
+    String entityId, {
     required String source,
-    String? title,
     String? section,
   }) {
     if (source == 'qt') {
       if (section == null) throw ArgumentError('蜻蜓需提供 section(programId)');
       return 'type=qt&trackId=$entityId&section=$section';
-    }
-    if (source == 'xm') {
-      if (title == null) throw ArgumentError('喜马拉雅需提供 title');
-      final q = Uri.encodeComponent(title);
-      return 'type=xm&trackId=$trackId&title=$q&entityId=$entityId';
     }
     throw ArgumentError('未知来源: $source');
   }
@@ -424,15 +416,12 @@ class WuyuGateway {
 
   /// 一步生成网关签名 URL（302 跳转入口，不要直接交给播放器）
   static String signPlayUrl(
-    String entityId,
-    String trackId, {
+    String entityId, {
     required String source,
-    String? title,
     String? section,
     int? t,
   }) {
-    final param = buildParam(entityId, trackId, source: source,
-                             title: title, section: section);
+    final param = buildParam(entityId, source: source, section: section);
     final sig = sign(entityId, param, t: t);
     return '$host/bp/url2/$entityId/${sig.blob}?s=${sig.s}&t=${sig.t}';
   }
@@ -470,7 +459,7 @@ class WuyuGateway {
       // - 后续跳是第三方 CDN audio.qtfm.cn（Bearer 已剥离）：401 是内容权限
       //   （实测蜻蜓收费章 errorno=2007「用户未购买」），与授权码无关。
       //   若判成 authInvalid 会触发 invalidateToken 清掉用户正确的码，
-      //   导致喜马等其它音源跟着报「尚未设置授权码」——必须避免。
+      //   导致其他请求误报「尚未设置授权码」——必须避免。
       if (status == 401) {
         final body = res.data?.toString() ?? '';
         if (firstHop) {
@@ -505,7 +494,7 @@ class WuyuGateway {
     if (!GatewayTokenStore.isWellFormed(token)) return TokenVerifyResult.invalid;
     // v2.3.6：设备时钟偏差会让固定样本的签名落在时间窗外、误判 token 无效。
     await ServerClock.calibrateIfNeeded(_dio);
-    final signed = signPlayUrl('505730', '505730',
+    final signed = signPlayUrl('505730',
                                source: 'qt', section: '29506622');
     try {
       final res = await _dio.get<dynamic>(
@@ -533,7 +522,7 @@ class WuyuGateway {
     }
   }
 
-  /// 解析付费章节播放地址。source 为 SourceRegistry 值（qingting/wuyuQingting/ximalaya）。
+  /// 解析付费章节播放地址。source 为 SourceRegistry 值（qingting/wuyuQingting）。
   Future<String> resolve({
     required String source,
     required int albumId,
@@ -555,12 +544,8 @@ class WuyuGateway {
     try {
       if (source == 'qingting' || source == 'wuyu_qingting') {
         // 蜻蜓：entityId = trackId = channelId(albumId)，section = programId(chapterId)
-        signed = signPlayUrl('$albumId', '$albumId',
+        signed = signPlayUrl('$albumId',
                              source: 'qt', section: '$chapterId');
-      } else if (source == 'ximalaya') {
-        // 喜马：entityId = albumId，trackId = chapterId，title 不参与校验（占位 "x"）
-        signed = signPlayUrl('$albumId', '$chapterId',
-                             source: 'xm', title: 'x');
       } else {
         throw const GatewayException.resolveFailed();
       }
@@ -582,7 +567,7 @@ class WuyuGateway {
 
   /// 蜻蜓 VIP：签名 + 解析一步到位，返回可直接播的 CDN 直链。
   Future<String> qingtingStream(int channelId, int programId, String token) async {
-    final signed = signPlayUrl('$channelId', '$channelId',
+    final signed = signPlayUrl('$channelId',
                                source: 'qt', section: '$programId');
     return resolveToCdn(signed, token);
   }

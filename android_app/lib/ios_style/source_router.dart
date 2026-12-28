@@ -13,7 +13,6 @@ import 'qingting_api.dart';
 import 'source_registry.dart';
 import 'tingyou_api.dart';
 import 'public_rss.dart';
-import 'ximalaya_api.dart';
 import 'tingyou_web_api.dart';
 import 'children_api.dart';
 import 'tingyou_teller_api.dart';
@@ -104,10 +103,8 @@ class SourceRouter {
     QingtingApi? qingting,
     QingtingApi? wuyuQingting,
     PublicRss? rss,
-    XimalayaApi? ximalaya,
     TingyouWebApi? tingyouWeb,
     ChildrenApi? children,
-    TingyouTellerApi? tingyouXimalaya,
     TingyouTellerApi? tingyouQingting,
     WuyuGateway? gateway,
     List<ImportedBook> Function()? importedBooks,
@@ -118,11 +115,8 @@ class SourceRouter {
         _wuyuQingting = wuyuQingting ??
             QingtingApi(source: SourceRegistry.wuyuQingting),
         _rss = rss ?? PublicRss(),
-        _ximalaya = ximalaya ?? XimalayaApi(),
         _tingyouWeb = tingyouWeb ?? TingyouWebApi(),
         _children = children ?? ChildrenApi(),
-        _tingyouXimalaya = tingyouXimalaya ?? TingyouTellerApi(
-          source: SourceRegistry.tingyouXimalaya, keyword: '喜马拉雅', tellerToken: '喜马拉雅'),
         _tingyouQingting = tingyouQingting ?? TingyouTellerApi(
           source: SourceRegistry.tingyouQingting, keyword: '蜻蜓', tellerToken: '蜻蜓'),
         _gateway = gateway ?? WuyuGateway(),
@@ -134,10 +128,8 @@ class SourceRouter {
   final QingtingApi _qingting;
   final QingtingApi _wuyuQingting;
   final PublicRss _rss;
-  final XimalayaApi _ximalaya;
   final TingyouWebApi _tingyouWeb;
   final ChildrenApi _children;
-  final TingyouTellerApi _tingyouXimalaya;
   final TingyouTellerApi _tingyouQingting;
   final WuyuGateway _gateway;
   final List<ImportedBook> Function()? _importedBooks;
@@ -197,15 +189,11 @@ class SourceRouter {
       case SourceRegistry.xmRss:
       case SourceRegistry.lizhiRss:
         return _rss.browse(source, keyword: keyword);
-      case SourceRegistry.ximalaya:
-        return _ximalaya.search(keyword);
       case SourceRegistry.tingyouWeb:
         return (await _tingyouWeb.search(keyword)).items;
       case SourceRegistry.children:
         // 儿童音源关键词由服务端固定，忽略外部 keyword。
         return (await _children.search()).items;
-      case SourceRegistry.tingyouXimalaya:
-        return (await _tingyouXimalaya.search()).items;
       case SourceRegistry.tingyouQingting:
         return (await _tingyouQingting.search()).items;
       case SourceRegistry.importSource:
@@ -295,14 +283,10 @@ class SourceRouter {
       case SourceRegistry.xmRss:
       case SourceRegistry.lizhiRss:
         return (await _rss.book(album.source, album.albumId)).album;
-      case SourceRegistry.ximalaya:
-        return _ximalaya.detail(album.albumId);
       case SourceRegistry.tingyouWeb:
         return _tingyouWeb.detail(album.albumId);
       case SourceRegistry.children:
         return _children.detail(album.albumId);
-      case SourceRegistry.tingyouXimalaya:
-        return _tingyouXimalaya.detail(album.albumId);
       case SourceRegistry.tingyouQingting:
         return _tingyouQingting.detail(album.albumId);
       case SourceRegistry.importSource:
@@ -356,9 +340,6 @@ class SourceRouter {
       case SourceRegistry.lizhiRss:
         final tracks = await _rss.tracks(album, refresh: forceRefresh);
         return tracks.map((t) => t.chapter).toList();
-      case SourceRegistry.ximalaya:
-        // v2.2.4：chapterId = trackId，index 0 基。
-        return _ximalaya.chapters(album.albumId);
       case SourceRegistry.children:
         final rows = await _children.chapters(album.albumId);
         return rows.asMap().entries.map((e) => AppChapter(
@@ -368,7 +349,6 @@ class SourceRouter {
               durationSec: (e.value['duration'] as num?)?.toInt(),
             )).toList();
       case SourceRegistry.tingyouWeb:
-      case SourceRegistry.tingyouXimalaya:
       case SourceRegistry.tingyouQingting:
         final rows = await _tingyouWeb.chapters(album.albumId);
         return rows.asMap().entries.map((e) => AppChapter(
@@ -466,10 +446,6 @@ class SourceRouter {
       case SourceRegistry.tingyouWeb:
         final r = await _tingyouWeb.categoryBooks(categoryId, page: page);
         return (items: r.items, hasMore: r.hasMore);
-      case SourceRegistry.tingyouXimalaya:
-        final r = await _tingyouXimalaya.categoryBooks(categoryId, page: page,
-          typeMap: TingyouTellerApi.ximalayaTypes, maxPages: 16);
-        return (items: r.items, hasMore: r.hasMore);
       case SourceRegistry.tingyouQingting:
         final r = await _tingyouQingting.categoryBooks(categoryId, page: page,
           typeMap: TingyouTellerApi.qingtingTypes, maxPages: 1);
@@ -478,11 +454,6 @@ class SourceRouter {
       case SourceRegistry.lizhiRss:
         final books = page == 1 ? await _rss.browse(source, category: categoryId) : <AppAlbum>[];
         return (items: books, hasMore: false);
-      case SourceRegistry.ximalaya:
-        final items = await _ximalaya.categoryBooks(categoryId, page: page);
-        // 发现页增强：与 iOS 同步——每页固定 10 条，本页非空即允许继续翻页，
-        // 末页空数组自然终止 hasMore（实测 page=100 返回 0 条）。
-        return (items: items, hasMore: items.isNotEmpty);
       default:
         return (items: const <AppAlbum>[], hasMore: false);
     }
@@ -557,7 +528,6 @@ class SourceRouter {
           url: await _children.playUrl(album.albumId, chapter.index + 1),
         );
       case SourceRegistry.tingyouWeb:
-      case SourceRegistry.tingyouXimalaya:
       case SourceRegistry.tingyouQingting:
         // 上游 index 为 1-based；App Chapter.index 为 0-based。teller 分离源同源。
         return ResolvedAudio(
@@ -566,16 +536,6 @@ class SourceRouter {
       case SourceRegistry.xmRss:
       case SourceRegistry.lizhiRss:
         return ResolvedAudio(url: await _rss.playUrl(album, chapter));
-      case SourceRegistry.ximalaya:
-        if (chapter.paid) {
-          final g = await _tryGateway(album.source, album.albumId, chapter.chapterId);
-          if (g != null) return ResolvedAudio(url: g);
-        }
-        return ResolvedAudio(url: await _ximalaya.playUrl(
-          album.albumId,
-          chapter.chapterId,
-          chapter.title,
-        ));
       case SourceRegistry.importSource:
         final uri = chapter.uri;
         if (uri == null || uri.isEmpty) throw ApiException('导入章节没有地址');

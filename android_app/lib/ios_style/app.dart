@@ -55,7 +55,7 @@ Future<void> bootstrap() async {
   } catch (_) {
     // 旧版原生/测试环境无该 channel，忽略即可
   }
-  // v2.2.6：启动读取一次授权码快照，决定喜马拉雅/蜻蜓FM 是否显示
+  // v2.2.6：启动读取一次授权码快照，决定唔语蜻蜓FM 是否显示
   //（用户粘贴授权码时本次运行不变，重启 App 才刷新）。
   SourceRegistry.snapshotAuthAtLaunch(await GatewayTokenStore.read() != null);
   // v2.5.8：冷启动换一组 B站热门大IP混排，避免每次打开内容相同

@@ -30,9 +30,23 @@ final class PublicRSSTests: XCTestCase {
         let literature = try await rss.book("lizhi_rss", 1819271)
         XCTAssertEqual(literature.category, "novel")
         for old in ["ximalaya", "tingyou_ximalaya"] {
-            XCTAssertTrue(SourceRegistry.isKnown(src: old))
+            XCTAssertFalse(SourceRegistry.isKnown(src: old))
+            XCTAssertTrue(DiscoverCatalog.categories(for: old).isEmpty)
+            XCTAssertFalse(SourceRegistry.gatedSources.contains(old))
             XCTAssertFalse(SourceRegistry.discoverSources.contains(old))
             XCTAssertFalse(SourceEnabledStore.searchSources.contains(old))
+        }
+    }
+
+    func testRetiredSourcesCannotPlayAsRSS() async throws {
+        let router = SourceRouter(apiClient: APIClient())
+        for old in ["ximalaya", "tingyou_ximalaya"] {
+            do {
+                _ = try await router.playUrl(src: old, albumId: 83145214, chapterIdx: 0)
+                XCTFail("旧书不应匹配公开订阅")
+            } catch let error as URLError {
+                XCTAssertEqual(error.code, .unsupportedURL)
+            }
         }
     }
 

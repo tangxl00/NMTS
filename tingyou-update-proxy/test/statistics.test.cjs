@@ -426,12 +426,12 @@ test('no ID skips telemetry and custom fields never become dimensions', async t 
   await f.report('', alias);
   assert.deepEqual((await f.usage()).days, {});
   await f.report(legacy, null, {
-    sourcePlays: { privateLabel: 3, tingyou: 1, bili: -5 },
+    sourcePlays: { privateLabel: 3, tingyou: 1, bili: -5, ximalaya: 1, tingyou_ximalaya: 2, xm_rss: 4 },
     networkFailureSources: { arbitraryLabel: 1 },
     networkFailures: 1, title: 'sampleTitle', devices: ['suppliedDevice']
   });
   const usage = await f.usage();
-  assert.deepEqual(usage.days['2026-12-31'].sourcePlays, { other: 3, tingyou: 1 });
+  assert.deepEqual(usage.days['2026-12-31'].sourcePlays, { other: 6, tingyou: 1, xm_rss: 4 });
   assert.equal(usage.days['2026-12-31'].networkFailureSources.other, 1);
   assert.doesNotMatch(JSON.stringify(f.stored(usageFile)), /privateLabel|arbitraryLabel|sampleTitle|suppliedDevice/);
 });

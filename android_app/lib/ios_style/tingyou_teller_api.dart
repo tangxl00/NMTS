@@ -1,8 +1,7 @@
 import 'models.dart';
-import 'source_registry.dart';
 import 'tingyou_web_api.dart';
 
-/// v2.3.9 · 听友FM 按 teller 分离的喜马拉雅 / 蜻蜓FM 音源。
+/// v2.3.9 · 听友FM 按 teller 分离的蜻蜓FM 音源。
 /// 与 TingyouWebApi 同源，区别仅在搜索用平台词作关键词 + teller 二次过滤；
 /// 详情 / 章节 / 播放完全复用 TingyouWebApi。
 ///
@@ -19,13 +18,6 @@ class TingyouTellerApi {
   final String keyword;
   final String tellerToken;
 
-  /// 分类 id → category_type（与 iOS ximalayaCategoryTypes / qingtingCategoryTypes 一致）。
-  static const Map<String, String> ximalayaTypes = <String, String>{
-    'urban': '都市现代', 'fantasy': '玄幻奇幻', 'mystery': '悬疑灵异',
-    'apocalypse': '末世', 'history': '历史架空', 'romance': '古代言情',
-    'military': '历史军事', 'female': '女生爱听', 'love': '言情通俗',
-    'xianxia': '仙侠修仙', 'other': '未分类',
-  };
   static const Map<String, String> qingtingTypes = <String, String>{
     'fantasy': '玄幻奇幻', 'love': '言情通俗', 'other': '未分类',
   };
@@ -62,8 +54,7 @@ class TingyouTellerApi {
   Future<TingyouWebPage> categoryBooks(String categoryId, {int page = 1,
     Map<String, String>? typeMap, int maxPages = 1}) async {
     if (categoryId == 'recommend' || categoryId == 'new') return search(page: page);
-    final types = typeMap ?? (source == SourceRegistry.tingyouXimalaya
-        ? ximalayaTypes : qingtingTypes);
+    final types = typeMap ?? qingtingTypes;
     final type = types[categoryId];
     if (type == null) throw FormatException('unknown teller category: $categoryId');
     final all = await _allPages(maxPages);

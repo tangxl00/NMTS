@@ -7,12 +7,10 @@ enum SourceRegistry {
     /// v2.0.2：悦听有声书（ytysxs.com）重新接入——独立适配器（非 MSRC），
     /// 搜索/分类走随包本地索引（规避站内搜索滑块），详情/章节/播放走站点公开页面与 JSON。
     static let YTYSXS = "ytysxs"
-    /// 精选公开订阅，独立于旧版喜马拉雅的书架标识和授权开关。
+    /// 精选公开订阅，无需授权码。
     static let XM_RSS = "xm_rss"
     static let LIZHI_RSS = "lizhi_rss"
     static let QINGTING = "qingting"
-    /// v2.2.4：喜马拉雅（唔语同款公开链路：revision 搜索/详情/章节 + baseInfo 播放）。
-    static let XIMALAYA = "ximalaya"
     /// v2.2.4：唔语蜻蜓FM 入口（复用已验证 qtfm.cn 链路；替换旧 QINGTING 可选入口）。
     static let WUYU_QINGTING = "wuyu_qingting"
     /// v2.3.7：听友FM 网站音源（tingyoufm.com/listening-api，经自有云函数代理）。
@@ -20,8 +18,6 @@ enum SourceRegistry {
     /// v2.3.8：儿童独立音源——听友FM 儿童关键词（儿童故事 + 儿童）聚合结果，
     /// 走自有云函数 /children?page=N；与 tingyou_web 同站点但独立入口。
     static let CHILDREN = "children"
-    /// v2.3.9：听友FM 按 teller 分离的喜马拉雅音源（平台词搜索 + teller 过滤）。
-    static let TINGYOU_XIMALAYA = "tingyou_ximalaya"
     /// v2.3.9：听友FM 按 teller 分离的蜻蜓FM音源。
     static let TINGYOU_QINGTING = "tingyou_qingting"
 
@@ -31,13 +27,10 @@ enum SourceRegistry {
     /// 禁止在 DiscoverScreen.browseSources 里逐源手写 if 分支（v2.0.13 蜻蜓
     /// FM 接入时漏掉下拉项，直到 v2.1.3 用户反馈才发现）。
     /// 与 Android SourceRegistry.discoverSources 必须逐项一致（守卫测试校验）。
-    /// v2.2.4：旧 QINGTING 仅做存量兼容；面向用户的新音源为 XIMALAYA 与 WUYU_QINGTING。
-    /// v2.3.9：唔语解析源 XIMALAYA / WUYU_QINGTING 已从清单移除（云手机搁置），
-    /// 适配器 / 路由 / 播放 / 常量与白名单代码全部保留，日后恢复只需把两常量加回本清单。
     static let discoverSources: [String] = [BILI, TINGYOU, YTYSXS, CHILDREN, QINGTING, XM_RSS, LIZHI_RSS]
 
-    /// v2.2.6：需授权码才显示的音源（喜马拉雅 / 蜻蜓FM）。
-    static let gatedSources: Set<String> = [XIMALAYA, WUYU_QINGTING]
+    /// v2.2.6：需授权码才显示的音源（唔语蜻蜓FM）。
+    static let gatedSources: Set<String> = [WUYU_QINGTING]
 
     /// v2.2.6：授权码解锁快照——仅在 App 启动时读取一次 token 是否存在，
     /// 用户输入授权码后本次运行不立即改变音源显隐，重启 App 才刷新（用户要求）。
@@ -107,11 +100,9 @@ enum SourceRegistry {
         case XM_RSS: return "喜马拉雅"
         case LIZHI_RSS: return "荔枝"
         case QINGTING: return "蜻蜓" // 存量书架兼容，不在可选清单中展示
-        case XIMALAYA: return "喜马拉雅"
         case WUYU_QINGTING: return "蜻蜓"
         case TINGYOU_WEB: return "听友网站"
         case CHILDREN: return "儿童"
-        case TINGYOU_XIMALAYA: return "喜马拉雅"
         case TINGYOU_QINGTING: return "蜻蜓"
         default: return msrcSources[src]?.name ?? src
         }
@@ -119,9 +110,9 @@ enum SourceRegistry {
 
     static func isKnown(src: String) -> Bool {
         src == TINGYOU || msrcSources[src] != nil || src == BILI || src == YTYSXS ||
-            src == XM_RSS || src == LIZHI_RSS || src == QINGTING || src == XIMALAYA || src == WUYU_QINGTING ||
+            src == XM_RSS || src == LIZHI_RSS || src == QINGTING || src == WUYU_QINGTING ||
             src == TINGYOU_WEB || src == CHILDREN ||
-            src == TINGYOU_XIMALAYA || src == TINGYOU_QINGTING
+            src == TINGYOU_QINGTING
     }
 
     static func configOf(src: String) -> MsrcSourceConfig? { msrcSources[src] }

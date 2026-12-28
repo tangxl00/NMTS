@@ -1448,8 +1448,7 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
                     PlaybackManager.describePlaybackError($0, source: failedSource)
                 } ?? "播放失败，请稍后重试"
                 var diagnostic = [playerRecord, loaderRecord].compactMap { $0 }
-                // v2.2.5：B站取证标记仅用于 B站音源；此前无条件插入导致喜马拉雅/
-                // 蜻蜓等音源播放失败时串出「B站取证」误导文案。
+                // 仅在 B 站播放失败时附加专用诊断。
                 if !diagnostic.isEmpty, failedSource == SourceRegistry.BILI {
                     diagnostic.insert("B站取证：截图反馈此段", at: 0)
                 }
@@ -1781,17 +1780,6 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
                 // 改写为 AVFoundationErrorDomain -11800，用户看到误导性「播放失败」
                 // 而非「请在蜻蜓FM App 内收听」。直接置人话提示，并记录专用槽供
                 // statusObserver 优先消费；cancelled 结束 loadingRequest 避免二次报错。
-                let notice = paid.localizedDescription
-                self?.recordPaidError(notice)
-                Task { @MainActor [weak self] in
-                    self?.playbackError = notice
-                }
-                box.request.finishLoading(with: URLError(.cancelled))
-            } catch let paid as XimalayaAdapter.PaidError {
-                // v2.2.7 · 喜马付费提示修正：此前只特判蜻蜓 PaidError，喜马的
-                // XimalayaAdapter.PaidError 掉进通用 catch 被 AVPlayer 改写成
-                // -11800「Operation could not be completed」——即用户截图所见。
-                // 与蜻蜓同源处理：直接置人话提示，不交给 AVPlayer。
                 let notice = paid.localizedDescription
                 self?.recordPaidError(notice)
                 Task { @MainActor [weak self] in

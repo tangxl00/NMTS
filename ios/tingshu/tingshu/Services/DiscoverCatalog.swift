@@ -118,30 +118,6 @@ enum DiscoverCatalog {
                 DiscoverGroup(id: "culture", name: "文化", categories: Array(cats[2...5])),
                 DiscoverGroup(id: "quyi", name: "曲艺", categories: Array(cats[6...7])),
             ]
-        case SourceRegistry.XIMALAYA:
-            let cats = [
-                DiscoverCategory(id: "novel", name: "有声小说"),
-                DiscoverCategory(id: "radio", name: "广播剧"),
-                DiscoverCategory(id: "pingshu", name: "评书"),
-                DiscoverCategory(id: "children", name: "儿童故事"),
-                DiscoverCategory(id: "history", name: "历史"),
-                DiscoverCategory(id: "mystery", name: "悬疑推理"),
-                DiscoverCategory(id: "romance", name: "言情"),
-                DiscoverCategory(id: "scifi", name: "科幻"),
-                DiscoverCategory(id: "xiangsheng", name: "相声"),
-                DiscoverCategory(id: "caijing", name: "财经"),
-                DiscoverCategory(id: "xiqu", name: "戏曲"),
-                DiscoverCategory(id: "yinyue", name: "音乐"),
-                DiscoverCategory(id: "kepu", name: "科普"),
-                DiscoverCategory(id: "guoxue", name: "国学"),
-                DiscoverCategory(id: "lvyou", name: "旅游"),
-                DiscoverCategory(id: "ertongyingyu", name: "儿童英语"),
-            ]
-            return [
-                DiscoverGroup(id: "hot", name: "热门", categories: Array(cats[0...3])),
-                DiscoverGroup(id: "story", name: "故事", categories: Array(cats[4...8])),
-                DiscoverGroup(id: "life", name: "生活", categories: Array(cats[9...15])),
-            ]
         case SourceRegistry.XM_RSS, SourceRegistry.LIZHI_RSS:
             var categories = [DiscoverCategory(id: "recommend", name: "全部")]
             categories.append(DiscoverCategory(id: "novel", name: src == SourceRegistry.XM_RSS ? "小说" : "文学"))
@@ -184,27 +160,6 @@ enum DiscoverCatalog {
                 DiscoverGroup(id: "novel", name: "小说", categories: Array(cats[0...3])),
                 DiscoverGroup(id: "fantasy", name: "幻想", categories: Array(cats[4...6])),
                 DiscoverGroup(id: "other", name: "其他", categories: Array(cats[7...9])),
-            ]
-        case SourceRegistry.TINGYOU_XIMALAYA:
-            let cats = [
-                DiscoverCategory(id: "recommend", name: "推荐"),
-                DiscoverCategory(id: "new", name: "最新"),
-                DiscoverCategory(id: "urban", name: "都市"),
-                DiscoverCategory(id: "fantasy", name: "玄幻"),
-                DiscoverCategory(id: "mystery", name: "悬疑"),
-                DiscoverCategory(id: "apocalypse", name: "末世"),
-                DiscoverCategory(id: "history", name: "历史"),
-                DiscoverCategory(id: "romance", name: "言情"),
-                DiscoverCategory(id: "military", name: "军事"),
-                DiscoverCategory(id: "female", name: "女生"),
-                DiscoverCategory(id: "love", name: "爱情"),
-                DiscoverCategory(id: "xianxia", name: "仙侠"),
-                DiscoverCategory(id: "other", name: "其它"),
-            ]
-            return [
-                DiscoverGroup(id: "rank", name: "榜单", categories: Array(cats[0...1])),
-                DiscoverGroup(id: "fantasy", name: "都市幻想", categories: Array(cats[2...5])),
-                DiscoverGroup(id: "humanity", name: "人文", categories: Array(cats[6...12])),
             ]
         case SourceRegistry.TINGYOU_QINGTING:
             let cats = [

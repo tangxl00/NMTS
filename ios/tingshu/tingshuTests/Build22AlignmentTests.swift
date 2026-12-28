@@ -88,8 +88,7 @@ final class AggregateSearchTests: XCTestCase {
     }
 
     /// 聚合只搜启用源（关一个源少一个源的结果），且顺序 = searchSources 固定序。
-    /// v2.2.5：喜马拉雅 + 唔语蜻蜓接入（4→5 源）——关 B站后听友 + 悦听 +
-    /// 喜马拉雅 + 蜻蜓参与，B站结果不出现；旧 qingting 不进入搜索聚合。
+    /// 关掉 B 站后，其余六源参与聚合。
     func testAggregatesOnlyEnabledSourcesInFixedOrder() async {
         let store = makeStore()
         store.setEnabled(SourceRegistry.BILI, false) // 关B站
@@ -213,7 +212,6 @@ final class AggregateSearchTests: XCTestCase {
 
     /// searchSources 固定清单：七源（听友 / B站 / 悦听 / 儿童 / 蜻蜓 / 喜马拉雅 / 荔枝）；
     /// 听友FM网站已从搜索聚合移除（常量/适配器/路由保留供儿童源与存量书架）；
-    /// teller 喜马与唔语解析源仅存量书架兼容，导入不参与。
     func testSearchSourcesFixedOrderExcludesImport() {
         XCTAssertEqual(SourceEnabledStore.searchSources, [
             SourceRegistry.TINGYOU,
@@ -223,8 +221,6 @@ final class AggregateSearchTests: XCTestCase {
             SourceRegistry.QINGTING,
             SourceRegistry.XM_RSS, SourceRegistry.LIZHI_RSS,
         ])
-        XCTAssertFalse(SourceEnabledStore.searchSources.contains(SourceRegistry.XIMALAYA),
-                       "v2.3.9 唔语喜马拉雅源已从清单移除（常量/适配器保留）")
         XCTAssertFalse(SourceEnabledStore.searchSources.contains(SourceRegistry.WUYU_QINGTING),
                        "v2.3.9 唔语蜻蜓源已从清单移除（常量/适配器保留）")
         XCTAssertTrue(SourceEnabledStore.searchSources.contains(SourceRegistry.QINGTING),
@@ -267,7 +263,6 @@ final class SourceEnabledStoreGuardTests: XCTestCase {
         // 全新 suite：搜索清单默认全开（7 源）
         XCTAssertTrue(store.setEnabledGuarded(SourceRegistry.BILI, false))
         XCTAssertTrue(store.setEnabledGuarded(SourceRegistry.YTYSXS, false))
-        XCTAssertTrue(store.setEnabledGuarded(SourceRegistry.TINGYOU_XIMALAYA, false))
         XCTAssertTrue(store.setEnabledGuarded(SourceRegistry.QINGTING, false))
         XCTAssertTrue(store.setEnabledGuarded(SourceRegistry.XM_RSS, false))
         XCTAssertTrue(store.setEnabledGuarded(SourceRegistry.LIZHI_RSS, false))
@@ -285,7 +280,6 @@ final class SourceEnabledStoreGuardTests: XCTestCase {
     func testClosingPreviousSourceAllowedAfterReEnable() {
         store.setEnabledGuarded(SourceRegistry.BILI, false)
         store.setEnabledGuarded(SourceRegistry.YTYSXS, false)
-        store.setEnabledGuarded(SourceRegistry.TINGYOU_XIMALAYA, false)
         store.setEnabledGuarded(SourceRegistry.QINGTING, false)
         store.setEnabledGuarded(SourceRegistry.XM_RSS, false)
         store.setEnabledGuarded(SourceRegistry.LIZHI_RSS, false)
@@ -302,7 +296,6 @@ final class SourceEnabledStoreGuardTests: XCTestCase {
     func testImportToggleNotGuarded() {
         store.setEnabledGuarded(SourceRegistry.BILI, false)
         store.setEnabledGuarded(SourceRegistry.YTYSXS, false)
-        store.setEnabledGuarded(SourceRegistry.TINGYOU_XIMALAYA, false)
         store.setEnabledGuarded(SourceRegistry.QINGTING, false)
         store.setEnabledGuarded(SourceRegistry.XM_RSS, false)
         store.setEnabledGuarded(SourceRegistry.LIZHI_RSS, false)

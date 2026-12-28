@@ -12,7 +12,7 @@ import Foundation
 @MainActor
 enum LaunchPreloader {
 
-    /// 并发预热两源发现页第一页（听友FM / 悦听；teller 喜马入口已移除）。
+    /// 并发预热两源发现页第一页（听友FM / 悦听）。
     static func run(container: AppContainer) async {
         async let a: Void = warm(container, SourceRegistry.TINGYOU, "recommend")
         async let b: Void = warm(container, SourceRegistry.YTYSXS, "yanqing")

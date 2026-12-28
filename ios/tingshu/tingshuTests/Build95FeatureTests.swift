@@ -5,7 +5,7 @@ import XCTest
 /// 1. 付费网关走本地真实签名链路（AES-256-CBC + MD5 + /bp/url2 + 302 解析），
 ///    token 由用户深链/手动配置，不随云函数下发（仅自己可用）；
 /// 2. 双端 token 存储 + 深链 tingshu://settoken?jwt= 写入 +「建议反馈」文本框粘贴 JWT 即保存；
-/// 2b. 喜马拉雅/蜻蜓FM 默认隐藏，授权码仅在启动快照读取，重启后生效（一次配置永久有效）；
+/// 2b. 唔语蜻蜓FM 默认隐藏，授权码仅在启动快照读取，重启后生效（一次配置永久有效）；
 /// 3. 付费章节优先走网关，网关失败回落原「到 App 内收听」提示（行为不变）；
 /// 4. iOS 出站白名单在 fail-closed 前提下合并网关下发域；
 /// 5. 版本落点（升版本时同步断言，当前 2.2.7 / build 96 / Android 2.2.8+46）。
@@ -51,8 +51,8 @@ final class Build95FeatureTests: XCTestCase {
         XCTAssertNotNil(cfg)
         XCTAssertEqual(cfg?.method, "POST")
         XCTAssertEqual(cfg?.responseURLField, "data.url")
-        let items = cfg?.queryItems(source: "ximalaya", albumId: 42, chapterId: 7)
-        XCTAssertEqual(items?.first(where: { $0.name == "source" })?.value, "ximalaya")
+        let items = cfg?.queryItems(source: "qingting", albumId: 42, chapterId: 7)
+        XCTAssertEqual(items?.first(where: { $0.name == "source" })?.value, "qingting")
         XCTAssertEqual(items?.first(where: { $0.name == "albumId" })?.value, "42")
         XCTAssertNil(GatewayConfig.from(["resolvePath": "/api"]))
         let json = Data("{\"data\":{\"url\":\"file:///etc/passwd\"}}".utf8)
@@ -141,8 +141,8 @@ final class Build95FeatureTests: XCTestCase {
 
     func testGatedSourcesHiddenByLaunchSnapshotIOS() throws {
         let reg = try Self.source("tingshu/Services/SourceRegistry.swift")
-        XCTAssertTrue(reg.contains("gatedSources: Set<String> = [XIMALAYA, WUYU_QINGTING]"),
-                      "默认隐藏喜马拉雅/蜻蜓FM")
+        XCTAssertTrue(reg.contains("gatedSources: Set<String> = [WUYU_QINGTING]"),
+                      "默认隐藏唔语蜻蜓FM")
         XCTAssertTrue(reg.contains("snapshotAuthAtLaunch()"), "须有启动快照")
         XCTAssertTrue(reg.contains("visibleDiscoverSources"), "发现页须按快照过滤")
         XCTAssertTrue(reg.contains("static func visible(_ sources: [String])"),
@@ -162,8 +162,8 @@ final class Build95FeatureTests: XCTestCase {
 
     func testGatedSourcesHiddenByLaunchSnapshotAndroid() throws {
         let reg = try Self.source("../../android_app/lib/ios_style/source_registry.dart")
-        XCTAssertTrue(reg.contains("gatedSources = {ximalaya, wuyuQingting}"),
-                      "默认隐藏喜马拉雅/蜻蜓FM")
+        XCTAssertTrue(reg.contains("gatedSources = {wuyuQingting}"),
+                      "默认隐藏唔语蜻蜓FM")
         XCTAssertTrue(reg.contains("snapshotAuthAtLaunch"), "须有启动快照")
         XCTAssertTrue(reg.contains("visibleDiscoverSources"), "发现页须按快照过滤")
         XCTAssertTrue(reg.contains("List<String> visible(List<String> sources)"),
@@ -194,12 +194,8 @@ final class Build95FeatureTests: XCTestCase {
         XCTAssertTrue(repo.contains("wuyuGateway.resolve"), "付费章须先走网关")
         XCTAssertTrue(repo.contains("QingtingAdapter.isPaid(program)"),
                       "蜻蜓付费判断须保留")
-        XCTAssertTrue(repo.contains("XimalayaAdapter.isPaid(track)"),
-                      "喜马拉雅付费判断须保留")
         XCTAssertTrue(repo.contains("QingtingAdapter.PaidError(title: program.title)"),
                       "网关失败须回落蜻蜓原提示")
-        XCTAssertTrue(repo.contains("XimalayaAdapter.PaidError(title: track.title)"),
-                      "网关失败须回落喜马拉雅原提示")
     }
 
     func testAndroidPlaybackGatewayFallback() throws {

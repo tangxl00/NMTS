@@ -26,9 +26,17 @@ Uri davFile(String input) {
 }
 
 class LibraryBackup {
+  // 仅用于过滤旧备份，不将同号书籍合并到公开订阅。
+  static bool _retired(String key) =>
+      key.startsWith('ximalaya:') || key.startsWith('tingyou_ximalaya:');
+
   static String export(LocalStore store) {
-    final fav = store.favorites.where((b) => b.source != 'import').toList();
-    final hist = store.playbackRecords.where((b) => b.source != 'import').toList();
+    final fav = store.favorites
+        .where((b) => b.source != 'import' && !_retired(b.key))
+        .toList();
+    final hist = store.playbackRecords
+        .where((b) => b.source != 'import' && !_retired(b.key))
+        .toList();
     final keys = {
       for (final b in fav) b.key,
       for (final h in hist) h.key,
@@ -39,7 +47,9 @@ class LibraryBackup {
       'favorites': fav,
       'histories': hist,
       'books': [
-        for (final k in keys.where((k) => !k.startsWith('import:')))
+        for (final k in keys.where(
+          (k) => !k.startsWith('import:') && !_retired(k),
+        ))
           {
             'key': k,
             'group': store.group(k),
@@ -129,7 +139,11 @@ class LibraryBackup {
         }
       }
     }
-    await store.mergeLibrary(fav, hist, books);
+    await store.mergeLibrary(
+      fav.where((b) => !_retired(b.key)).toList(),
+      hist.where((b) => !_retired(b.key)).toList(),
+      books.where((b) => !_retired(b['key'] as String)).toList(),
+    );
   }
 }
 

@@ -17,7 +17,6 @@ class UsageTracker {
     ...SourceRegistry.searchSources,
     ...SourceRegistry.gatedSources,
     SourceRegistry.tingyouWeb,
-    SourceRegistry.tingyouXimalaya,
     SourceRegistry.tingyouQingting,
     SourceRegistry.importSource,
   };

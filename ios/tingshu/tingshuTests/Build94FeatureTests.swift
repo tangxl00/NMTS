@@ -4,7 +4,7 @@ import XCTest
 /// 历史 build 94 守卫 + v2.3.9 适配（双端同步）：
 /// 1. 启动/回前台不主动弹更新弹窗，仅写「我的」红点；用户主动点检查更新才弹面板；
 /// 2. 蜻蜓 wuyu_qingting 分类 source 不得被接口 URL 覆盖（章节 -1002 根因，代码保留）；
-/// 3. 喜马拉雅章节并发分页 + 不透出 cancelled；B站取证诊断限定 B站音源；
+/// 3. 不透出 cancelled；B站取证诊断限定 B站音源；
 /// 4. 音源管理改用听友FM teller 分离源，备注为空且不再出现唔语链路文案；
 /// 5. 版本落点 2.3.9 / build 108 / Android 2.3.9+57。
 final class Build94FeatureTests: XCTestCase {
@@ -63,17 +63,9 @@ final class Build94FeatureTests: XCTestCase {
                       "Android 分类专辑 source 须用 _source（无遮蔽 bug）")
     }
 
-    // MARK: - 问题 3：喜马拉雅章节与诊断串台
+    // MARK: - 问题 3：章节与诊断串台
 
-    func testXimalayaChaptersConcurrentAndNoCancelledLeak() throws {
-        let xima = try Self.source("tingshu/Services/XimalayaAdapter.swift")
-        XCTAssertTrue(xima.contains("chaptersConcurrency"),
-                      "须有并发分页上限")
-        XCTAssertTrue(xima.contains("withTaskGroup"),
-                      "首页拿 total 后须并发拉剩余页，消除串行缓慢")
-        XCTAssertFalse(xima.contains("while page <= chaptersMaxPages"),
-                       "不得保留纯串行分页")
-
+    func testChapterCancellationMessage() throws {
         let album = try Self.source("tingshu/UI/Album/AlbumScreen.swift")
         XCTAssertTrue(album.contains("Task { await loadChapters() }"),
                       "章节加载须脱离视图 .task 取消传播")
@@ -81,12 +73,6 @@ final class Build94FeatureTests: XCTestCase {
                       "须识别 cancelled 并给人话提示")
         XCTAssertTrue(album.contains("章节加载失败：\\(error.localizedDescription)"),
                       "仍须保留一般错误的本地化描述分支")
-
-        let android = try Self.source("../../android_app/lib/ios_style/ximalaya_api.dart")
-        XCTAssertTrue(android.contains("chaptersConcurrency"),
-                      "Android 须同步并发分页")
-        XCTAssertTrue(android.contains("Future.wait"),
-                      "Android 并发分页须用 Future.wait")
     }
 
     func testBiliDiagnosticTagOnlyForBiliSource() throws {

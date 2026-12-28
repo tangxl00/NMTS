@@ -91,7 +91,7 @@ enum TingyouWebAdapter {
 
     // MARK: - 搜索
 
-    /// v2.3.9：tellerFilter 非空时按 teller 字段包含匹配（上游 teller 形如「主播，喜马拉雅」）；
+    /// v2.3.9：tellerFilter 非空时按 teller 字段包含匹配（上游 teller 形如「主播，蜻蜓」）；
     /// sourceOverride 非空时改写 Album.source，供 teller 分离音源复用同一代理链路。
     static func search(keyword: String, page: Int = 1,
                        tellerFilter: String? = nil,

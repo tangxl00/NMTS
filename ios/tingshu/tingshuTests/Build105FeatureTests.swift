@@ -3,7 +3,7 @@ import XCTest
 
 /// v2.3.8 守卫：蜻蜓收费章走网关时，第三方 CDN 第二跳返回 401
 ///（实测 errorno=2007「用户未购买」）曾被误判为 authInvalid → 清除用户正确的授权码，
-/// 导致喜马等其它音源跟着报「尚未设置授权码」。
+/// 导致其他请求跟着报「尚未设置授权码」。
 /// 修复：resolveToCdn 的 401 按「第几跳」区分——第一跳（网关本体）才是授权码问题，
 /// 后续跳（CDN）是内容权限问题，用独立 contentUnavailable 表达且不清码。
 final class Build105FeatureTests: XCTestCase {

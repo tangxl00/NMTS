@@ -151,6 +151,26 @@ final class HistoryAndFavoriteTests: XCTestCase {
     }
 
     @MainActor
+    func testRetiredSourceBackupsDoNotCollideWithRSS() throws {
+        let ctx = container.mainContext
+        let data = Data(#"""
+        {"version":1,"favorites":[
+          {"source":"ximalaya","albumId":42,"title":"旧","createdAt":1},
+          {"source":"tingyou_ximalaya","albumId":42,"title":"旧","createdAt":2},
+          {"source":"xm_rss","albumId":42,"title":"新","createdAt":3}
+        ],"histories":[
+          {"source":"tingyou_ximalaya","albumId":42,"albumTitle":"旧","chapterIdx":1,"chapterTitle":"序","positionMs":456,"durationMs":100000,"updatedAt":1000}
+        ],"books":[]}
+        """#.utf8)
+        let archive = try JSONDecoder().decode(LibraryArchive.self, from: data)
+        try archive.merge(ctx)
+        try archive.merge(ctx)
+        XCTAssertEqual(try ctx.fetch(FetchDescriptor<FavoriteModel>()).map(\.src), ["xm_rss"])
+        XCTAssertEqual(try ctx.fetchCount(FetchDescriptor<HistoryModel>()), 0)
+        XCTAssertEqual(try LibraryArchive.snapshot(ctx).favorites.map(\.source), ["xm_rss"])
+    }
+
+    @MainActor
     func testBackupKeepsClearedProgressHiddenEvenWhenTimestampsMatch() async throws {
         let ctx = container.mainContext
         let legacy = Data(#"""

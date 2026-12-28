@@ -2,13 +2,13 @@ import XCTest
 @testable import tingshu
 
 /// v2.4.1 守卫：
-/// 1. teller 喜马用户可见入口移除（发现下拉/搜索/音源管理/启动预热），存量路由保留；
+/// 1. teller 喜马用户可见入口移除（发现下拉/搜索/音源管理/启动预热）；
 /// 2. 悦听索引扩充到 254 本且双端一致、标题简体；
 /// 3. 悦听详情落盘缓存 24h、playlist 并行（上限 3、保序）、失败短缓存 5min；
 /// 4. 悦听索引远程更新（云函数端点 + 双端每日检查 + 失败回退随包）。
 final class Build241FeatureTests: XCTestCase {
 
-    // MARK: - 1. teller 喜马入口移除（存量路由保留）
+    // MARK: - 1. teller 喜马入口移除
 
     func testTellerXimalayaEntrancesRemovedBothPlatforms() throws {
         let iosReg = try Self.source("tingshu/Services/SourceRegistry.swift")
@@ -35,9 +35,8 @@ final class Build241FeatureTests: XCTestCase {
         let andSplash = try Self.source("../../android_app/lib/ios_style/splash_screen.dart")
         XCTAssertFalse(andSplash.contains("SourceRegistry.tingyouXimalaya"))
 
-        // 存量路由/适配器保留（供存量书架兼容）
         let router = try Self.source("tingshu/Services/SourceRouter.swift")
-        XCTAssertTrue(router.contains("case SourceRegistry.TINGYOU_XIMALAYA:"))
+        XCTAssertFalse(router.contains("TINGYOU_XIMALAYA"))
     }
 
     // MARK: - 2. 悦听索引扩充 + 双端一致 + 简体
