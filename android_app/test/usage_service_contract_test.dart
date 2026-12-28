@@ -5,11 +5,17 @@ import 'package:flutter_test/flutter_test.dart';
 // Run the service contracts from the existing GitHub job, without live credentials.
 void main() {
   test('device counts, usage and dashboard contracts', () async {
+    final install = await Process.run(
+      'npm', ['install','--ignore-scripts','--no-fund','--no-audit'],
+      workingDirectory: '../tingyou-update-proxy',
+    );
+    expect(install.exitCode, 0, reason: install.stderr.toString());
     final result = await Process.run(
       'node',
       [
         '--test',
         'test/statistics.test.cjs',
+        'sources.test.js',
         'dashboard/test/dashboard.test.mjs',
         'dashboard/test/dashboard-ui.test.mjs',
       ],

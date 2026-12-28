@@ -159,9 +159,10 @@ function render(m, page) {
   return summary(m);
 }
 
-export function mountDashboard({ signal, fetchStats }) {
+export function mountDashboard({ signal, fetchStats, fetchSources }) {
   if (signal.aborted) return;
   const el = id => document.getElementById(id);
+  if (fetchSources) sourceEditor(el, signal, fetchSources);
   const tabs = [...el('dashboard').querySelectorAll('[data-tab]')];
   const result = el('results'), refresh = el('fetchBtn'), file = el('importBtn');
   const dialog = el('importDialog'), input = el('jsonInput'), explain = el('explain');
@@ -229,4 +230,134 @@ export function mountDashboard({ signal, fetchStats }) {
     result.replaceChildren();
   }, { once: true });
   load();
+}
+
+function sourceEditor(el, signal, request) {
+  const dialog = el('sourcesDialog'), open = el('sourceBtn'), list = el('sourceRows');
+  const status = el('sourceMessage'), save = el('sourceSave'), rollback = el('sourceRollback');
+  const add = el('sourceAdd'), reload = el('sourceReload');
+  let current, canRollback = false, busy = false, dirty = false;
+  open.hidden = false;
+  function message(text, error = false) {
+    status.textContent = text;
+    status.classList.toggle('error-text', error);
+  }
+  function node(parent, tag, text) {
+    const item = document.createElement(tag);
+    if (text != null) item.textContent = text;
+    parent.append(item);
+    return item;
+  }
+  function field(parent, label, name, value, type = 'text') {
+    const group = node(parent, 'label', label);
+    const item = node(group, type === 'json' ? 'textarea' : type === 'select' ? 'select' : 'input');
+    item.name = name;
+    if (type === 'json') {
+      item.className = name;
+      item.value = JSON.stringify(value, null, 2);
+    } else if (type === 'select') {
+      item.add(new Option('喜马拉雅', 'xm_rss'));
+      item.add(new Option('荔枝', 'lizhi_rss'));
+      item.value = value;
+    } else {
+      item.type = type;
+      if (type === 'checkbox') item.checked = value;
+      else item.value = value;
+    }
+    return item;
+  }
+  function row(source, fresh = false) {
+    const section = node(list, 'section');
+    section.dataset.driver = source.driver;
+    const fields = node(section, 'div');
+    fields.className = 'sourceFields';
+    field(fields, '启用', 'enabled', source.enabled, 'checkbox');
+    field(fields, '显示名称', 'name', source.name).maxLength = 20;
+    field(fields, '搜索顺序', 'searchOrder', source.searchOrder, 'number');
+    field(fields, '发现顺序', 'discoverOrder', source.discoverOrder, 'number');
+    field(fields, '唯一标识', 'id', source.id).readOnly = !fresh;
+    if (source.driver === 'native') return;
+    field(fields, '订阅平台', 'provider', source.provider, 'select').disabled = !fresh;
+    if (fresh || source.id.startsWith('gw_')) {
+      node(fields, 'button', '移除').onclick = () => {
+        if (confirm('从清单移除此音源？已有书架将无法继续访问。')) {
+          section.remove();
+          dirty = true;
+        }
+      };
+    }
+    const details = node(section, 'details');
+    details.open = fresh;
+    node(details, 'summary', '编辑分类与书目 · ' + source.books.length + ' 个专辑');
+    node(details, 'p', '按下方 JSON 格式增删条目。id 为公开专辑号，category 对应分类标识，reverse 控制是否倒序。封面限 HTTPS，喜马拉雅用 fdfs.xmcdn.com，荔枝用 cdn.lizhi.fm。');
+    field(details, '分类 JSON', 'categories', source.categories, 'json');
+    field(details, '专辑列表 JSON', 'books', source.books, 'json');
+    return section;
+  }
+  function collect() {
+    return [...list.children].map((section, index) => {
+      const source = { driver: section.dataset.driver };
+      for (const input of section.querySelectorAll('[name]')) {
+        try {
+          source[input.name] = input.type === 'checkbox' ? input.checked :
+            input.type === 'number' ? input.valueAsNumber :
+            input.tagName === 'TEXTAREA' ? JSON.parse(input.value) : input.value.trim();
+        } catch {
+          throw new Error('第 ' + (index + 1) + ' 个音源的分类或书目 JSON 格式有误');
+        }
+      }
+      return source;
+    });
+  }
+  async function sync(body) {
+    if (busy) return;
+    busy = true;
+    list.inert = true;
+    save.disabled = rollback.disabled = add.disabled = reload.disabled = true;
+    message(body ? '正在发布…' : '正在读取清单…');
+    try {
+      const data = await request(body);
+      if (signal.aborted) return;
+      current = data.current;
+      canRollback = data.canRollback;
+      list.replaceChildren();
+      current.sources.forEach(source => row(source));
+      dirty = false;
+      el('sourceTitle').textContent = '音源管理 · v' + current.revision;
+      message(body ? '已发布 v' + current.revision : '顺序数字越小，位置越靠前。');
+    } catch (error) {
+      message(error.message || '请求失败，请重试', true);
+    } finally {
+      busy = false;
+      list.inert = false;
+      add.disabled = save.disabled = !current;
+      rollback.disabled = !canRollback;
+      reload.disabled = false;
+    }
+  }
+  const discard = () => !busy && (!dirty || confirm('放弃尚未发布的修改？'));
+  list.oninput = () => { dirty = true; };
+  open.onclick = () => { dialog.showModal(); sync(); };
+  el('sourceClose').onclick = () => { if (discard()) dialog.close(); };
+  dialog.oncancel = e => { if (!discard()) e.preventDefault(); };
+  reload.onclick = () => { if (discard()) sync(); };
+  add.onclick = () => {
+    const position = list.children.length;
+    const section = row({ id:'gw_' + Date.now(), name:'新书单', driver:'gateway_v1', enabled:false,
+      searchOrder:position, discoverOrder:position, provider:'xm_rss', categories:{novel:'小说'},
+      books:[{id:0,title:'',teller:'',count:1,cover:'',category:'novel',reverse:true}] }, true);
+    dirty = true;
+    section.scrollIntoView({block:'start'});
+    section.querySelector('[name=name]').focus();
+  };
+  save.onclick = () => {
+    try {
+      const sources = collect();
+      if (confirm('将当前清单发布给所有新版用户？')) sync({revision:current.revision, sources});
+    } catch (e) { message(e.message, true); }
+  };
+  rollback.onclick = () => {
+    if (confirm('放弃未发布修改，并将上一版音源清单重新发布给所有新版用户？')) sync({revision:current.revision, rollback:true});
+  };
+  signal.addEventListener('abort', () => { dialog.close(); list.replaceChildren(); current = null; }, { once:true });
 }

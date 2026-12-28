@@ -108,3 +108,20 @@ dialog form,.dialog-actions { text-align:right }
   .column small { font-size:clamp(10px,3vw,12px) }
   small,footer { font-size:12px }
 }
+
+.toolbar { flex-wrap:wrap }
+#sourcesDialog { width:min(860px,96%); max-height:90dvh; padding:18px }
+.sourceActions,.sourceFields { display:flex; flex-wrap:wrap; align-items:center; gap:8px }
+.sourceActions h2 { margin:0 auto 0 0 }
+#sourceMessage { color:var(--teal); min-height:1.5em }
+#sourceMessage.error-text { color:var(--flag) }
+#sourceRows section { border-top:1px solid var(--line); padding:14px 0 }
+#sourceRows label { display:grid; gap:4px; min-width:0; color:var(--secondary); font-size:13px }
+#sourceRows input,#sourceRows select,#sourceRows textarea { font:inherit; max-width:100%; background:var(--bg); color:var(--text); padding:8px; border:1px solid var(--line); border-radius:7px }
+#sourceRows input[type=number] { width:90px }
+#sourceRows input[type=checkbox] { width:20px; height:20px; accent-color:var(--accent) }
+#sourceRows summary { margin:10px 0; cursor:pointer; color:var(--accent) }
+#sourceRows textarea { font:13px/1.6 monospace; height:230px; margin-bottom:10px }
+#sourceRows textarea.categories { height:90px }
+#sourceRows button { color:var(--flag) }
+#sourcesDialog button:disabled { opacity:.5; cursor:default }

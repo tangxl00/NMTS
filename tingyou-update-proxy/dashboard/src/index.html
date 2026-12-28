@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-%%SCRIPT_HASH%%'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://tingshu-d2gjera4688800c8e.api.tcloudbasegateway.com https://tingshu-d2gjera4688800c8e.api.tcloudbase.com https://tingshu-d2gjera4688800c8e.ap-shanghai.tcb-api.tencentcloudapi.com https://1519991450-0vywqjh2s7.ap-guangzhou.tencentscf.com; base-uri 'none'; object-src 'none'; form-action 'none'">
+<title>听书 · 数据概览</title>
+<link rel="icon" href="data:,">
+<!-- styles -->
+</head>
+<body>
+<main id="login">
+  <section class="panel" aria-labelledby="loginTitle">
+    <div class="brand">
+      <svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#3F6ED8"/><path d="M8 16v4m5-9v14m5-18v22m5-16v10m5-8v6" stroke="white" stroke-width="2.6" stroke-linecap="round"/></svg>
+      听书统计
+    </div>
+    <h1 id="loginTitle">登录数据看板</h1>
+    <p class="lead">请使用已有的 CloudBase 账号登录。</p>
+    <form id="signIn" method="post" hidden>
+      <label for="username">用户名</label>
+      <input type="text" id="username" name="username" required autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="输入用户名">
+      <label for="password">密码</label>
+      <div class="secret">
+        <input type="password" id="password" name="password" required autocomplete="current-password" placeholder="输入密码">
+        <button type="button" id="reveal" aria-label="显示密码" aria-pressed="false" title="显示密码">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path id="slash" d="m3 3 18 18"/></svg>
+        </button>
+      </div>
+      <button type="submit" class="btn-primary" id="submit">登录</button>
+    </form>
+    <p id="message" role="status" aria-live="polite">正在检查登录状态…</p>
+    <button id="retry" type="button" class="btn-ghost" hidden>重新加载</button>
+    <noscript>请启用 JavaScript 后重新加载。</noscript>
+  </section>
+</main>
+<main id="dashboard" hidden></main>
+<template id="view"><!-- dashboard --></template>
+<!-- app -->
+</body>
+</html>

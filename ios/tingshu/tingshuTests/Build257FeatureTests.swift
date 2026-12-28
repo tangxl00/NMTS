@@ -27,9 +27,12 @@ final class Build257FeatureTests: XCTestCase {
         XCTAssertTrue(ios.contains(ytWrite),
                       "iOS 悦听分类胶囊须先清空字典再写当前项（互斥）")
 
-        // 写入点恰好 2 处互斥清空（悦听分类 + 分段），切源/回落另 2 处全清
-        XCTAssertEqual(ios.components(separatedBy: "manualLabels = [:]").count - 1, 4,
-                      "iOS manualLabels 全清共 4 处：回落 + 切源 + 悦听写入 + 分段写入")
+        // 手动切源与清单变更回落共用切换函数，两条路径都要清空标签。
+        XCTAssertTrue(ios.contains("switchBrowseSource(src.id)"))
+        XCTAssertTrue(ios.contains("switchBrowseSource(sources.contains { $0.id == browseSource } ? browseSource : first.id"))
+        let switchBody = try XCTUnwrap(ios.components(separatedBy: "private func switchBrowseSource(").last)
+            .components(separatedBy: "private func prewarmBrowseSources").first
+        XCTAssertTrue(switchBody?.contains("manualLabels = [:]") == true)
 
         // 音源胶囊与推荐胶囊文案固定，不受互斥影响
         XCTAssertTrue(ios.contains("Text(browseSourceName)"), "iOS 音源胶囊固定文案")

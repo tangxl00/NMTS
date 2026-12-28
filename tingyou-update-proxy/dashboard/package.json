@@ -1,1 +1,1 @@
-{"private":true,"type":"module"}
+{"name":"tingshu-dashboard","private":true,"type":"module","scripts":{"build":"node --env-file=.env.local build.mjs","test":"node --test test/*.test.mjs"},"dependencies":{"@cloudbase/js-sdk":"3.12.1"},"devDependencies":{"esbuild":"0.25.12"}}

@@ -57,8 +57,13 @@ exports.createProxyServer = function createProxyServer({
     // New clients use distinct headers so a legacy deployment cannot store
     // their identifiers in the public statistics branch. Keep each pair intact.
     const privateHeadersOnly = isPrivateUsage || 'x-private-device-id' in req.headers;
-    const deviceId = req.headers[privateHeadersOnly ? 'x-private-device-id' : 'x-device-id'] || '';
-    const deviceAlias = req.headers[privateHeadersOnly ? 'x-private-device-alias' : 'x-device-alias'] || '';
+    const legacy = process.env.LEGACY_STATS_TRANSPORT === '1';
+    if (legacy && isPrivateUsage) {
+      res.writeHead(404);
+      return res.end();
+    }
+    const deviceId = legacy && privateHeadersOnly ? '' : req.headers[privateHeadersOnly ? 'x-private-device-id' : 'x-device-id'] || '';
+    const deviceAlias = legacy ? '' : req.headers[privateHeadersOnly ? 'x-private-device-alias' : 'x-device-alias'] || '';
 
     if (req.method === 'GET' && (isStats || isUsage)) {
       return readDashboard(req, res, url, main, verify);

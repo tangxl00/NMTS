@@ -6,6 +6,7 @@
       <button data-tab="versions" aria-pressed="false">版本分析</button>
       <button data-tab="errors" aria-pressed="false">运行诊断</button>
     </nav>
+    <button id="sourceBtn" hidden>音源管理</button>
     <button id="instructions">数据说明</button>
     <button id="importBtn">导入</button>
     <button id="signOut">退出登录</button>
@@ -38,4 +39,15 @@
       <button class="btn-primary">查看数据</button>
     </div>
   </form>
+</dialog>
+
+<dialog id="sourcesDialog" aria-labelledby="sourceTitle">
+  <div class="sourceActions"><h2 id="sourceTitle">音源管理</h2><button id="sourceClose">关闭</button></div>
+  <p>只填写公开书目信息。发布后，新版应用启动或手动刷新时会同步，服务端缓存最长约一分钟。</p>
+  <div class="sourceActions">
+    <button id="sourceReload">重新加载</button><button id="sourceAdd">新增订阅源</button>
+    <button id="sourceRollback">回滚上一版</button><button class="btn-primary" id="sourceSave">发布清单</button>
+  </div>
+  <p role="status" id="sourceMessage"></p>
+  <div id="sourceRows"></div>
 </dialog>

@@ -30,7 +30,12 @@ const page = '<!doctype html><html lang="zh-CN"><meta charset="utf-8">' +
     };
     let calls = 0;
     const controller = new AbortController();
-    mountDashboard({ signal: controller.signal, fetchStats: async () => {
+    const requests = [];
+    window.confirm = () => true;
+    mountDashboard({ signal: controller.signal, fetchSources: async body => {
+      requests.push(body);
+      return {current:{revision:requests.length,sources:[{id:'bili',driver:'native',name:'B站',enabled:true,searchOrder:1,discoverOrder:0}]},canRollback:!!body};
+    }, fetchStats: async () => {
       calls++;
       if (calls === 3) throw new Error('fixture failure');
       return stats;
@@ -62,6 +67,21 @@ const page = '<!doctype html><html lang="zh-CN"><meta charset="utf-8">' +
     click('#fetchBtn');
     await tick();
     check(values() === '8,5,36,47' && el('status').textContent.includes('失败'), 'retain on error');
+    click('#sourceBtn');
+    await tick();
+    check(el('sourceTitle').textContent.includes('v1'), 'catalog load');
+    click('#sourceAdd');
+    check(el('sourceRows').children.length === 2, 'new source');
+    click('#sourceRows section:last-child button');
+    el('sourceRows').querySelector('[name=name]').value = '测试名称';
+    click('#sourceSave');
+    await tick();
+    check(requests[1].revision === 1 && requests[1].sources[0].name === '测试名称', 'source save');
+    click('#sourceRollback');
+    await tick();
+    check(requests[2].revision === 2 && requests[2].rollback, 'source rollback');
+    layout();
+    click('#sourceClose');
     controller.abort();
     check(el('results').childElementCount === 0, 'logout');
     parent.document.body.setAttribute('data-result', 'passed');
