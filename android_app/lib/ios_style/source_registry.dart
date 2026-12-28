@@ -1,3 +1,4 @@
+import 'remote_sources.dart';
 /// 音源注册表：与 iOS SourceRegistry / DiscoverCatalog / BiliCategories 对齐。
 class SourceRegistry {
   static const String tingyou = 'tingyou';
@@ -44,9 +45,11 @@ class SourceRegistry {
   static bool get authUnlocked => _authUnlocked;
 
   /// 发现页实际展示的音源：未解锁时剔除 gatedSources。
+  static List<String> get effectiveSearch => RemoteSources.ordered(searchSources);
+  static List<String> get effectiveDiscover => RemoteSources.ordered(discoverSources, discover: true);
   static List<String> get visibleDiscoverSources => _authUnlocked
-      ? discoverSources
-      : discoverSources.where((s) => !gatedSources.contains(s)).toList();
+      ? effectiveDiscover
+      : effectiveDiscover.where((s) => !gatedSources.contains(s)).toList();
 
   /// 搜索聚合实际使用的音源：未解锁时剔除 gatedSources。
   static List<String> visible(List<String> sources) => _authUnlocked
@@ -54,6 +57,8 @@ class SourceRegistry {
       : sources.where((s) => !gatedSources.contains(s)).toList();
 
   static String displayName(String src) {
+    final name = RemoteSources.row(src)?['name'];
+    if (name != null) return name;
     switch (src) {
       case tingyou:
         return '听友';
@@ -214,6 +219,13 @@ class DiscoverCatalog {
   };
 
   static List<DiscoverCategory> categories(String source) {
+    final cats = RemoteSources.row(source)?['categories'] as Map<String,dynamic>?;
+    if (cats != null) {
+      return [
+        const DiscoverCategory('recommend','全部'),
+        for (final key in cats.keys.toList()..sort()) DiscoverCategory(key,cats[key])
+      ];
+    }
     return _categories[source] ?? const [];
   }
 

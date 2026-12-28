@@ -1,3 +1,4 @@
+import 'remote_sources.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -99,6 +100,7 @@ class DiscoverScreenState extends State<DiscoverScreen> {
   @override
   void initState() {
     super.initState();
+    RemoteSources.revision.addListener(_syncSources);
     _focus.addListener(() {
       if (mounted) setState(() {});
     });
@@ -110,6 +112,7 @@ class DiscoverScreenState extends State<DiscoverScreen> {
 
   @override
   void dispose() {
+    RemoteSources.revision.removeListener(_syncSources);
     _controller.dispose();
     _focus.dispose();
     super.dispose();
@@ -145,9 +148,12 @@ class DiscoverScreenState extends State<DiscoverScreen> {
         text.contains('badurl');
   }
 
+  String _catalogKey(String src,String category) =>
+      RemoteSources.row(src)?['provider'] == null ? '$src|$category' : '$src|$category|${RemoteSources.revision.value}';
+
   String get _cacheKey => _source == SourceRegistry.bili && _categoryId == 'hot'
       ? '$_source|$_categoryId|${BiliHotIps.cacheToken}'
-      : '$_source|$_categoryId';
+      : _catalogKey(_source,_categoryId);
 
   /// v2.5.7：切源竞态令牌。每次加载递增；旧请求返回时令牌已变则丢弃结果，
   /// 避免 A 源响应覆盖 B 源页面。
@@ -232,8 +238,14 @@ class DiscoverScreenState extends State<DiscoverScreen> {
     }
   }
 
-  void _switchSource(String source) {
-    if (source == _source) return;
+  void _syncSources() {
+    final ids = _browseSources;
+    if (ids.isEmpty) { setState(() {}); return; }
+    _switchSource(ids.contains(_source) ? _source : ids.first, reload:true);
+  }
+
+  void _switchSource(String source, {bool reload = false}) {
+    if (!mounted || (!reload && source == _source)) return;
     request++;
     // v2.5.8：每次切到 B站音源换一组热门大IP混排
     if (source == SourceRegistry.bili) BiliHotIps.rotate();
@@ -247,7 +259,7 @@ class DiscoverScreenState extends State<DiscoverScreen> {
     final isYtysxs = source == SourceRegistry.ytysxs;
     final selectedCategoryId = isYtysxs ? 'hot' : newCategoryId;
     final cached = DiscoverCache.instance.peekFresh(
-      '$source|$selectedCategoryId',
+      _catalogKey(source,selectedCategoryId),
     );
     setState(() {
       _source = source;
@@ -287,7 +299,7 @@ class DiscoverScreenState extends State<DiscoverScreen> {
       }
       if (catId == null) continue;
       final fixedCatId = catId;
-      await DiscoverCache.instance.prewarm('$src|$fixedCatId', () async {
+      await DiscoverCache.instance.prewarm(_catalogKey(src,fixedCatId), () async {
         final page = await router.discoverCategory(src, fixedCatId, page: 1);
         return page.items;
       });
@@ -408,6 +420,9 @@ class DiscoverScreenState extends State<DiscoverScreen> {
   Widget build(BuildContext context) {
     final store = context.watch<LocalStore>();
     final browseSources = _browseSources;
+    if (browseSources.isEmpty) {
+      return const Center(child: Text('请在「我的 → 音源管理」开启音源'));
+    }
     if (!browseSources.contains(_source)) {
       WidgetsBinding.instance.addPostFrameCallback(
         (_) => _switchSource(browseSources.first),

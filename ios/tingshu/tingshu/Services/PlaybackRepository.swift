@@ -45,10 +45,11 @@ final class PlaybackRepository: Sendable {
     ///（此前预取走单 URL 的 markPaid:false，若改走本接口而不透传会误打付费标）。
     func getPlayUrlCandidates(src: String, albumId: Int64, chapterIdx: Int,
                               detailPath: String? = nil,
-                              markPaid: Bool = true) async throws -> [String] {
+                              markPaid: Bool = true, chapterId: Int64? = nil) async throws -> [String] {
+        try RemoteSources.check(src)
         guard src == SourceRegistry.BILI else {
             return [try await getPlayUrl(src: src, albumId: albumId, chapterIdx: chapterIdx,
-                                         detailPath: detailPath, markPaid: markPaid)]
+                                         detailPath: detailPath, markPaid: markPaid, chapterId: chapterId)]
         }
         guard let bvid = detailPath, !bvid.isEmpty else {
             throw URLError(.badURL)
@@ -68,7 +69,8 @@ final class PlaybackRepository: Sendable {
     /// 流程），供下一章预取使用；正常播放路径仍走上面的默认入口。
     /// build 37：msrc 源下架后该参数暂无消费方，为保持 PlaybackManager 调用
     /// 接口稳定（markPaid:false 预取口径）而保留。
-    func getPlayUrl(src: String, albumId: Int64, chapterIdx: Int, detailPath: String? = nil, markPaid: Bool) async throws -> String {
+    func getPlayUrl(src: String, albumId: Int64, chapterIdx: Int, detailPath: String? = nil, markPaid: Bool, chapterId: Int64? = nil) async throws -> String {
+        try RemoteSources.check(src)
         switch src {
         case SourceRegistry.TINGYOU:
             let resp: PlayResponse = try await apiClient.postForm("play", fields: [
@@ -132,8 +134,12 @@ final class PlaybackRepository: Sendable {
                 channelId: albumId, programId: program.programId,
                 programTitle: program.title,
                 isPaid: false)
-        case SourceRegistry.XM_RSS, SourceRegistry.LIZHI_RSS:
+        case let key where key == SourceRegistry.XM_RSS || key == SourceRegistry.LIZHI_RSS || key.hasPrefix("gw_"):
             let tracks = try await PublicRSS.shared.tracks(src, albumId)
+            if let chapterId {
+                guard let item = tracks.first(where: { $0.chapter.chapterId == chapterId }) else { throw URLError(.resourceUnavailable) }
+                return item.url
+            }
             guard tracks.indices.contains(chapterIdx) else { throw URLError(.resourceUnavailable) }
             return tracks[chapterIdx].url
         case SourceRegistry.CHILDREN:

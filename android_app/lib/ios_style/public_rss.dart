@@ -1,6 +1,7 @@
+import 'remote_sources.dart';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
+import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -43,7 +44,7 @@ typedef RssTrack = ({AppChapter chapter, String url});
 
 class PublicRss {
   PublicRss({Future<Uint8List> Function(Uri)? fetch})
-    : _fetch = fetch ?? _download;
+    : _fetch = fetch ?? RemoteSources.download;
   final Future<Uint8List> Function(Uri) _fetch;
   late final Future<List<RssBook>> _catalog = rootBundle
       .loadString('assets/rss_catalog.json')
@@ -51,8 +52,18 @@ class PublicRss {
   final _cache = <String, ({DateTime time, List<RssTrack> tracks})>{};
   final _pending = <String, Future<List<RssTrack>>>{};
 
+  Future<List<RssBook>> _books(String source) async {
+    RemoteSources.check(source);
+    if (RemoteSources.revision.value == 0) return _catalog;
+    final list = RemoteSources.row(source)?['books'] as List?;
+    if (list == null) throw SourceUnavailable();
+    return list
+        .map((b) => RssBook({...b as Map<String, dynamic>, 'source': source}))
+        .toList();
+  }
+
   Future<RssBook> book(String source, int id) async =>
-      (await _catalog).firstWhere(
+      (await _books(source)).firstWhere(
         (r) => r.album.source == source && r.album.albumId == id,
         orElse: () => throw const FormatException('订阅未收录'),
       );
@@ -62,7 +73,7 @@ class PublicRss {
     String category = 'recommend',
     String keyword = '',
   }) async {
-    final books = (await _catalog).where((b) => b.album.source == source);
+    final books = (await _books(source)).where((b) => b.album.source == source);
     if (category == 'probe') {
       final sample = books.reduce(
         (a, b) => a.album.chapterCount! < b.album.chapterCount! ? a : b,
@@ -84,7 +95,7 @@ class PublicRss {
 
   Future<List<RssTrack>> tracks(AppAlbum album, {bool refresh = false}) async {
     final b = await book(album.source, album.albumId);
-    final key = album.key;
+    final key = '${RemoteSources.revision.value}|${album.key}';
     final active = _pending[key];
     if (active != null) return active;
     final hit = _cache[key];
@@ -93,9 +104,7 @@ class PublicRss {
         DateTime.now().difference(hit.time) < const Duration(minutes: 15)) {
       return hit.tracks;
     }
-    final future = _fetch(
-      b.feed,
-    ).then((data) => compute(parse, (book: b, data: data)));
+    final future = _resolve(b);
     _pending[key] = future;
     try {
       final result = await future;
@@ -108,6 +117,65 @@ class PublicRss {
     }
   }
 
+  Future<List<RssTrack>> _resolve(RssBook b) async {
+    final source = b.album.source;
+    final provider = RemoteSources.row(source)?['provider'];
+    if (provider != null) {
+      try {
+        final uri = Uri.https(RemoteSources.host, '/v1/content', {
+          'source': source,
+          'op': 'tracks',
+          'albumId': b.album.albumId.toString(),
+          'revision': RemoteSources.revision.value.toString(),
+        });
+        final data = await _fetch(uri);
+        return await compute(parseTracks, (
+          data: data,
+          provider: provider as String,
+        ));
+      } catch (e) {
+        if (source != provider ||
+            (e is! SocketException &&
+                e is! HttpException &&
+                e is! TimeoutException)) {
+          rethrow;
+        }
+      }
+    }
+    final data = await _fetch(b.feed);
+    return compute(parse, (book: b, data: data));
+  }
+
+  static List<RssTrack> parseTracks(({Uint8List data, String provider}) input) {
+    final tracks = jsonDecode(utf8.decode(input.data))['tracks'] as List;
+    final host = input.provider == 'xm_rss'
+        ? 'jt.ximalaya.com'
+        : 'cdn.lizhi.fm';
+    if (tracks.isEmpty || tracks.length > 12000) {
+      throw const FormatException('无效章节');
+    }
+    final result = <RssTrack>[];
+    final ids = <int>{};
+    for (final row in tracks) {
+      if (!RemoteSources.valid(row['url'], host) ||
+          !ids.add(row['chapterId']) ||
+          row['chapterId'] < 0 ||
+          (row['title'] as String).isEmpty) {
+        throw const FormatException('无效章节');
+      }
+      result.add((
+        url: row['url'] as String,
+        chapter: AppChapter(
+          chapterId: row['chapterId'],
+          index: result.length,
+          title: row['title'],
+          durationSec: row['durationSec'],
+        ),
+      ));
+    }
+    return result;
+  }
+
   Future<String> playUrl(AppAlbum album, AppChapter chapter) async {
     final items = await tracks(album);
     return items
@@ -116,32 +184,6 @@ class PublicRss {
           orElse: () => throw const FormatException('请刷新章节列表'),
         )
         .url;
-  }
-
-  static Future<Uint8List> _download(Uri uri) async {
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 5);
-    Future<Uint8List> read() async {
-      final req = await client.getUrl(uri);
-      req.followRedirects = false;
-      final response = await req.close();
-      if (response.statusCode != 200) {
-        throw HttpException('订阅请求失败 ${response.statusCode}');
-      }
-      final bytes = BytesBuilder(copy: false);
-      await for (final chunk in response) {
-        if (bytes.length + chunk.length > 8 * 1024 * 1024) {
-          throw const FormatException('订阅过大');
-        }
-        bytes.add(chunk);
-      }
-      return bytes.takeBytes();
-    }
-
-    try {
-      return await read().timeout(const Duration(seconds: 9));
-    } finally {
-      client.close(force: true);
-    }
   }
 
   // 与 iOS 一致，按 GUID 生成稳定标识，新增节目或刷新后不依赖列表下标。

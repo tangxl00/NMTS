@@ -20,7 +20,7 @@ final class Build260FeatureTests: XCTestCase {
 
         let iosManage = try Self.source("tingshu/UI/Mine/SourceManageScreen.swift")
         XCTAssertTrue(iosManage.contains(
-            "let rows: [Row] = [\n        Row(id: SourceRegistry.BILI"),
+            "let defaults: [Row] = [\n        Row(id: SourceRegistry.BILI"),
             "iOS 音源管理须 B站第一")
 
         let andReg = try Self.source("../../android_app/lib/ios_style/source_registry.dart")

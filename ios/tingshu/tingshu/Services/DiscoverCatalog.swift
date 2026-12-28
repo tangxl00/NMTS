@@ -36,6 +36,10 @@ enum DiscoverCatalog {
     /// 各源分类三段（顺序 = 站点导航顺序；展平后顺序与既有 categories 一致）。
     /// 听友FM：榜单走 rank；评书/小说走 category(id 编码 c<cat>[t<type>])。
     static func groups(for src: String) -> [DiscoverGroup] {
+        if let cats = RemoteSources.shared.current?.row(src)?.categories {
+            let list = cats.keys.sorted().map { DiscoverCategory(id: $0, name: cats[$0] ?? $0) }
+            return [DiscoverGroup(id: "catalog", name: "分类", categories: [DiscoverCategory(id: "recommend", name: "全部")] + list)]
+        }
         switch src {
         case SourceRegistry.TINGYOU:
             return [

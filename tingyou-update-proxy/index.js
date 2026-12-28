@@ -638,6 +638,7 @@ exports.main = async function main(event) {
 
 exports._resetCache = function () { cache = { data: null, ts: 0 }; };
 exports._fetchLatest = fetchLatest;
+exports.catalogRequest = githubRequest;
 exports._slim = slim;
 exports._recordCall = recordCall;
 exports._hashDevice = hashDevice;

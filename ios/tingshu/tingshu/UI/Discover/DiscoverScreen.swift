@@ -12,6 +12,7 @@ import SwiftData
 /// 分支（≤8 条自然高度 / >8 条 ScrollView 160pt）删除，聚焦判定隔离在叶子视图。
 /// 搜索框：聚合全部启用音源（AggregateSearcher，与搜索页同一套逻辑）。
 struct DiscoverScreen: View {
+    @AppStorage(RemoteSources.revisionKey) private var revision = 0
     @Environment(\.appContainer) private var appContainer
     @State private var viewModel = DiscoverViewModel()
     /// v2.5.6：默认音源改 B站，分类落其「热门推荐」（hot）。
@@ -216,16 +217,9 @@ struct DiscoverScreen: View {
             .toolbar(.hidden, for: .navigationBar)
             .onAppear {
                 history = historyStore.all
-                // v1.4.1：音源管理开关可能已变化——当前浏览源被关闭时回落主源
-                if browseSource != SourceRegistry.TINGYOU,
-                   !browseSources.contains(where: { $0.id == browseSource }) {
-                    browseSource = SourceRegistry.TINGYOU
-                    manualLabels = [:]
-                    selectedCategoryId = DiscoverCatalog.categories(for: SourceRegistry.TINGYOU).first?.id ?? "recommend"
-                    selectedGroupId = DiscoverCatalog.groups(for: SourceRegistry.TINGYOU).first?.id ?? "rank"
-                    Task { await loadCurrent() }
-                }
+                syncSources()
             }
+            .onChange(of: revision) { _, _ in syncSources(reload: true) }
         }
         // v1.4.2 · 悦听安全验证迁移 → build 45 · 反馈 3：悦听（ytysxs）全链摘除——
         // verifyHint / verify sheet / AntibotException 闭环整体删除
@@ -345,8 +339,14 @@ struct DiscoverScreen: View {
     /// v1.4.1：切换浏览音源——分类重置为该源第一个，列表重新加载；
     /// build 48 · 需求 2：折叠面板删除后无需收起动作，categories 计算
     /// 属性随 browseSource 变化自动刷新标签栏。
-    private func switchBrowseSource(_ src: String) {
-        guard src != browseSource else { return }
+    private func syncSources(reload: Bool = false) {
+        let sources = browseSources
+        guard let first = sources.first else { return }
+        switchBrowseSource(sources.contains { $0.id == browseSource } ? browseSource : first.id, reload: reload)
+    }
+
+    private func switchBrowseSource(_ src: String, reload: Bool = false) {
+        guard reload || src != browseSource else { return }
         // v2.5.8：每次切到 B站音源换一组热门大IP混排
         if src == SourceRegistry.BILI { BiliHotIPs.rotate() }
         browseSource = src

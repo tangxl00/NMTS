@@ -49,7 +49,7 @@ enum SourceRegistry {
 
     /// 发现页实际展示的音源：未解锁时剔除 gatedSources。
     static var visibleDiscoverSources: [String] {
-        authUnlocked ? discoverSources : discoverSources.filter { !gatedSources.contains($0) }
+        visible(RemoteSources.shared.current?.ordered(discover: true) ?? discoverSources)
     }
 
     /// 搜索聚合实际使用的音源：未解锁时剔除 gatedSources。
@@ -92,6 +92,7 @@ enum SourceRegistry {
     static let msrcSources: [String: MsrcSourceConfig] = [:]
 
     static func displayName(src: String) -> String {
+        if let name = RemoteSources.shared.current?.row(src)?.name { return name }
         switch src {
         case TINGYOU: return "听友"
         case IMPORT: return "导入"
@@ -109,7 +110,7 @@ enum SourceRegistry {
     }
 
     static func isKnown(src: String) -> Bool {
-        src == TINGYOU || msrcSources[src] != nil || src == BILI || src == YTYSXS ||
+        RemoteSources.shared.current?.row(src) != nil || src == TINGYOU || msrcSources[src] != nil || src == BILI || src == YTYSXS ||
             src == XM_RSS || src == LIZHI_RSS || src == QINGTING || src == WUYU_QINGTING ||
             src == TINGYOU_WEB || src == CHILDREN ||
             src == TINGYOU_QINGTING

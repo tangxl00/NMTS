@@ -1,6 +1,6 @@
 import Foundation
 
-/// 只允许随包目录中的节目访问对应平台的公开订阅。旧书架 ID 不做隐式转换。
+/// 只允许已校验的远程目录或随包目录中的节目访问对应平台的公开订阅。旧书架 ID 不做隐式转换。
 actor PublicRSS {
     static let shared = PublicRSS()
 
@@ -38,6 +38,11 @@ actor PublicRSS {
     private var pending: [URL: Task<[Track], Error>] = [:]
 
     private func books(_ source: String) throws -> [Book] {
+        try RemoteSources.check(source)
+        if let config = RemoteSources.shared.current {
+            guard let books = config.row(source)?.books else { throw URLError(.resourceUnavailable) }
+            return books
+        }
         if catalog == nil {
             guard let url = Bundle.main.url(forResource: "rss_catalog", withExtension: "json")
             else { throw URLError(.fileDoesNotExist) }
@@ -71,13 +76,26 @@ actor PublicRSS {
 
     func tracks(_ source: String, _ id: Int64, refresh: Bool = false) async throws -> [Track] {
         let b = try book(source, id)
-        guard let url = b.feed else { throw URLError(.badURL) }
+        let config = RemoteSources.shared.current
+        let provider = config?.row(source)?.provider
+        let endpoint = RemoteSources.base + "content?op=tracks&source=\(source)&albumId=\(id)&revision=\(config?.revision ?? 0)"
+        guard let url = provider == nil ? b.feed : URL(string: endpoint) else { throw URLError(.badURL) }
         if let task = pending[url] { return try await task.value }
         if !refresh, let hit = cache[url], Date().timeIntervalSince(hit.date) < 900 {
             return hit.tracks
         }
         let task = Task.detached {
-            let data = try await Self.download(url)
+            if let provider {
+                do {
+                    let data = try await Self.download(url)
+                    return try RemoteSources.tracks(data, provider: provider)
+                } catch let error as URLError where b.feed != nil &&
+                    [.timedOut, .cannotConnectToHost, .cannotFindHost, .networkConnectionLost, .badServerResponse].contains(error.code) {
+                    // Only transient failures may use the two built-in subscriptions.
+                }
+            }
+            guard let direct = b.feed else { throw URLError(.resourceUnavailable) }
+            let data = try await Self.download(direct)
             return try RSSParser.parse(data, source: source, reverse: b.reverse)
         }
         pending[url] = task
@@ -100,13 +118,14 @@ actor PublicRSS {
         }
     }
 
-    private static func download(_ url: URL) async throws -> Data {
+    static func download(_ url: URL) async throws -> Data {
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForResource = 9
         let session = URLSession(configuration: config, delegate: NoRedirect(), delegateQueue: nil)
         defer { session.invalidateAndCancel() }
         let (bytes, response) = try await session.bytes(from: url)
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard status == 200 else { throw URLError(status >= 500 ? .badServerResponse : .resourceUnavailable) }
         let limit = 8 * 1024 * 1024
         guard response.expectedContentLength <= limit else { throw URLError(.dataLengthExceedsMaximum) }
         var data = Data()

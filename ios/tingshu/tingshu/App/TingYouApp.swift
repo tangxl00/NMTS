@@ -8,6 +8,10 @@ struct TingYouApp: App {
     init() {
         // v2.2.6：启动时读取一次授权码快照，决定唔语蜻蜓FM 是否显示（重启才生效）
         SourceRegistry.snapshotAuthAtLaunch()
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil && NSClassFromString("XCTest") == nil {
+            RemoteSources.shared.load()
+            Task { await RemoteSources.shared.refresh() }
+        }
         // v2.5.8：冷启动换一组 B站热门大IP混排，避免每次打开内容相同
         BiliHotIPs.rotate()
         container = AppContainer()

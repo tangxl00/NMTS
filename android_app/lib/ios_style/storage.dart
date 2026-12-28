@@ -412,11 +412,11 @@ class LocalStore extends ChangeNotifier {
   }
 
   List<String> enabledSearchSources() =>
-      SourceRegistry.searchSources.where(isSourceEnabled).toList();
+      SourceRegistry.effectiveSearch.where(isSourceEnabled).toList();
 
   bool setSourceEnabledGuarded(String source, bool enabled) {
-    if (!enabled && SourceRegistry.searchSources.contains(source)) {
-      final others = SourceRegistry.searchSources.where(
+    if (!enabled && SourceRegistry.effectiveSearch.contains(source)) {
+      final others = SourceRegistry.effectiveSearch.where(
         (s) => s != source && isSourceEnabled(s),
       );
       if (others.isEmpty) return false;

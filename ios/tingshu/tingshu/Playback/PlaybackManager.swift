@@ -1754,7 +1754,8 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
                 // watchdog 零数据超时自动切换；非 B站源恒为单元素链，行为不变。
                 let playUrls = try await repository.getPlayUrlCandidates(
                     src: parsed.src, albumId: parsed.albumId, chapterIdx: parsed.chapterIdx,
-                    detailPath: self?.currentAlbum?.detailPath)
+                    detailPath: self?.currentAlbum?.detailPath,
+                    chapterId: self?.currentChapters.first(where: { $0.index == parsed.chapterIdx })?.chapterId)
                 guard let playUrl = playUrls.first, !playUrl.isEmpty else {
                     throw URLError(.badServerResponse)
                 }
@@ -2694,7 +2695,7 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
         let key = PlayUri.build(src: album.source, albumId: album.albumId, chapterIdx: chapter.index)
         guard ChapterAudioCache.shared.cachedFileURL(forKey: key) == nil,
               let repository = playbackRepository,
-              let candidates = try? await repository.getPlayUrlCandidates(src: album.source, albumId: album.albumId, chapterIdx: chapter.index, detailPath: album.detailPath, markPaid: false),
+              let candidates = try? await repository.getPlayUrlCandidates(src: album.source, albumId: album.albumId, chapterIdx: chapter.index, detailPath: album.detailPath, markPaid: false, chapterId: chapter.chapterId),
               let first = candidates.first, let url = URL(string: first) else { return }
         var request = URLRequest(url: url)
         request.allowsCellularAccess = true
@@ -2729,7 +2730,7 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
                 } else {
                     guard let candidates = try? await repository.getPlayUrlCandidates(
                         src: album.source, albumId: album.albumId, chapterIdx: next.index,
-                        detailPath: album.detailPath, markPaid: false),
+                        detailPath: album.detailPath, markPaid: false, chapterId: next.chapterId),
                         let first = candidates.first, !first.isEmpty else { continue }
                     self.storeResolved(key: key, url: first,
                                        mirrors: Array(candidates.dropFirst()))

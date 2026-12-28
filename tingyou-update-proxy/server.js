@@ -41,7 +41,15 @@ async function readDashboard(req, res, path, main, verify) {
 exports.createProxyServer = function createProxyServer({
   main = require('./index').main, verify = require('./verify').verify
 } = {}) {
+  let handleSources;
   return http.createServer(async (req, res) => {
+    if (req.url.startsWith('/v1/')) {
+      if (!handleSources) {
+        const {service, handler} = require('./sources');
+        handleSources = handler(service(require('./index').catalogRequest), require('./verify').verifyAdmin, dashboardOrigin);
+      }
+      return handleSources(req, res);
+    }
     const url = (req.url || '').split('?')[0];
     const isStats = url === '/stats' || url === '/stats/';
     const isUsage = url === '/usage' || url === '/usage/';

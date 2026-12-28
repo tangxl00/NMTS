@@ -21,8 +21,30 @@ struct SourceManageScreen: View {
     /// v1.4.2：进入页面自动检测一次（手动「检测」可随时重测）
     @State private var didAutoProbe = false
 
+    @AppStorage(RemoteSources.revisionKey) private var revision = 0
+    @State private var refreshing = false
+    @State private var message = ""
+
     var body: some View {
         List {
+            Section {
+                Button {
+                    refreshing = true
+                    Task {
+                        let success = await RemoteSources.shared.refresh()
+                        message = success ? "已同步最新清单" : "刷新失败，继续使用当前清单"
+                        refreshing = false
+                        if success, let container = appContainer { await model.probeAll(router: container.sourceRouter) }
+                    }
+                } label: {
+                    HStack {
+                        Text(revision == 0 ? "内置音源清单" : "音源清单 v\(revision)")
+                        Spacer()
+                        Text(refreshing ? "刷新中…" : "刷新")
+                    }
+                }.disabled(refreshing)
+                if !message.isEmpty { Text(message).font(.footnote).foregroundStyle(.secondary) }
+            }
             Section {
                 ForEach(SourceRegistry.visible(model.rows.map(\.id)).compactMap { id in
                     model.rows.first(where: { $0.id == id })
@@ -127,7 +149,13 @@ final class SourceManageModel {
     }
 
     let store = SourceEnabledStore()
-    let rows: [Row] = [
+    var rows: [Row] {
+        guard let config = RemoteSources.shared.current else { return defaults }
+        return (config.ordered(discover: true) + [SourceRegistry.IMPORT]).map { id in
+            Row(id: id, name: SourceRegistry.displayName(src: id), note: defaults.first { $0.id == id }?.note)
+        }
+    }
+    private let defaults: [Row] = [
         Row(id: SourceRegistry.BILI, name: "B站", note: nil),
         Row(id: SourceRegistry.TINGYOU, name: "听友", note: nil),
         Row(id: SourceRegistry.YTYSXS, name: "悦听", note: nil),
@@ -206,7 +234,7 @@ final class SourceManageModel {
             group.addTask {
                 do {
                     switch id {
-                    case SourceRegistry.XM_RSS, SourceRegistry.LIZHI_RSS:
+                    case let key where key == SourceRegistry.XM_RSS || key == SourceRegistry.LIZHI_RSS || key.hasPrefix("gw_"):
                         _ = try await router.discoverCategory(src: id, categoryId: "probe", page: 1)
                     case SourceRegistry.TINGYOU, SourceRegistry.CHILDREN:
                         _ = try await router.discoverCategory(src: id, categoryId: "recommend", page: 1)
@@ -267,7 +295,7 @@ final class SourceManageModel {
     }
 
     func isEnabled(_ id: String) -> Bool {
-        enabledMap[id] ?? true
+        enabledMap[id] ?? store.isEnabled(id)
     }
 
     func setEnabled(_ id: String, _ enabled: Bool) {

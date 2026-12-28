@@ -89,7 +89,12 @@ final class DiscoverViewModel {
         case .category(let src, let cat) where src == SourceRegistry.BILI && cat == "hot":
             // v2.5.8：B站热门每次换混排，缓存键带组签名，避免旧会话内容闪现。
             return "\(src)|\(cat)|\(BiliHotIPs.cacheToken)"
-        case .category(let src, let cat): return "\(src)|\(cat)"
+        case .category(let src, let cat):
+            let key = "\(src)|\(cat)"
+            if let config = RemoteSources.shared.current, config.row(src)?.provider != nil {
+                return key + "|\(config.revision)"
+            }
+            return key
         }
     }
 

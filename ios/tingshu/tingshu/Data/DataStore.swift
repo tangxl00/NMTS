@@ -219,15 +219,16 @@ final class SourceEnabledStore {
     /// v2.2.6：再经 SourceRegistry.visible 按启动授权快照剔除未授权的
     /// 唔语蜻蜓FM（静态 searchSources 清单本身保持不变，供旧守卫校验）。
     func enabledSearchSources() -> [String] {
-        SourceRegistry.visible(Self.searchSources).filter { isEnabled($0) }
+        SourceRegistry.visible(RemoteSources.shared.current?.ordered(discover: false) ?? Self.searchSources).filter { isEnabled($0) }
     }
 
     /// build 22 · 对齐安卓 toggleSource：带「至少保留一个」保护的定向设置。
     /// 关闭最后一个启用的搜索源时拒绝（返回 false，状态不变）；「导入」不受此保护。
     @discardableResult
     func setEnabledGuarded(_ src: String, _ enabled: Bool) -> Bool {
-        if !enabled && Self.searchSources.contains(src) {
-            let otherEnabled = Self.searchSources.contains { $0 != src && isEnabled($0) }
+        let active = RemoteSources.shared.current?.ordered(discover: false) ?? Self.searchSources
+        if !enabled && active.contains(src) {
+            let otherEnabled = active.contains { $0 != src && isEnabled($0) }
             if !otherEnabled { return false } // 最后一个启用源，禁止关闭
         }
         setEnabled(src, enabled)

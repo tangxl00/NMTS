@@ -1,3 +1,4 @@
+import 'remote_sources.dart';
 import 'dart:async';
 import 'dart:math';
 
@@ -171,6 +172,7 @@ class SourceRouter {
       );
 
   Future<List<AppAlbum>> search(String source, String keyword) async {
+    RemoteSources.check(source);
     switch (source) {
       case SourceRegistry.tingyou:
         return (await _tingyou.search(keyword: keyword)).items;
@@ -186,6 +188,7 @@ class SourceRouter {
       case SourceRegistry.wuyuQingting:
         // v2.2.4：唔语蜻蜓FM 新入口，同链路新 source 标记
         return _wuyuQingting.search(keyword);
+      case final id when id.startsWith('gw_'):
       case SourceRegistry.xmRss:
       case SourceRegistry.lizhiRss:
         return _rss.browse(source, keyword: keyword);
@@ -247,6 +250,7 @@ class SourceRouter {
   }
 
   Future<AppAlbum?> albumDetail(AppAlbum album) async {
+    RemoteSources.check(album.source);
     switch (album.source) {
       case SourceRegistry.tingyou:
         return _tingyou.detail(album.albumId);
@@ -280,6 +284,7 @@ class SourceRouter {
         return _qingting.detail(album.albumId);
       case SourceRegistry.wuyuQingting:
         return _wuyuQingting.detail(album.albumId);
+      case final id when id.startsWith('gw_'):
       case SourceRegistry.xmRss:
       case SourceRegistry.lizhiRss:
         return (await _rss.book(album.source, album.albumId)).album;
@@ -301,6 +306,7 @@ class SourceRouter {
   }
 
   Future<List<AppChapter>> chapters(AppAlbum album, {bool forceRefresh = false}) async {
+    RemoteSources.check(album.source);
     switch (album.source) {
       case SourceRegistry.tingyou:
         return _tingyou.chapters(album.albumId);
@@ -336,6 +342,7 @@ class SourceRouter {
         return _qingting.chapters(album.albumId);
       case SourceRegistry.wuyuQingting:
         return _wuyuQingting.chapters(album.albumId);
+      case final id when id.startsWith('gw_'):
       case SourceRegistry.xmRss:
       case SourceRegistry.lizhiRss:
         final tracks = await _rss.tracks(album, refresh: forceRefresh);
@@ -373,6 +380,7 @@ class SourceRouter {
     String categoryId, {
     int page = 1,
   }) async {
+    RemoteSources.check(source);
     switch (source) {
       case SourceRegistry.tingyou:
         // v2.4.7 · 三段式：c<cat>[t<type>] 走 category 真分类；
@@ -450,6 +458,7 @@ class SourceRouter {
         final r = await _tingyouQingting.categoryBooks(categoryId, page: page,
           typeMap: TingyouTellerApi.qingtingTypes, maxPages: 1);
         return (items: r.items, hasMore: r.hasMore);
+      case final id when id.startsWith('gw_'):
       case SourceRegistry.xmRss:
       case SourceRegistry.lizhiRss:
         final books = page == 1 ? await _rss.browse(source, category: categoryId) : <AppAlbum>[];
@@ -460,6 +469,7 @@ class SourceRouter {
   }
 
   Future<ResolvedAudio> playUrl(AppAlbum album, AppChapter chapter) async {
+    RemoteSources.check(album.source);
     switch (album.source) {
       case SourceRegistry.tingyou:
         final url = await _tingyou.playUrl(album.albumId, chapter.index);
@@ -533,6 +543,7 @@ class SourceRouter {
         return ResolvedAudio(
           url: await _tingyouWeb.playUrl(album.albumId, chapter.index + 1),
         );
+      case final id when id.startsWith('gw_'):
       case SourceRegistry.xmRss:
       case SourceRegistry.lizhiRss:
         return ResolvedAudio(url: await _rss.playUrl(album, chapter));

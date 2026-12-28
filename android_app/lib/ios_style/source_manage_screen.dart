@@ -1,3 +1,4 @@
+import 'remote_sources.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -40,12 +41,30 @@ class _SourceManageScreenState extends State<SourceManageScreen> {
   @override
   void initState() {
     super.initState();
+    RemoteSources.revision.addListener(_changed);
     WidgetsBinding.instance.addPostFrameCallback((_) => _probeAll());
+  }
+
+  void _changed() => setState(() { _probes.clear(); });
+  @override
+  void dispose() {
+    RemoteSources.revision.removeListener(_changed);
+    super.dispose();
+  }
+
+  bool _refreshing = false;
+  Future<void> _refresh() async {
+    setState(() => _refreshing = true);
+    final ok = await RemoteSources.refresh();
+    if (!mounted) return;
+    setState(() => _refreshing = false);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ok ? '已同步最新清单' : '刷新失败，继续使用当前清单')));
+    if (ok) await _probeAll();
   }
 
   Future<void> _probeAll() async {
     final router = context.read<SourceRouter>();
-    final targets = SourceRegistry.visible(SourceRegistry.searchSources).where(context.read<LocalStore>().isSourceEnabled);
+    final targets = SourceRegistry.visible(RemoteSources.ordered(SourceRegistry.searchSources)).where(context.read<LocalStore>().isSourceEnabled);
     if (!mounted) return;
     setState(() {
       for (final id in targets) {
@@ -82,6 +101,7 @@ class _SourceManageScreenState extends State<SourceManageScreen> {
   }
 
   String _probeCategory(String id) {
+    if (id.startsWith('gw_')) return 'probe';
     switch (id) {
       case SourceRegistry.xmRss:
       case SourceRegistry.lizhiRss:
@@ -125,6 +145,12 @@ class _SourceManageScreenState extends State<SourceManageScreen> {
   @override
   Widget build(BuildContext context) {
     final store = context.watch<LocalStore>();
+    final version = RemoteSources.revision.value;
+    final rows = version == 0 ? _rows : [
+      for (final id in SourceRegistry.effectiveDiscover)
+        (id:id,name:SourceRegistry.displayName(id),note:_rows.where((r)=>r.id==id).firstOrNull?.note),
+      _rows.last,
+    ];
     return Scaffold(
       appBar: AppBar(
         title: const Text('音源管理'),
@@ -134,6 +160,10 @@ class _SourceManageScreenState extends State<SourceManageScreen> {
       ),
       body: ListView(
         children: [
+          ListTile(
+            title: Text(version == 0 ? '内置音源清单' : '音源清单 v$version'),
+            trailing: TextButton(onPressed: _refreshing ? null : _refresh, child: Text(_refreshing ? '刷新中…' : '刷新')),
+          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
             child: Text('选择搜索时使用的音源',
@@ -141,7 +171,7 @@ class _SourceManageScreenState extends State<SourceManageScreen> {
           ),
           // v2.3.1：音源管理页须按启动授权快照过滤，而非写死剔除 gatedSources。
           // 否则授权码解锁后这里仍永久隐藏唔语蜻蜓FM（与 iOS visible() 对齐）。
-          for (final row in _rows.where(
+          for (final row in rows.where(
               (r) => SourceRegistry.visible([r.id]).contains(r.id)))
             ListTile(
               title: Wrap(crossAxisAlignment:WrapCrossAlignment.center,spacing:6,

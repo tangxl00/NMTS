@@ -40,6 +40,7 @@ actor SourceRouter {
     // MARK: - 搜索
 
     func search(src: String, keyword: String) async throws -> [Album] {
+        try RemoteSources.check(src)
         switch src {
         case SourceRegistry.TINGYOU:
             let result = try await albumRepository.search(keyword: keyword, page: 1)
@@ -56,7 +57,7 @@ actor SourceRouter {
         case SourceRegistry.WUYU_QINGTING:
             // v2.2.4：唔语蜻蜓FM 新入口，复用已验证 qtfm.cn 链路。
             return try await QingtingAdapter.search(keyword: keyword, source: SourceRegistry.WUYU_QINGTING)
-        case SourceRegistry.XM_RSS, SourceRegistry.LIZHI_RSS:
+        case let key where key == SourceRegistry.XM_RSS || key == SourceRegistry.LIZHI_RSS || key.hasPrefix("gw_"):
             return try await PublicRSS.shared.browse(src, keyword: keyword)
         case SourceRegistry.TINGYOU_WEB:
             return try await TingyouWebAdapter.search(keyword: keyword).items
@@ -73,6 +74,7 @@ actor SourceRouter {
     // MARK: - 详情
 
     func albumDetail(src: String, albumId: Int64, detailPath: String? = nil) async throws -> Album {
+        try RemoteSources.check(src)
         switch src {
         case SourceRegistry.TINGYOU:
             return try await albumRepository.albumDetail(id: albumId)
@@ -101,7 +103,7 @@ actor SourceRouter {
             return try await QingtingAdapter.detail(albumId: albumId, source: SourceRegistry.QINGTING)
         case SourceRegistry.WUYU_QINGTING:
             return try await QingtingAdapter.detail(albumId: albumId, source: SourceRegistry.WUYU_QINGTING)
-        case SourceRegistry.XM_RSS, SourceRegistry.LIZHI_RSS:
+        case let key where key == SourceRegistry.XM_RSS || key == SourceRegistry.LIZHI_RSS || key.hasPrefix("gw_"):
             return try await PublicRSS.shared.book(src, albumId).album
         case SourceRegistry.TINGYOU_WEB:
             return try await TingyouWebAdapter.detail(albumId: albumId)
@@ -118,6 +120,7 @@ actor SourceRouter {
 
     func chapters(src: String, albumId: Int64, detailPath: String? = nil,
                   forceRefresh: Bool = false) async throws -> [Chapter] {
+        try RemoteSources.check(src)
         switch src {
         case SourceRegistry.TINGYOU:
             return try await albumRepository.chapters(albumId: albumId)
@@ -160,7 +163,7 @@ actor SourceRouter {
                 Chapter(chapterId: p.programId, index: idx,
                         title: p.title, durationSec: p.duration, isPaid: QingtingAdapter.isPaid(p))
             }
-        case SourceRegistry.XM_RSS, SourceRegistry.LIZHI_RSS:
+        case let key where key == SourceRegistry.XM_RSS || key == SourceRegistry.LIZHI_RSS || key.hasPrefix("gw_"):
             let tracks = try await PublicRSS.shared.tracks(src, albumId, refresh: forceRefresh)
             return tracks.map(\.chapter)
         case SourceRegistry.CHILDREN:
@@ -192,6 +195,7 @@ actor SourceRouter {
     /// 发现页分类数据：tingyou 走 rank API；bili 走分类关键词搜索口径。
     /// 已下架源抛 unsupportedURL，由 UI 层如实标注。
     func discoverCategory(src: String, categoryId: String, page: Int) async throws -> (albums: [Album], hasMore: Bool) {
+        try RemoteSources.check(src)
         switch src {
         case SourceRegistry.TINGYOU:
             // v2.4.7 · 三段式：c<cat>[t<type>] 走 category 真分类（评书/小说）；
@@ -259,7 +263,7 @@ actor SourceRouter {
         case SourceRegistry.TINGYOU_QINGTING:
             let r = try await TingyouTellerAdapter.Qingting.categoryBooks(categoryId: categoryId, page: page)
             return (r.items, r.hasMore)
-        case SourceRegistry.XM_RSS, SourceRegistry.LIZHI_RSS:
+        case let key where key == SourceRegistry.XM_RSS || key == SourceRegistry.LIZHI_RSS || key.hasPrefix("gw_"):
             guard page == 1 else { return ([], false) }
             return (try await PublicRSS.shared.browse(src, category: categoryId), false)
         default:

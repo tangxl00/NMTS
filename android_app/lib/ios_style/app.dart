@@ -1,3 +1,4 @@
+import 'remote_sources.dart';
 import 'dart:async';
 
 import 'package:audio_service/audio_service.dart';
@@ -37,6 +38,10 @@ Future<void> bootstrap() async {
   // v2.2.2：启动即加载持久化的音源配置（主域/fallback/白名单），使首批音源
   // 请求就用上换域后的新端点；随后 autoCheckOnLaunch 拉取云函数新配置覆盖。
   await SourceConfigStore.load();
+  if (!const bool.fromEnvironment('TINGSHU_PREVIEW')) {
+    await RemoteSources.load();
+    unawaited(RemoteSources.refresh());
+  }
   // v2.2.6：加载网关配置 + 消费深链带来的 token（tingshu://settoken?jwt=...）。
   await GatewayConfigStore.load();
   try {
