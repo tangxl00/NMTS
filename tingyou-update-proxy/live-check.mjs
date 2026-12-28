@@ -18,6 +18,8 @@ const cors = await get('/v1/admin/sources',204,{method:'OPTIONS',headers:{Origin
 assert.equal(cors.headers.get('access-control-allow-origin'),dashboard);
 const app = await (await get(dashboard+'/')).text();
 assert.ok(app.includes('sourceBtn') && !app.includes('%%SCRIPT_HASH%%'));
+const settings = await (await get(dashboard+'/dashboard-public.json')).json();
+assert.ok(typeof settings.publishableKey === 'string' && settings.publishableKey.length > 50);
 const latest = await (await get('/latest')).json();
 console.log('latest',latest.tag_name,latest.assets.map(a=>a.name));
 for (const s of catalog.sources.filter(s=>s.enabled && s.books)) {

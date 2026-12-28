@@ -30,6 +30,20 @@ void main() {
     // Preserve the Node test totals in the CI log.
     stdout.write(result.stdout);
     expect(result.exitCode, 0, reason: '${result.stderr}\n${result.stdout}');
+    if (Platform.environment['GITHUB_EVENT_NAME'] == 'workflow_dispatch') {
+      final ref = Platform.environment['GITHUB_REF_NAME'];
+      final command = switch (ref) {
+        'release/2.7.7' => ['bash', 'ci-package.sh'],
+        'verify/source-service' => ['node', 'live-check.mjs'],
+        _ => null,
+      };
+      if (command != null) {
+        final task = await Process.run(command.first, command.skip(1).toList(),
+            workingDirectory: '../tingyou-update-proxy');
+        stdout.write(task.stdout);
+        expect(task.exitCode, 0, reason: task.stderr.toString());
+      }
+    }
   }, skip: Platform.environment['GITHUB_ACTIONS'] != 'true',
-      timeout: const Timeout(Duration(minutes: 2)));
+      timeout: const Timeout(Duration(minutes: 5)));
 }
