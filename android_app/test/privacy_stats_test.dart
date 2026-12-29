@@ -77,7 +77,7 @@ void main() {
       'X-Private-Device-Alias': derived,
     });
     for (final url in [
-      ...AppUpdate.apiUrls.skip(1),
+      ...AppUpdate.apiUrls,
       latest.replaceFirst('https:', 'http:'),
       latest.replaceFirst('.com/', '.com.example.org/'),
       '$latest/extra',

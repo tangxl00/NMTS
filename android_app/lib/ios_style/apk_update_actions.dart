@@ -198,7 +198,14 @@ class _ApkUpdateActionsState extends State<ApkUpdateActions> {
             children: [
               option('自动测速', null),
               for (final (i, url) in candidates.indexed)
-                option(url == widget.directUrl ? 'GitHub' : '加速 ${i + 1}', url),
+                option(
+                  url == widget.directUrl
+                      ? 'GitHub'
+                      : url.startsWith(DownloadMirrors.backupPrefix)
+                          ? '备用 gh-proxy.org'
+                          : '加速 ${i + 1}',
+                  url,
+                ),
             ],
           ),
         if (!ready || _message.isNotEmpty)

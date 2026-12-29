@@ -70,7 +70,7 @@ final class IPADownloadManagerTests: XCTestCase {
 
     @MainActor
     func testNextMirrorContinuesAtSavedByteAndVerifiedFileCanBeReused() async throws {
-        let stub = Stub([head, .timeout, tail])
+        let stub = Stub([head, .timeout, .timeout, .timeout, tail])
         let download = manager(stub)
         await download.download(routes: routes, direct: direct, expectedSize: file.count, sha256: hash(file))
         guard case .ready(let url) = download.phase else { return XCTFail("换线续传失败") }
@@ -78,14 +78,84 @@ final class IPADownloadManagerTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: url), file)
         XCTAssertEqual(url.lastPathComponent, direct.lastPathComponent)
         let requests = await stub.requests
-        XCTAssertEqual(requests.compactMap(\.url), [routes[0], routes[0], routes[1]])
+        XCTAssertEqual(requests.compactMap(\.url), Array(repeating: routes[0], count: 4) + [routes[1]])
         XCTAssertEqual(requests.compactMap { $0.value(forHTTPHeaderField: "Range") },
-                       ["bytes=0-\(split - 1)", "bytes=\(split)-\(file.count - 1)", "bytes=\(split)-\(file.count - 1)"])
+                       ["bytes=0-\(split - 1)"] + Array(repeating: "bytes=\(split)-\(file.count - 1)", count: 4))
         let again = manager(stub)
         await again.download(routes: [direct], direct: direct, expectedSize: file.count, sha256: hash(file))
         XCTAssertEqual(again.phase, .ready(url))
         let count = await stub.requests.count
-        XCTAssertEqual(count, 3)
+        XCTAssertEqual(count, 5)
+    }
+
+    func testChunkSizeHasBoundsAndRecoversAfterRetries() {
+        var window = IPAFileTransfer.ChunkWindow()
+        XCTAssertEqual(window.bytes, split)
+        for _ in 0..<5 { window.received(in: 0.5) }
+        XCTAssertEqual(window.bytes, 1024 * 1024)
+        window.received(in: 4)
+        XCTAssertEqual(window.bytes, 512 * 1024)
+        XCTAssertTrue(window.retry())
+        XCTAssertTrue(window.retry())
+        XCTAssertFalse(window.retry())
+        XCTAssertEqual(window.bytes, 128 * 1024)
+        window.received(in: 0.1)
+        XCTAssertEqual(window.bytes, 128 * 1024)
+        XCTAssertTrue(window.retry())
+        XCTAssertTrue(window.retry())
+        XCTAssertEqual(window.bytes, 64 * 1024)
+    }
+
+    @MainActor
+    func testSmallerRangesRetryTheSameOffsetAndFinishOnTheManualBackup() async throws {
+        let backup = try XCTUnwrap(routes.last)
+        let first = split / 4
+        let stub = Stub([
+            .timeout, .response(503, nil, Data()),
+            .response(206, "bytes 0-\(first - 1)/\(file.count)", Data(file.prefix(first))),
+            .response(206, "bytes \(first)-\(2 * first - 1)/\(file.count)", Data(file[first..<(2 * first)])),
+            .response(206, "bytes \(2 * first)-\(split - 1)/\(file.count)", Data(file[(2 * first)..<split])),
+            tail
+        ])
+        let download = manager(stub)
+        await download.download(routes: [backup], direct: direct, expectedSize: file.count, sha256: hash(file))
+        guard case .ready(let url) = download.phase else { return XCTFail("应在备用线路自动缩小分片") }
+        let requests = await stub.requests
+        XCTAssertEqual(requests.compactMap(\.url), Array(repeating: backup, count: 6))
+        XCTAssertEqual(requests.compactMap { $0.value(forHTTPHeaderField: "Range") }, [
+            "bytes=0-262143", "bytes=0-131071", "bytes=0-65535", "bytes=65536-131071",
+            "bytes=131072-262143", "bytes=262144-\(file.count - 1)"
+        ])
+        XCTAssertEqual(try Data(contentsOf: url), file)
+    }
+
+    @MainActor
+    func testTruncated206CannotAdvanceTheSavedOffset() async throws {
+        let truncated = Answer.response(206, "bytes \(split)-\(file.count - 1)/\(file.count)",
+                                        Data(file.suffix(17)))
+        let stub = Stub([head, truncated, tail])
+        let download = manager(stub)
+        await download.download(routes: [direct], direct: direct, expectedSize: file.count, sha256: hash(file))
+        guard case .ready(let url) = download.phase else { return XCTFail("应只重试末段") }
+        let requests = await stub.requests
+        XCTAssertEqual(requests.count, 3)
+        XCTAssertEqual(requests.suffix(2).compactMap { $0.value(forHTTPHeaderField: "Range") },
+                       Array(repeating: "bytes=\(split)-\(file.count - 1)", count: 2))
+        XCTAssertEqual(try Data(contentsOf: url), file)
+    }
+
+    @MainActor
+    func testAutomaticBackupResumesAfterAllRegularRoutesFail() async throws {
+        let denied = Answer.response(403, nil, Data())
+        let stub = Stub([head, denied, denied, denied, tail])
+        let download = manager(stub)
+        await download.download(routes: routes, direct: direct, expectedSize: file.count, sha256: hash(file))
+        guard case .ready(let url) = download.phase else { return XCTFail("应使用备用线路续传") }
+        let requests = await stub.requests
+        XCTAssertEqual(requests.compactMap(\.url), [routes[0]] + routes)
+        XCTAssertEqual(requests.last?.url?.host, "gh-proxy.org")
+        XCTAssertEqual(requests.last?.value(forHTTPHeaderField: "Range"), "bytes=\(split)-\(file.count - 1)")
+        XCTAssertEqual(try Data(contentsOf: url), file)
     }
 
     @MainActor

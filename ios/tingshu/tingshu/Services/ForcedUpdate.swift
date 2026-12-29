@@ -62,7 +62,7 @@ struct ForcedUpdate: Equatable {
 
     static func evaluate(_ json: [String: Any], response: HTTPURLResponse,
                          source: String, current: String) -> ForcedUpdate? {
-        guard source == AppUpdate.apiURLs[0], response.url?.absoluteString == source,
+        guard source == AppUpdate.policyURL, response.url?.absoluteString == source,
               response.statusCode == 200, hasFreshMetadata(response),
               let tag = json["tag_name"] as? String, tag.hasPrefix("v"),
               json["html_url"] as? String == "https://github.com/tangxl00/tingshu/releases/tag/\(tag)",
@@ -124,7 +124,7 @@ struct ForcedUpdate: Equatable {
 final class UpdateGate {
     typealias Result = (info: UpdateInfo, policy: ForcedUpdate?)
     static let shared = UpdateGate { sendStatistics in
-        try await AppUpdate.fetch(from: AppUpdate.apiURLs[0], sendStatistics: sendStatistics)
+        try await AppUpdate.fetch(from: AppUpdate.policyURL, sendStatistics: sendStatistics)
     }
 
     private(set) var required: ForcedUpdate? {

@@ -1,8 +1,11 @@
 package dev.pages.tingyou
 
+import java.io.EOFException
 import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
+import java.net.SocketException
+import java.net.SocketTimeoutException
 import java.net.URL
 import java.security.MessageDigest
 import java.util.concurrent.Callable
@@ -21,14 +24,15 @@ internal data class ApkRequest(
     init {
         require(Regex("""[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}""").matches(version))
         val github = "https://github.com/tangxl00/tingshu/releases/download/v$version/tingyou-android-release.apk"
-        val allowed = setOf(github, "https://gh-proxy.com/$github", "https://ghproxy.net/$github")
-        require(urls.isNotEmpty() && urls.size <= 3 && urls.all { it in allowed })
+        val allowed = setOf(github, "https://gh-proxy.com/$github", "https://ghproxy.net/$github", BACKUP + github)
+        require(urls.isNotEmpty() && urls.distinct().size == urls.size && allowed.containsAll(urls))
         require(size == null || size in 1L..MAX_BYTES)
         require(sha256 == null || Regex("[0-9a-f]{64}").matches(sha256))
         require(Regex("""[A-Za-z0-9_-][A-Za-z0-9_.-]{0,90}\.apk""").matches(fileName))
     }
 
     companion object {
+        const val BACKUP = "https://gh-proxy.org/"
         const val MAX_BYTES = 256L * 1024 * 1024
     }
 }
@@ -39,8 +43,13 @@ internal class ApkDownload(
     private val validPackage: (File, String) -> Boolean,
     private val open: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection },
     private val nowMs: () -> Long = { System.nanoTime() / 1_000_000L },
+    private val backoff: (Long) -> Unit = Thread::sleep,
 ) {
     companion object {
+        private const val MIN_CHUNK = 64 * 1024L
+        private const val INITIAL_CHUNK = 256 * 1024L
+        private const val MAX_CHUNK = 1024 * 1024L
+        private const val MAX_RETRIES = 2
         private const val SAMPLE = 32 * 1024
         private const val SLOW_WINDOW = 8000L
         private const val MIN_BYTES_PER_SECOND = 24 * 1024L
@@ -68,8 +77,10 @@ internal class ApkDownload(
 
     /** A failed probe is not a reason to exclude a route from full downloads. */
     private fun ranked(request: ApkRequest): List<String> {
-        if (request.urls.size == 1) return request.urls
-        val tasks = request.urls.map { url ->
+        val (backup, primary) = request.urls.partition { it.startsWith(ApkRequest.BACKUP) }
+        val ordered = primary + backup
+        if (primary.size <= 1) return ordered
+        val tasks = primary.map { url ->
             Callable {
                 val start = nowMs()
                 val bytes = minOf(SAMPLE.toLong(), request.size ?: SAMPLE.toLong()).toInt()
@@ -97,11 +108,11 @@ internal class ApkDownload(
         val winner = try {
             probes.invokeAny(tasks, 4, TimeUnit.SECONDS)
         } catch (_: ExecutionException) {
-            return request.urls
+            return ordered
         } catch (_: TimeoutException) {
-            return request.urls
+            return ordered
         }
-        return listOf(winner) + request.urls.filterNot { it == winner }
+        return listOf(winner) + ordered.filterNot { it == winner }
     }
 
     private fun checkIO(ok: Boolean) {
@@ -146,27 +157,64 @@ internal class ApkDownload(
 
     private class InvalidResume : IOException()
 
+    private class TemporaryFailure(cause: IOException? = null) : IOException(cause)
+
+    private class ChunkWindow {
+        var bytes = INITIAL_CHUNK
+            private set
+        var retries = 0
+            private set
+
+        fun retry(): Boolean {
+            if (retries >= MAX_RETRIES) return false
+            bytes = maxOf(MIN_CHUNK, bytes / 2)
+            retries++
+            return true
+        }
+
+        fun received(elapsedMs: Long) {
+            bytes = when {
+                elapsedMs >= 4000 -> maxOf(MIN_CHUNK, bytes / 2)
+                elapsedMs <= 1500 && retries == 0 -> minOf(MAX_CHUNK, bytes * 2)
+                else -> bytes
+            }
+            retries = 0
+        }
+    }
+
     /** A 200 response to Range is a fresh file, never a suffix. */
-    private fun transfer(req: ApkRequest, url: String, part: File, offset: Long, canSwitch: Boolean) {
-        val requestedRange = if (offset > 0) "bytes=$offset-" else null
-        connection(url, requestedRange, false) { conn ->
-            val append = conn.responseCode == 206
-            if (offset > 0 && conn.responseCode == 416) throw InvalidResume()
-            val start = if (append) offset else 0L
-            val declared = conn.getHeaderField("Content-Length")?.toLongOrNull()
-            if (append) {
-                checkIO(offset > 0)
+    private fun transfer(
+        req: ApkRequest, url: String, part: File, whole: File, offset: Long, end: Long?, canSwitch: Boolean,
+    ): File {
+        var target = part
+        connection(url, end?.let { "bytes=$offset-$it" }, false) { conn ->
+            val status = conn.responseCode
+            if (status in listOf(408, 500, 502, 503, 504)) throw TemporaryFailure()
+            if (end != null && status == 416) throw InvalidResume()
+            val partial = status == 206
+            val declared = conn.getHeaderField("Content-Length")?.let {
+                it.toLongOrNull() ?: throw IOException("Bad APK length")
+            }
+            val expected: Long
+            if (partial) {
+                if (end == null) throw IOException("Unsolicited range")
                 val (from, to, total) = try {
                     contentRange(conn)
                 } catch (_: IOException) {
                     throw InvalidResume()
                 }
-                if (from != offset || total != req.size || to != total - 1 ||
-                    (declared != null && declared != total - offset)) throw InvalidResume()
-            } else checkIO(conn.responseCode == 200)
-            if (declared != null) checkIO(declared in 1L..ApkRequest.MAX_BYTES &&
-                (req.size == null || req.size - start == declared))
-            val expected = req.size ?: declared ?: throw IOException("No length for APK")
+                if (from != offset || total != req.size || to != end ||
+                    (declared != null && declared != end + 1 - offset)) throw InvalidResume()
+                expected = end + 1
+            } else {
+                checkIO(status == 200 && conn.getHeaderField("Content-Range") == null)
+                expected = req.size ?: declared ?: throw IOException("No length for APK")
+                checkIO(expected in 1L..ApkRequest.MAX_BYTES && (declared == null || declared == expected))
+                // Keep a good prefix until an independent full response has passed verification.
+                if (offset > 0) target = whole
+            }
+            val append = partial && offset > 0
+            val start = if (append) offset else 0L
             val buffer = ByteArray(32 * 1024)
             // A connection trickling bytes can evade readTimeout indefinitely.
             // Give the last (or manually selected) route more time before allowing a retry.
@@ -181,9 +229,15 @@ internal class ApkDownload(
                     checkIO(zipHeader.all { input.read() == it.toInt() })
                     input.reset()
                 }
-                java.io.FileOutputStream(part, append).use { output ->
+                java.io.FileOutputStream(target, append).use { output ->
                     while (true) {
-                        val count = input.read(buffer)
+                        checkIO(!Thread.currentThread().isInterrupted)
+                        // Some Android transports report a mid-stream disconnect as a plain IOException.
+                        val count = try {
+                            input.read(buffer)
+                        } catch (e: IOException) {
+                            throw TemporaryFailure(e)
+                        }
                         if (count < 0) break
                         checkIO(written + count <= expected)
                         output.write(buffer, 0, count)
@@ -201,8 +255,9 @@ internal class ApkDownload(
                     }
                 }
             }
-            checkIO(written == expected)
+            if (written != expected) throw EOFException("Truncated APK")
         }
+        return target
     }
 
     fun download(request: ApkRequest): File {
@@ -224,29 +279,64 @@ internal class ApkDownload(
         }
         if (part.exists() && (!resumable || part.length() >= request.size!!)) checkIO(part.delete())
 
+        val whole = File(dir, "$key.full.part.apk")
+        if (whole.exists()) checkIO(whole.delete())
         val candidates = ranked(request)
+        val retryWhole = mutableListOf<String>()
         for ((index, url) in candidates.withIndex()) {
-            // A failed hash after resuming may indicate a bad prefix from another route.
-            // Retry this route from zero before moving on.
+            val resumed = part.length() > 0L
+            val window = ChunkWindow()
             while (true) {
                 val offset = if (resumable) part.length() else 0L
+                val end = if (resumable) minOf(offset + window.bytes, request.size!!) - 1 else null
+                val started = nowMs()
                 try {
-                    transfer(request, url, part, offset, index < candidates.lastIndex)
-                    if (verified(part)) {
-                        checkIO(part.renameTo(ready))
+                    val file = transfer(request, url, part, whole, offset, end, index < candidates.lastIndex)
+                    if (resumable && file.length() < request.size!!) {
+                        checkIO(file == part && part.length() == end!! + 1)
+                        window.received(nowMs() - started)
+                        continue
+                    }
+                    if (verified(file)) {
+                        checkIO(file.renameTo(ready))
+                        if (file == whole) part.delete()
                         return ready
                     }
-                    checkIO(part.delete())
-                    if (offset == 0L) break
-                } catch (_: InvalidResume) {
-                    // Only raised for a nonzero offset. The next request is a full GET.
-                    checkIO(part.delete())
-                } catch (_: IOException) {
-                    if (part.exists() && (!resumable || part.length() >= request.size!!)) {
+                    if (file == part) {
                         checkIO(part.delete())
+                        if (resumed) retryWhole.add(url)
                     }
                     break
+                } catch (_: InvalidResume) {
+                    // Preserve the prefix for the next route before trying a plain GET.
+                    retryWhole.add(url)
+                    break
+                } catch (e: IOException) {
+                    if (part.exists() && (!resumable || part.length() >= request.size!!)) {
+                        checkIO(part.delete())
+                        break
+                    }
+                    val transient = e is TemporaryFailure || e is EOFException ||
+                        e is SocketTimeoutException || e is SocketException
+                    if (!resumable || !transient || Thread.currentThread().isInterrupted || !window.retry()) break
+                    backoff(150L * window.retries)
+                } finally {
+                    if (whole.exists()) checkIO(whole.delete())
                 }
+            }
+        }
+        for ((index, url) in retryWhole.withIndex()) {
+            try {
+                transfer(request, url, whole, whole, 0L, null, index < retryWhole.lastIndex)
+                if (verified(whole)) {
+                    checkIO(whole.renameTo(ready))
+                    part.delete()
+                    return ready
+                }
+            } catch (_: IOException) {
+                // Each incompatible server gets only one full request.
+            } finally {
+                if (whole.exists()) checkIO(whole.delete())
             }
         }
         throw IOException("No usable APK download")

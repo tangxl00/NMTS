@@ -27,7 +27,7 @@ struct IPAReleaseAsset: Equatable, Sendable {
     static func parse(_ release: [String: Any], direct: URL,
                       source: String, response: HTTPURLResponse) -> Self? {
         guard let endpoint = tagRequest(for: direct)?.url?.absoluteString,
-              source == AppUpdate.apiURLs[0] || source == AppUpdate.apiURLs[1] || source == endpoint,
+              source == AppUpdate.policyURL || source == AppUpdate.githubLatest || source == endpoint,
               response.statusCode == 200, response.url?.absoluteString == source,
               let tag = release["tag_name"] as? String, endpoint == api + tag,
               release["html_url"] as? String == "https://github.com/tangxl00/tingshu/releases/tag/\(tag)",

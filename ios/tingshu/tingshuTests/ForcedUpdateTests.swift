@@ -27,7 +27,7 @@ final class ForcedUpdateTests: XCTestCase {
     }
 
     private func decision(_ json: [String: Any], current: String = "2.7.4",
-                          from: String = AppUpdate.apiURLs[0],
+                          from: String = AppUpdate.policyURL,
                           responseURL: String? = nil, status: Int = 200,
                           cache: String = "MISS", age: String? = nil,
                           date: String = "Tue, 29 Dec 2026 03:09:51 GMT",
@@ -84,7 +84,7 @@ final class ForcedUpdateTests: XCTestCase {
                 XCTAssertNil(decision(json, cache: "HIT", age: age))
             }
             for cache in ["STALE", "unknown", ""] { XCTAssertNil(decision(json, cache: cache)) }
-            XCTAssertNil(decision(json, responseURL: AppUpdate.apiURLs[1]))
+            XCTAssertNil(decision(json, responseURL: AppUpdate.githubLatest))
             XCTAssertNil(decision(json, status: 206))
             XCTAssertNil(decision(json, status: 502))
         }
@@ -116,7 +116,7 @@ final class ForcedUpdateTests: XCTestCase {
     }
 
     func testUntrustedOrIncompleteResponsesCannotLockTheApplication() {
-        for source in Array(AppUpdate.apiURLs.dropFirst()) + [AppUpdate.apiURLs[0] + "?x=1"] {
+        for source in AppUpdate.apiURLs + [AppUpdate.policyURL + "?x=1"] {
             XCTAssertNil(decision(release(), from: source))
         }
         for key in ["draft", "prerelease", "published_at", "server_time", "assets", "update_policy"] {

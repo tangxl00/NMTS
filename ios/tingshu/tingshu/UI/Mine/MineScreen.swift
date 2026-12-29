@@ -401,7 +401,8 @@ struct IPAUpdateActions: View {
     private func label(_ index: Int) -> String {
         let candidates = info.ipaCandidates
         guard candidates.indices.contains(index) else { return "自动选线" }
-        if index == candidates.count - 1 { return "GitHub 直链" }
+        if candidates[index] == info.ipaUrl { return "GitHub 直链" }
+        if candidates[index].hasPrefix(DownloadMirrors.backupPrefix) { return "备用 gh-proxy.org" }
         return URL(string: candidates[index])?.host ?? "加速镜像 \(index + 1)"
     }
 

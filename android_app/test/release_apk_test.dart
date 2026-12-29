@@ -27,6 +27,16 @@ Map _release({Map<String, Object?> asset = const {}, Map<String, Object?> fields
 };
 
 void main() {
+  test('普通版本查询与安装包线路独立，备用镜像只下载文件', () {
+    const api = 'https://api.github.com/repos/tangxl00/tingshu/releases/latest';
+    expect(AppUpdate.apiUrls, [api, 'https://gh-proxy.com/$api']);
+    expect(DownloadMirrors.candidates(_url), [
+      'https://gh-proxy.com/$_url',
+      'https://ghproxy.net/$_url',
+      _url,
+      'https://gh-proxy.org/$_url',
+    ]);
+  });
   test('只选择本仓库的正式 APK，镜像 API 的摘要不参与续传', () {
     final official = ReleaseApk.parse(_release(), trusted: true)!;
     expect(official.url, _url);

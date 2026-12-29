@@ -91,10 +91,11 @@ final class AppUpdateTests: XCTestCase {
     func testMirrorCandidatesIncludeAllAndDirectFallback() {
         let raw = "https://github.com/tangxl00/tingshu/releases/download/v2.0.8/app.apk"
         let c = DownloadMirrors.candidates(for: raw)
-        XCTAssertEqual(c.count, 3, "2 个镜像 + 1 个原直链")
+        XCTAssertEqual(c.count, 4)
         XCTAssertEqual(c[0], "https://gh-proxy.com/" + raw, "首选必须是可用镜像 gh-proxy.com")
         XCTAssertEqual(c[1], "https://ghproxy.net/" + raw)
-        XCTAssertEqual(c[2], raw, "最后必须是原直链兜底")
+        XCTAssertEqual(c[2], raw)
+        XCTAssertEqual(c[3], "https://gh-proxy.org/" + raw)
         XCTAssertFalse(c.contains("https://ghfast.top/" + raw), "失效镜像 ghfast.top 必须移除")
     }
 
@@ -110,7 +111,7 @@ final class AppUpdateTests: XCTestCase {
     func testMirrorsMatchAndroidSource() throws {
         let iosSrc = try Self.source("tingshu/Services/AppUpdate.swift")
         let andSrc = try Self.source("../../android_app/lib/services/app_update.dart")
-        for prefix in DownloadMirrors.prefixes {
+        for prefix in DownloadMirrors.prefixes + [DownloadMirrors.backupPrefix] {
             XCTAssertTrue(iosSrc.contains(prefix), "iOS 须含镜像前缀 \(prefix)")
             XCTAssertTrue(andSrc.contains(prefix), "Android 须含同样镜像前缀 \(prefix)")
         }
@@ -118,15 +119,11 @@ final class AppUpdateTests: XCTestCase {
 
     // MARK: - 检查更新 API 多源回退（v2.0.8）
 
-    /// 官方源必须排第一，镜像代理兜底第二；404/403 时依次切换。
     func testApiURLsFallbackOrder() {
-        XCTAssertEqual(AppUpdate.apiURLs.count, 3)
-        XCTAssertTrue(AppUpdate.apiURLs[0].contains("tencentscf.com/latest"),
-                      "首选必须是自有 API 代理（腾讯云函数）")
-        XCTAssertTrue(AppUpdate.apiURLs[1].hasPrefix("https://api.github.com/"),
-                      "次选必须是官方 GitHub API")
-        XCTAssertTrue(AppUpdate.apiURLs[2].contains("gh-proxy.com/https://api.github.com"),
-                      "末选必须是 gh-proxy.com 的 API 代理")
+        let github = "https://api.github.com/repos/tangxl00/tingshu/releases/latest"
+        XCTAssertEqual(AppUpdate.apiURLs, [github, "https://gh-proxy.com/" + github])
+        XCTAssertFalse(AppUpdate.apiURLs.contains(AppUpdate.policyURL))
+        XCTAssertTrue(AppUpdate.policyURL.hasSuffix(".tencentscf.com/latest"))
     }
 
     /// 双端同源守卫：API 候选列表必须一致，避免单端漏改导致 403 仍存在。

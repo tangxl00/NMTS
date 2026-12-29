@@ -84,31 +84,32 @@ enum IPADownloadRoutes {
                         measure: @escaping @Sendable (URL) async -> Bool = { await IPADownloadRoutes.probe($0) }) async -> [URL] {
         guard !Task.isCancelled else { return [] }
         guard urls.count > 1 else { return urls }
-        let first: URL?
         if let preferred, urls.contains(preferred) {
-            first = preferred
-        } else {
-            first = await withTaskGroup(of: (URL?, Bool).self, returning: URL?.self) { group in
-                defer { group.cancelAll() }
-                // 覆盖 DNS、重定向和慢速传输的总时限，不能按候选数累加。
-                group.addTask {
-                    try? await Task.sleep(for: deadline)
-                    return (nil, true)
-                }
-                for url in urls {
-                    group.addTask { (await measure(url) ? url : nil, false) }
-                }
-                var remaining = urls.count
-                for await (result, timedOut) in group {
-                    remaining -= 1
-                    if timedOut || result != nil || remaining == 0 { return result }
-                }
-                return nil
+            return [preferred] + urls.filter { $0 != preferred }
+        }
+        let primary = urls.filter { !$0.absoluteString.hasPrefix(DownloadMirrors.backupPrefix) }
+        let ordered = primary + urls.filter { $0.absoluteString.hasPrefix(DownloadMirrors.backupPrefix) }
+        guard primary.count > 1 else { return ordered }
+        let first = await withTaskGroup(of: (URL?, Bool).self, returning: URL?.self) { group in
+            defer { group.cancelAll() }
+            // 覆盖 DNS、重定向和慢速传输的总时限，不能按候选数累加。
+            group.addTask {
+                try? await Task.sleep(for: deadline)
+                return (nil, true)
             }
+            for url in primary {
+                group.addTask { (await measure(url) ? url : nil, false) }
+            }
+            var remaining = primary.count
+            for await (result, timedOut) in group {
+                remaining -= 1
+                if timedOut || result != nil || remaining == 0 { return result }
+            }
+            return nil
         }
         guard !Task.isCancelled else { return [] }
-        guard let first else { return urls }
-        return [first] + urls.filter { $0 != first }
+        guard let first else { return ordered }
+        return [first] + ordered.filter { $0 != first }
     }
 
     /// 只在系统明确拒绝打开时换线。打开成功后，外部浏览器的下载结果 App 无法获知。

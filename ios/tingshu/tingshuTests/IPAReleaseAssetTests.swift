@@ -44,13 +44,13 @@ final class IPAReleaseAssetTests: XCTestCase {
     func testOnlyDirectResponsesAndOneMatchingUploadedAssetAreTrusted() throws {
         let data = try JSONSerialization.data(withJSONObject: release)
         let json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
-        for source in [api, AppUpdate.apiURLs[0], AppUpdate.apiURLs[1]] {
+        for source in [api, AppUpdate.policyURL, AppUpdate.githubLatest] {
             XCTAssertEqual(IPAReleaseAsset.parse(json, direct: url, source: source, response: response(source)), expected)
         }
-        for source in [AppUpdate.apiURLs[2], api + "?a=1", api + "0"] {
+        for source in [AppUpdate.apiURLs[1], api + "?a=1", api + "0"] {
             XCTAssertNil(IPAReleaseAsset.parse(json, direct: url, source: source, response: response(source)))
         }
-        XCTAssertNil(IPAReleaseAsset.parse(json, direct: url, source: api, response: response(AppUpdate.apiURLs[1])))
+        XCTAssertNil(IPAReleaseAsset.parse(json, direct: url, source: api, response: response(AppUpdate.githubLatest)))
         XCTAssertNil(IPAReleaseAsset.parse(json, direct: url, source: api, response: response(api, code: 302)))
 
         let invalidReleases: [[String: Any]] = [
@@ -75,7 +75,7 @@ final class IPAReleaseAssetTests: XCTestCase {
     }
 
     func testReleaseDigestDoesNotAffectEnforcementOrTheGracePeriod() {
-        let source = AppUpdate.apiURLs[0]
+        let source = AppUpdate.policyURL
         func decision(_ json: [String: Any]) -> ForcedUpdate? {
             ForcedUpdate.evaluate(json, response: response(source), source: source, current: "2.7.4")
         }

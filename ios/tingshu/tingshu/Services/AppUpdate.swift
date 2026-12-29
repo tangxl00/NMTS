@@ -12,7 +12,7 @@ struct UpdateInfo {
     /// 加速下载链接（国内镜像），主下载按钮使用；非 GitHub 直链原样返回。
     var ipaDownloadURL: String? { DownloadMirrors.primary(for: ipaUrl) }
 
-    /// 全部下载候选：镜像优先，原直链兜底。供 UI 展示，镜像失效可手动切换。
+    /// 供 UI 展示的下载候选，包含手动可选的备用线路。
     var ipaCandidates: [String] { DownloadMirrors.candidates(for: ipaUrl) }
 
     /// 从 IPA 资产名解析出的 iOS 版本（如 1.4.6）。iOS 检查更新必须以它为准，
@@ -90,17 +90,15 @@ struct UpdateInfo {
     }
 }
 
-/// 国内下载加速镜像（v2.0.6）。
-///
-/// GitHub Release 直链在国内无代理环境下跨境链路慢、易超时；把 `browser_download_url`
-/// 前置镜像域名让请求走国内中转。只改下载链接，检查更新 API 仍走官方（请求体小）。
-/// 镜像站可能失效，因此提供多个候选 + 原直链兜底，UI 允许用户手动切换。
+/// 自动模式比较常用镜像和 GitHub 直链，全部失败后才尝试备用镜像。
 enum DownloadMirrors {
     /// 依次尝试的镜像前缀；拼接方式为 `前缀 + 原 GitHub 直链`。
     static let prefixes: [String] = [
         "https://gh-proxy.com/",
         "https://ghproxy.net/",
     ]
+
+    static let backupPrefix = "https://gh-proxy.org/"
 
     /// 把 GitHub 直链转成首选镜像链接；非 GitHub 链接原样返回。
     static func primary(for url: String?) -> String? {
@@ -109,12 +107,13 @@ enum DownloadMirrors {
         return first + url
     }
 
-    /// 生成候选列表：各镜像 + 原直链兜底，去重保序。
+    /// 手选和自动选线使用相同的候选列表。
     static func candidates(for url: String?) -> [String] {
         guard let url, !url.isEmpty else { return [] }
         guard isGitHubReleaseAsset(url) else { return [url] }
         var result = prefixes.map { $0 + url }
         result.append(url)
+        result.append(backupPrefix + url)
         return result
     }
 
@@ -138,14 +137,11 @@ private enum UpdateError: LocalizedError {
 
 /// 检查更新：读取 tangxl00/tingshu 的最新 Release
 enum AppUpdate {
-    /// 检查更新 API 候选（v2.0.8）。
-    ///
-    /// GitHub 匿名 API 限额 60 次/小时/IP；国内蜂窝/宽带共享 NAT 出口极易触发 HTTP 403。
-    /// 官方优先，403 / 超时 / 解析失败自动切下一个源；实测 gh-proxy.com 的 API 代理
-    /// 返回完整 JSON（约 1s）。ghproxy.net 不支持 API 代理，故不列入。
+    static let policyURL = "https://1519991450-0vywqjh2s7.ap-guangzhou.tencentscf.com/latest"
+    static let githubLatest = "https://api.github.com/repos/tangxl00/tingshu/releases/latest"
+    /// 备用下载域名不参与版本查询，强制策略也不参与普通版本比较。
     static let apiURLs: [String] = [
-        "https://1519991450-0vywqjh2s7.ap-guangzhou.tencentscf.com/latest",
-        "https://api.github.com/repos/tangxl00/tingshu/releases/latest",
+        githubLatest,
         "https://gh-proxy.com/https://api.github.com/repos/tangxl00/tingshu/releases/latest",
     ]
     private static let fallbackURL = "https://github.com/tangxl00/tingshu/releases/latest"
@@ -179,21 +175,23 @@ enum AppUpdate {
         return "other"
     }
 
-    /// v2.2.1：对齐「读书」双保险——遍历全部 API 源，取版本最高者。
-    ///
-    /// 中转源（云函数）元数据可能滞后；只看首个成功源会把新版本误判为「已是最新」。
-    /// 因此所有源都请求，以版本号最高者为准；全部失败才抛错。
+    /// 策略和配置独立刷新，自有服务慢或不可用时仍可获取普通更新。
     static func check() async throws -> UpdateInfo {
+        Task { @MainActor in
+            do {
+                _ = try await UpdateGate.shared.load(sendStatistics: true)
+            } catch {
+                UsageTracker.shared.recordNetworkFailure(
+                    source: Self.updateSourceCode(for: policyURL),
+                    reason: Self.updateFailureCode(for: error)
+                )
+            }
+        }
         var best: UpdateInfo?
         var lastError: Error = UpdateError.badJSON
         for api in apiURLs {
             do {
-                let info: UpdateInfo
-                if api == apiURLs[0] {
-                    info = try await UpdateGate.shared.load(sendStatistics: true)
-                } else {
-                    info = try await fetch(from: api).info
-                }
+                let info = try await fetch(from: api).info
                 if let current = best {
                     if info.preferred(over: current) { best = info }
                 } else {
@@ -219,7 +217,7 @@ enum AppUpdate {
         request.setValue("TingYou/\(UpdateInfo.currentVersion)", forHTTPHeaderField: "User-Agent")
         if sendStatistics, url.scheme?.lowercased() == "https",
            url.host?.lowercased() == "1519991450-0vywqjh2s7.ap-guangzhou.tencentscf.com",
-           url.absoluteString == apiURLs[0], let id = identity.current {
+           url.absoluteString == policyURL, let id = identity.current {
             request.setValue(id, forHTTPHeaderField: "X-Private-Device-Id")
         }
         return request
@@ -229,7 +227,7 @@ enum AppUpdate {
         guard let url = URL(string: apiURL) else { throw UpdateError.badJSON }
         let request = updateRequest(for: url, sendStatistics: sendStatistics)
         // 自有接口和 GitHub 直连接口都禁止重定向。第三方镜像不提供可信摘要。
-        let session = (apiURL == apiURLs[0] || apiURL == apiURLs[1]) ? StatisticsTransport.session : URLSession.shared
+        let session = (apiURL == policyURL || apiURL == githubLatest) ? StatisticsTransport.session : URLSession.shared
         let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw UpdateError.badJSON }
         guard (200...299).contains(http.statusCode) else {
@@ -239,16 +237,13 @@ enum AppUpdate {
             throw UpdateError.badJSON
         }
 
-        // v2.2.2：顺带刷新音源配置。云函数 /latest 会附带 source_config，
-        // 其余源（GitHub/gh-proxy）无此字段，跳过即可。任一次检查拿到新配置
-        // 即覆盖本地缓存；换域时只改云函数配置，已安装用户冷启动即自动切域。
-        if let sourceCfg = json["source_config"] as? [String: Any] {
-            SourceConfigStore.apply(sourceCfg)
-        }
-        // v2.2.6：付费网关配置随 /latest 下发（address/path/鉴权/响应字段），
-        // App 不写死端点；网关改版只改云函数配置。缺失即跳过，付费章节行为不变。
-        if let gatewayCfg = json["gateway"] as? [String: Any] {
-            GatewayConfigStore.apply(gatewayCfg)
+        if apiURL == policyURL {
+            if let sourceCfg = json["source_config"] as? [String: Any] {
+                SourceConfigStore.apply(sourceCfg)
+            }
+            if let gatewayCfg = json["gateway"] as? [String: Any] {
+                GatewayConfigStore.apply(gatewayCfg)
+            }
         }
 
         let rawTag = json["tag_name"] as? String ?? ""
@@ -262,7 +257,9 @@ enum AppUpdate {
             let name = ($0["name"] as? String) ?? ""
             return name.hasSuffix(".ipa") && UpdateInfo.parseIPAVersion(name) != nil
         }
-        let ipa = ipaAsset?["browser_download_url"] as? String
+        let ipa = (ipaAsset?["browser_download_url"] as? String).flatMap {
+            IPADownloadRoutes.isRelease($0) ? $0 : nil
+        }
         let ipaName = (ipaAsset?["name"] as? String) ?? ""
         let iosVersion = UpdateInfo.parseIPAVersion(ipaName)?.version
 
@@ -320,8 +317,7 @@ extension AppUpdate {
     /// v2.1.4 坑：先写时间戳再请求，一次网络失败会静默 6 小时——正是用户
     /// 反馈「自动检测未实装」的主因。改为成功后才写时间戳。
     /// v2.1.9 坑：6h 节流让「新版本发布后首次冷启动」被跳过——用户反馈
-    /// 2.1.7 打开没提示、手动检查才弹 2.1.8。冷启动改为无条件请求云函数
-    /// （自有服务、0.3s、无 GitHub 限流），节流仅用于前台恢复场景。
+    /// 2.1.7 打开没提示、手动检查才弹 2.1.8。冷启动无条件检测，节流仅用于前台恢复场景。
     @MainActor
     @discardableResult
     static func autoCheckOnLaunch(defaults: UserDefaults = .standard) async -> UpdateInfo? {

@@ -8,13 +8,13 @@ final class IPADownloadRoutesTests: XCTestCase {
         DownloadMirrors.candidates(for: raw).compactMap { URL(string: $0) }
     }
 
-    func testBothPromptsOfferTheSameThreeOfficialRoutes() throws {
+    func testBothPromptsOfferTheSameFourRoutes() throws {
         let ordinary = UpdateInfo(latestVersion: "2.7.5", changelog: "", htmlUrl: "", apkUrl: nil,
                                   ipaUrl: raw, iosVersion: "2.7.5", publishedAt: nil)
         let mandatory = ForcedUpdate(version: "2.7.5", minimum: "2.7.5",
                                      directURL: try XCTUnwrap(URL(string: raw)), remaining: 0)
         XCTAssertEqual(mandatory.ipaCandidates, ordinary.ipaCandidates)
-        XCTAssertEqual(urls.compactMap(\.host), ["gh-proxy.com", "ghproxy.net", "github.com"])
+        XCTAssertEqual(urls.compactMap(\.host), ["gh-proxy.com", "ghproxy.net", "github.com", "gh-proxy.org"])
         XCTAssertTrue(IPADownloadRoutes.isRelease(raw))
         XCTAssertFalse(IPADownloadRoutes.isRelease(raw.replacingOccurrences(of: "tangxl00", with: "other")))
         XCTAssertFalse(IPADownloadRoutes.isRelease(raw + "?next=1"))
@@ -51,9 +51,10 @@ final class IPADownloadRoutesTests: XCTestCase {
 
     func testAutomaticPrefersFirstValidSampleAndCancelsSlowRoute() async throws {
         let routes = urls
-        let fastest = try XCTUnwrap(routes.last)
+        let fastest = try XCTUnwrap(routes.first { $0.host == "github.com" })
         let slow = try XCTUnwrap(routes.first)
         let selected = await IPADownloadRoutes.ordered(routes, preferred: nil) { url in
+            XCTAssertNotEqual(url.host, "gh-proxy.org")
             if url == slow {
                 do {
                     try await Task.sleep(for: .seconds(3))
@@ -63,7 +64,7 @@ final class IPADownloadRoutesTests: XCTestCase {
             }
             return url == fastest
         }
-        XCTAssertEqual(selected, [fastest] + Array(routes.dropLast()))
+        XCTAssertEqual(selected, [fastest] + routes.filter { $0 != fastest })
     }
 
     func testManualSelectionBypassesProbeAndAllFailedKeepsFallbackOrder() async throws {
@@ -74,7 +75,16 @@ final class IPADownloadRoutesTests: XCTestCase {
             return false
         }
         XCTAssertEqual(manual, [second] + routes.filter { $0 != second })
-        let fallback = await IPADownloadRoutes.ordered(routes, preferred: nil) { _ in false }
+        let backup = try XCTUnwrap(routes.last)
+        let manualBackup = await IPADownloadRoutes.ordered(routes, preferred: backup) { _ in
+            XCTFail("手选备用线路无需测速")
+            return false
+        }
+        XCTAssertEqual(manualBackup.first, backup)
+        let fallback = await IPADownloadRoutes.ordered(routes, preferred: nil) { url in
+            XCTAssertNotEqual(url, backup)
+            return false
+        }
         XCTAssertEqual(fallback, routes)
     }
 

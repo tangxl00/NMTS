@@ -54,7 +54,7 @@ final class PrivacyStatisticsTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: name) }
         let vault = Vault()
         let identity = DeviceIdStore(defaults: defaults, keychain: vault)
-        let url = try XCTUnwrap(URL(string: AppUpdate.apiURLs[0]))
+        let url = try XCTUnwrap(URL(string: AppUpdate.policyURL))
         func header(_ target: URL) -> String? {
             AppUpdate.updateRequest(for: target, identity: identity).value(forHTTPHeaderField: "X-Private-Device-Id")
         }
@@ -70,7 +70,7 @@ final class PrivacyStatisticsTests: XCTestCase {
         XCTAssertEqual(request.cachePolicy, .reloadIgnoringLocalCacheData)
         let retry = AppUpdate.updateRequest(for: url, identity: identity, sendStatistics: false)
         XCTAssertNil(retry.value(forHTTPHeaderField: "X-Private-Device-Id"))
-        for api in AppUpdate.apiURLs.dropFirst() {
+        for api in AppUpdate.apiURLs {
             XCTAssertNil(header(try XCTUnwrap(URL(string: api))))
         }
         XCTAssertNil(header(url.appendingPathComponent("extra")))

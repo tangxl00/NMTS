@@ -3,6 +3,7 @@ package dev.pages.tingyou
 import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
 import java.net.URL
 import java.security.MessageDigest
 import java.util.concurrent.CountDownLatch
@@ -20,6 +21,7 @@ class ApkDownloadTest {
     @get:Rule val tmp = TemporaryFolder()
     private val github = "https://github.com/tangxl00/tingshu/releases/download/v1.0.0/tingyou-android-release.apk"
     private val mirror = "https://gh-proxy.com/$github"
+    private val backup = "https://gh-proxy.org/$github"
     private val apk = byteArrayOf(0x50, 0x4b, 3, 4) + ByteArray(65536) { it.toByte() }
     private val digest = MessageDigest.getInstance("SHA-256").digest(apk).joinToString("") { "%02x".format(it) }
     private val request = ApkRequest("1.0.0", listOf(github), apk.size.toLong(), digest)
@@ -33,12 +35,14 @@ class ApkDownloadTest {
         val range: String? = null,
         val length: Int = body.size,
         val delayPerChunkMs: Long = 0L,
+        val disconnectAt: Int? = null,
     )
 
     private val clock = AtomicLong()
 
     private fun downloader(signed: Boolean = true, reply: (URL, String?) -> Reply) =
-        ApkDownload(tmp.root, { _, version -> signed && version == "1.0.0" }, nowMs = clock::get, open = { address ->
+        ApkDownload(tmp.root, { _, version -> signed && version == "1.0.0" },
+            nowMs = clock::get, backoff = {}, open = { address ->
             object : HttpURLConnection(address) {
                 private val response by lazy { reply(address, getRequestProperty("Range")) }
                 override fun getResponseCode() = response.status
@@ -51,6 +55,7 @@ class ApkDownloadTest {
                     // Simulate one network chunk at a time, without real sleeps.
                     override fun available() = 0
                     override fun read(dst: ByteArray, offset: Int, length: Int): Int {
+                        if (response.disconnectAt == pos) throw IOException("Unexpected end of stream")
                         clock.addAndGet(response.delayPerChunkMs)
                         return super.read(dst, offset, minOf(length, 4096))
                     }
@@ -64,8 +69,11 @@ class ApkDownloadTest {
     private fun interrupt(req: ApkRequest = request) {
         assertThrows(IOException::class.java) {
             downloader { _, range ->
-                assertEquals(null, range)
-                interrupted
+                when (range) {
+                    null, "bytes=0-65539" -> interrupted
+                    "bytes=4096-65539" -> Reply(404, byteArrayOf())
+                    else -> error("Unexpected range: $range")
+                }
             }.download(req)
         }
     }
@@ -73,7 +81,7 @@ class ApkDownloadTest {
     @Test fun resumesAcrossRestartsAndReusesVerifiedFile() {
         interrupt()
         val file = downloader { _, range ->
-            assertEquals("bytes=4096-", range)
+            assertEquals("bytes=4096-65539", range)
             suffix
         }.download(request)
         assertArrayEquals(apk, file.readBytes())
@@ -83,7 +91,7 @@ class ApkDownloadTest {
     @Test fun fullResponseToRangeReplacesPrefix() {
         interrupt()
         val file = downloader { _, range ->
-            assertEquals("bytes=4096-", range)
+            assertEquals("bytes=4096-65539", range)
             complete
         }.download(request)
         assertArrayEquals(apk, file.readBytes())
@@ -102,7 +110,7 @@ class ApkDownloadTest {
         interrupt()
         tmp.root.listFiles()!!.single().writeBytes(ByteArray(apk.size))
         val file = downloader { _, range ->
-            assertEquals(null, range)
+            assertEquals("bytes=0-65539", range)
             complete
         }.download(request)
         assertArrayEquals(apk, file.readBytes())
@@ -117,7 +125,7 @@ class ApkDownloadTest {
                 ranges.add(range)
                 if (range == null) complete else bad
             }.download(request)
-            assertEquals(listOf("bytes=4096-", null), ranges)
+            assertEquals(listOf("bytes=4096-65539", null), ranges)
             assertArrayEquals(apk, file.readBytes())
             assertTrue(file.delete())
         }
@@ -161,10 +169,15 @@ class ApkDownloadTest {
             } else {
                 started.countDown()
                 calls.add(host to range)
-                if (host == "github.com") suffix else interrupted
+                when {
+                    host == "github.com" -> suffix
+                    range == "bytes=0-65539" -> interrupted
+                    else -> Reply(404, byteArrayOf())
+                }
             }
         }.download(request.copy(urls = listOf(github, mirror)))
-        assertEquals(listOf("gh-proxy.com" to null, "github.com" to "bytes=4096-"), calls)
+        assertEquals(listOf("gh-proxy.com" to "bytes=0-65539", "gh-proxy.com" to "bytes=4096-65539",
+            "github.com" to "bytes=4096-65539"), calls)
         assertArrayEquals(apk, file.readBytes())
     }
 
@@ -174,7 +187,7 @@ class ApkDownloadTest {
             if (range == "bytes=0-32767") Reply(503, byteArrayOf())
             else {
                 calls.add(address.host)
-                if (address.host == "github.com") Reply(502, byteArrayOf()) else complete
+                if (address.host == "github.com") Reply(403, byteArrayOf()) else complete
             }
         }.download(request.copy(urls = listOf(github, mirror)))
         assertEquals(listOf("github.com", "gh-proxy.com"), calls)
@@ -191,7 +204,7 @@ class ApkDownloadTest {
                 if (address.host == "github.com") suffix else complete.copy(delayPerChunkMs = 8000)
             }
         }.download(request.copy(urls = listOf(github, mirror)))
-        assertEquals(listOf("gh-proxy.com" to null, "github.com" to "bytes=4096-"), calls)
+        assertEquals(listOf("gh-proxy.com" to "bytes=0-65539", "github.com" to "bytes=4096-65539"), calls)
         assertArrayEquals(apk, file.readBytes())
     }
 
@@ -202,7 +215,7 @@ class ApkDownloadTest {
         assertEquals(30_000L, clock.get())
         assertEquals(16384L, tmp.root.listFiles()!!.single().length())
         val file = downloader { _, range ->
-            assertEquals("bytes=16384-", range)
+            assertEquals("bytes=16384-65539", range)
             Reply(206, apk.copyOfRange(16384, apk.size), "bytes 16384-65539/65540")
         }.download(request)
         assertArrayEquals(apk, file.readBytes())
@@ -211,12 +224,102 @@ class ApkDownloadTest {
     @Test fun lastAutomaticRouteAlsoStopsIfExtremelySlow() {
         assertThrows(IOException::class.java) {
             downloader { address, range ->
-                if (range != null || address.host == "github.com") Reply(503, byteArrayOf())
+                if (range == "bytes=0-32767" || address.host == "github.com") Reply(503, byteArrayOf())
                 else complete.copy(delayPerChunkMs = 7500)
             }.download(request.copy(urls = listOf(github, mirror)))
         }
         assertEquals(30_000L, clock.get())
         assertEquals(16384L, tmp.root.listFiles()!!.single().length())
+    }
+
+    private fun section(data: ByteArray, header: String): Reply {
+        val (start, end) = header.removePrefix("bytes=").split("-").map(String::toInt)
+        return Reply(206, data.copyOfRange(start, end + 1), "bytes $start-$end/${data.size}")
+    }
+
+    @Test fun halvesFailedChunksGrowsFastOnesAndClampsTheTail() {
+        val data = apk + ByteArray(2 * 1024 * 1024) { it.toByte() }
+        val hash = MessageDigest.getInstance("SHA-256").digest(data).joinToString("") { "%02x".format(it) }
+        val ranges = mutableListOf<String>()
+        val file = downloader { address, range ->
+            assertEquals("gh-proxy.org", address.host)
+            ranges.add(requireNotNull(range))
+            when (ranges.size) {
+                2 -> throw SocketTimeoutException()
+                3 -> Reply(503, byteArrayOf())
+                else -> section(data, range)
+            }
+        }.download(request.copy(urls = listOf(backup), size = data.size.toLong(), sha256 = hash))
+        assertEquals(listOf("bytes=0-262143", "bytes=262144-786431", "bytes=262144-524287",
+            "bytes=262144-393215", "bytes=393216-524287", "bytes=524288-786431",
+            "bytes=786432-1310719", "bytes=1310720-${data.lastIndex}"), ranges)
+        assertArrayEquals(data, file.readBytes())
+    }
+
+    @Test fun backupIsNotProbedAndContinuesAfterBoundedRetriesOnPrimaryRoutes() {
+        val calls = mutableListOf<Pair<String, String?>>()
+        val probes = java.util.concurrent.ConcurrentLinkedQueue<String>()
+        val file = downloader { address, range ->
+            if (range == "bytes=0-32767") {
+                probes.add(address.host)
+                Reply(403, byteArrayOf())
+            } else {
+                calls.add(address.host to range)
+                when (address.host) {
+                    "github.com" -> if (calls.size == 1) interrupted else throw SocketTimeoutException()
+                    "gh-proxy.org" -> suffix
+                    else -> Reply(404, byteArrayOf())
+                }
+            }
+        }.download(request.copy(urls = listOf(backup, github, mirror, "https://ghproxy.net/$github")))
+        assertEquals(setOf("github.com", "gh-proxy.com", "ghproxy.net"), probes.toSet())
+        assertEquals(listOf("github.com", "github.com", "github.com", "gh-proxy.com", "ghproxy.net",
+            "gh-proxy.org"), calls.map { it.first })
+        assertTrue(calls.drop(1).all { it.second == "bytes=4096-65539" })
+        assertArrayEquals(apk, file.readBytes())
+    }
+
+    @Test fun droppedPartialBodyRetriesFromActualFileLengthAndChecksFinalHash() {
+        val data = apk + ByteArray(320 * 1024) { it.toByte() }
+        val hash = MessageDigest.getInstance("SHA-256").digest(data).joinToString("") { "%02x".format(it) }
+        val req = request.copy(size = data.size.toLong(), sha256 = hash)
+        val ranges = mutableListOf<String>()
+        fun runDownload() = downloader { _, range ->
+            ranges.add(requireNotNull(range))
+            val response = section(data, range)
+            if (ranges.size == 1) response.copy(disconnectAt = 128 * 1024) else response
+        }.download(req)
+        val file = runDownload()
+        assertEquals(listOf("bytes=0-262143", "bytes=131072-262143", "bytes=262144-393215",
+            "bytes=393216-393219"), ranges)
+        assertArrayEquals(data, file.readBytes())
+        assertTrue(file.delete())
+        ranges.clear()
+        data[9000] = (data[9000] + 1).toByte()
+        assertThrows(IOException::class.java) { runDownload() }
+        assertTrue(tmp.root.listFiles()!!.isEmpty())
+    }
+
+    @Test fun slowSuccessfulChunkShrinksNextRequest() {
+        val data = apk + ByteArray(400 * 1024)
+        val hash = MessageDigest.getInstance("SHA-256").digest(data).joinToString("") { "%02x".format(it) }
+        val ranges = mutableListOf<String>()
+        val file = downloader { _, range ->
+            ranges.add(requireNotNull(range))
+            section(data, range).copy(delayPerChunkMs = if (ranges.size == 1) 75L else 0L)
+        }.download(request.copy(size = data.size.toLong(), sha256 = hash))
+        assertEquals("bytes=262144-393215", ranges[1])
+        assertArrayEquals(data, file.readBytes())
+    }
+
+    @Test fun brokenFullResponseDoesNotDestroyExistingProgress() {
+        interrupt()
+        val file = downloader { address, range ->
+            assertEquals("bytes=4096-65539", range)
+            if (address.host == "gh-proxy.org") suffix else interrupted
+        }.download(request.copy(urls = listOf(github, backup)))
+        assertArrayEquals(apk, file.readBytes())
+        assertEquals(listOf(file), tmp.root.listFiles()!!.toList())
     }
 
     @Test fun rejectsUnrelatedUrlVersionAndPathTraversal() {

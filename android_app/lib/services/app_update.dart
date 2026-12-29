@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 
 import '../core/app_meta.dart';
@@ -55,11 +57,7 @@ class UpdateResult {
   }
 }
 
-/// 国内下载加速镜像（v2.0.6），与 iOS DownloadMirrors 保持同源。
-///
-/// GitHub Release 直链在国内无代理环境下跨境链路慢、易超时；把 browser_download_url
-/// 前置镜像域名走国内中转。只改下载链接，检查更新 API 仍走官方（请求体小）。
-/// 镜像站可能失效，因此提供多个候选 + 原直链兜底，UI 允许用户手动切换。
+/// 自动模式比较常用镜像和 GitHub 直链，全部失败后才尝试备用镜像。
 class DownloadMirrors {
   DownloadMirrors._();
 
@@ -69,6 +67,8 @@ class DownloadMirrors {
     'https://ghproxy.net/',
   ];
 
+  static const backupPrefix = 'https://gh-proxy.org/';
+
   /// 把 GitHub 直链转成首选镜像链接；非 GitHub 链接原样返回。
   static String? primary(String? url) {
     if (url == null || url.isEmpty) return null;
@@ -76,12 +76,13 @@ class DownloadMirrors {
     return prefixes.first + url;
   }
 
-  /// 生成候选列表：各镜像 + 原直链兜底，去重保序。
+  /// 手选和自动选线使用相同的候选列表。
   static List<String> candidates(String? url) {
     if (url == null || url.isEmpty) return <String>[];
     if (!isGitHubReleaseAsset(url)) return <String>[url];
     final result = prefixes.map((p) => p + url).toList();
     result.add(url);
+    result.add(backupPrefix + url);
     return result;
   }
 
@@ -115,13 +116,8 @@ class AppUpdate {
 
   static bool get configured => githubOwner.isNotEmpty && githubRepo.isNotEmpty;
 
-  /// 检查更新 API 候选（v2.0.8），与 iOS AppUpdate.apiURLs 同源。
-  ///
-  /// GitHub 匿名 API 限额 60 次/小时/IP；国内蜂窝/宽带共享 NAT 出口极易触发 HTTP 403。
-  /// 官方优先，403 / 超时 / 解析失败自动切下一个源；实测 gh-proxy.com 的 API 代理
-  /// 返回完整 JSON（约 1s）。ghproxy.net 不支持 API 代理，故不列入。
+  /// 只有 GitHub 及其 API 镜像提供普通更新信息。备用下载域名不参与版本查询。
   static const List<String> apiUrls = <String>[
-    'https://1519991450-0vywqjh2s7.ap-guangzhou.tencentscf.com/latest',
     'https://api.github.com/repos/tangxl00/tingshu/releases/latest',
     'https://gh-proxy.com/https://api.github.com/repos/tangxl00/tingshu/releases/latest',
   ];
@@ -130,7 +126,7 @@ class AppUpdate {
 
   static const _ownLatest = 'https://$_proxyHost/latest';
 
-  // 强制门槛只从自有 HTTPS 接口读取，普通更新仍按三源最高版本展示。
+  // 强制门槛只从自有 HTTPS 接口读取，普通更新独立比较 GitHub 发布记录。
   static final policy = UpdatePolicyController(
     fetch: (sendStatistics) => _request(_ownLatest, sendStatistics),
     supportsRelease: ApkInstaller.supportsOfficialRelease,
@@ -242,36 +238,32 @@ class AppUpdate {
     return best;
   }
 
-  /// v2.2.1：对齐「读书」双保险——遍历全部 API 源，取版本最高者。
-  ///
-  /// 中转源（云函数）元数据可能滞后；只看首个成功源会把新版本误判为「已是最新」。
-  /// 因此所有源都请求，以版本号最高者为准；全部失败才返回错误。
+  /// 单独更新强制策略和运行配置，接口不可达时不阻塞普通更新。
+  static Future<void> _refreshPolicy() async {
+    try {
+      final data = await policy.refresh(sendStatistics: true);
+      if (data == null) return;
+      if (data['source_config'] != null) {
+        await SourceConfigStore.apply(data['source_config']);
+      }
+      if (data['gateway'] != null) {
+        await GatewayConfigStore.apply(data['gateway']);
+      }
+    } catch (_) {
+      // 保留已有配置。
+    }
+  }
+
   static Future<UpdateResult> check() async {
     if (!configured) {
       return const UpdateResult(configured: false);
     }
+    unawaited(_refreshPolicy());
     UpdateResult? best;
     for (final apiUrl in apiUrls) {
       try {
-        final data = apiUrl == _ownLatest
-            ? await policy.refresh(sendStatistics: true)
-            : (await _request(apiUrl, true)).data;
-        if (data == null) continue;
-        // v2.2.2：顺带刷新音源配置。云函数 /latest 附带 source_config，
-        // 其余源（GitHub/gh-proxy）无此字段，跳过即可。任一次检查拿到新配置
-        // 即覆盖本地缓存；换域时只改云函数配置，已安装用户冷启动即自动切域。
-        if (data['source_config'] != null) {
-          await SourceConfigStore.apply(data['source_config']);
-        }
-        // v2.2.6：付费网关配置随 /latest 下发给 App（地址/路径/鉴权/响应字段）。
-        // 网关改版只改云端配置；缺失即跳过，付费章节行为不变。
-        if (data['gateway'] != null) {
-          await GatewayConfigStore.apply(data['gateway']);
-        }
-        final apk = ReleaseApk.parse(
-          data,
-          trusted: apiUrl == _ownLatest || apiUrl == _githubLatest,
-        );
+        final data = (await _request(apiUrl, true)).data;
+        final apk = ReleaseApk.parse(data, trusted: apiUrl == _githubLatest);
         final tag = '${data['tag_name'] ?? ''}';
         final published = '${data['published_at'] ?? ''}';
         final candidate = UpdateResult(

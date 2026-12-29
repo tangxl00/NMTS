@@ -76,19 +76,41 @@ final class IPADownloadManager: ObservableObject {
 actor IPAFileTransfer {
     static let shared = IPAFileTransfer()
     static let chunkSize = 256 * 1024
+    /// 每条线路独立调节窗口，连续失败最多重试两次。重试成功后先稳定一段再加大。
+    struct ChunkWindow {
+        private(set) var bytes = IPAFileTransfer.chunkSize
+        private(set) var retries = 0
+
+        mutating func retry() -> Bool {
+            guard retries < 2 else { return false }
+            bytes = max(64 * 1024, bytes / 2)
+            retries += 1
+            return true
+        }
+
+        mutating func received(in elapsed: TimeInterval) {
+            if elapsed >= 4 {
+                bytes = max(64 * 1024, bytes / 2)
+            } else if elapsed <= 1.5 && retries == 0 {
+                bytes = min(1024 * 1024, bytes * 2)
+            }
+            retries = 0
+        }
+    }
+
     typealias Fetch = @Sendable (URLRequest) async throws -> (URL, URLResponse)
     typealias Progress = @MainActor @Sendable (Int, Int) -> Void
     private var writing = Set<URL>()
 
-    enum Failure: LocalizedError {
-        case invalid, busy, integrity, unavailable, range
+    enum Failure: LocalizedError, Equatable {
+        case invalid, busy, integrity, unavailable, range, transient
 
         var errorDescription: String? {
             switch self {
             case .invalid: return "无法确认安装包信息，请重新检查更新。"
             case .busy: return "正在下载此版本，请稍后重试。"
             case .integrity: return "安装包校验失败，请切换下载源重试。"
-            case .unavailable, .range: return "下载中断，已保留可用进度。请重试或切换下载源。"
+            case .unavailable, .range, .transient: return "下载中断，已保留可用进度。请重试或切换下载源。"
             }
         }
     }
@@ -153,10 +175,12 @@ actor IPAFileTransfer {
         for (index, url) in routes.enumerated() {
             try Task.checkCancellation()
             let resumed = offset > 0
+            var window = ChunkWindow()
             await progress(index, offset)
             while offset < size {
                 try Task.checkCancellation()
-                let end = min(offset + Self.chunkSize, size) - 1
+                let end = min(offset + window.bytes, size) - 1
+                let started = ProcessInfo.processInfo.systemUptime
                 let request = Self.request(url, range: offset...end)
                 do {
                     let (temp, response) = try await load(request)
@@ -170,7 +194,9 @@ actor IPAFileTransfer {
                         try? fm.removeItem(at: partial)
                         return final
                     }
-                    guard try length(temp) == end - offset + 1 else { throw Failure.range }
+                    let received = try length(temp)
+                    if received < end - offset + 1 { throw Failure.transient }
+                    guard received == end - offset + 1 else { throw Failure.range }
                     let chunk = try Data(contentsOf: temp)
                     guard chunk.count == end - offset + 1 else { throw Failure.range }
                     if offset == 0 {
@@ -183,10 +209,19 @@ actor IPAFileTransfer {
                         do { try handle.write(contentsOf: chunk) }
                         catch { try? handle.truncate(atOffset: UInt64(offset)); throw error }
                     }
+                    window.received(in: ProcessInfo.processInfo.systemUptime - started)
                     offset = end + 1
                     await progress(index, offset)
                 } catch {
                     try Task.checkCancellation()
+                    if error is CancellationError || error is CocoaError { throw error }
+                    let code = (error as? URLError)?.code
+                    let transient = code == .timedOut || code == .networkConnectionLost ||
+                        (error as? Failure) == .transient
+                    if transient && window.retry() {
+                        try await Task.sleep(for: .milliseconds(150 * window.retries))
+                        continue
+                    }
                     if let failure = error as? Failure {
                         switch failure {
                         case .integrity: invalidPackage = true
@@ -194,8 +229,7 @@ actor IPAFileTransfer {
                         default: break
                         }
                     }
-                    if error is CocoaError { throw error }
-                    if (error as? URLError)?.code == .timedOut { retryWhole.append(index) }
+                    if code == .timedOut { retryWhole.append(index) }
                     break
                 }
             }
@@ -253,9 +287,12 @@ actor IPAFileTransfer {
         case 206:
             guard let range,
                   http.value(forHTTPHeaderField: "Content-Range")?.lowercased() ==
-                      "bytes \(range.lowerBound)-\(range.upperBound)/\(size)",
-                  http.expectedContentLength < 0 || http.expectedContentLength == Int64(range.count)
+                      "bytes \(range.lowerBound)-\(range.upperBound)/\(size)"
             else { throw Failure.range }
+            let length = http.expectedContentLength
+            if length >= 0 && length < Int64(range.count) { throw Failure.transient }
+            guard length < 0 || length == Int64(range.count) else { throw Failure.range }
+        case 408, 500, 502, 503, 504: throw Failure.transient
         case 416: throw Failure.range
         default: throw Failure.unavailable
         }

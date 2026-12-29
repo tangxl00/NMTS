@@ -38,7 +38,7 @@ final class Build244FeatureTests: XCTestCase {
         XCTAssertTrue(ios.contains("X-Private-Device-Id"), "iOS 须上报匿名设备 ID")
         XCTAssertTrue(ios.contains("url.scheme?.lowercased() == \"https\""))
         XCTAssertTrue(ios.contains("url.host?.lowercased() == \"1519991450-0vywqjh2s7.ap-guangzhou.tencentscf.com\""))
-        XCTAssertTrue(ios.contains("url.absoluteString == apiURLs[0]"))
+        XCTAssertTrue(ios.contains("url.absoluteString == policyURL"))
         let and = try Self.source("../../android_app/lib/services/app_update.dart")
         XCTAssertTrue(and.contains("X-Private-Device-Id"), "Android 须上报匿名设备 ID")
         XCTAssertTrue(and.contains("'1519991450-0vywqjh2s7.ap-guangzhou.tencentscf.com'"),
@@ -68,15 +68,15 @@ final class Build244FeatureTests: XCTestCase {
 
     func testVersionLanding244() throws {
         let yml = try Self.source("project.yml")
-        XCTAssertTrue(yml.contains("MARKETING_VERSION: 2.7.7"))
-        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 140"))
+        XCTAssertTrue(yml.contains("MARKETING_VERSION: 2.7.8"))
+        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 141"))
         let plist = try Self.source("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>2.7.7</string>"))
-        XCTAssertTrue(plist.contains("<string>140</string>"))
+        XCTAssertTrue(plist.contains("<string>2.7.8</string>"))
+        XCTAssertTrue(plist.contains("<string>141</string>"))
         let pubspec = try Self.source("../../android_app/pubspec.yaml")
-        XCTAssertTrue(pubspec.contains("version: 2.7.7+89"))
+        XCTAssertTrue(pubspec.contains("version: 2.7.8+90"))
         let meta = try Self.source("../../android_app/lib/core/app_meta.dart")
-        XCTAssertTrue(meta.contains("version = '2.7.7'"))
+        XCTAssertTrue(meta.contains("version = '2.7.8'"))
     }
 
     private static func source(_ rel: String) throws -> String {

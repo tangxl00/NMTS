@@ -112,6 +112,9 @@ void main() {
       await tap('加速 1');
       await tap('立即更新');
       expect(requests.last['urls'], [choices.first]);
+      await tap('备用 gh-proxy.org');
+      await tap('立即更新');
+      expect(requests.last['urls'], ['https://gh-proxy.org/$_url']);
       await tap('自动测速');
       await tap('立即更新');
       expect(requests.last['urls'], choices);
