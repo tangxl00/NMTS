@@ -106,6 +106,9 @@ final class ChapterStartupBenchmark: XCTestCase {
                     " address_ms=\($0) after_address_ms=\(ms - $0)"
                 } ?? ""
                 print("\(prefix) status=playing ms=\(ms)\(stages)")
+                if book.source == SourceRegistry.BILI {
+                    print("\(prefix) status=started_media \(pm.startupBenchmarkSnapshot(since: baseline))")
+                }
                 return ms
             }
             guard clock.now < deadline else {

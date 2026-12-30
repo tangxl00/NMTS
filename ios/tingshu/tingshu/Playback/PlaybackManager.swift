@@ -65,7 +65,11 @@ private final class ProxyStreamSessionDelegate: NSObject, URLSessionDataDelegate
     private var forwardedBytesTotal: Int64 = 0
     #if targetEnvironment(simulator)
     private var responseStatus = 0
-    var benchmarkHTTPStatus: Int { lock.withLock { responseStatus } }
+    private var responseLength: Int64 = 0
+    private var responseCount = 0
+    var benchmarkResponse: String {
+        lock.withLock { "http=\(responseStatus) length=\(responseLength) responses=\(responseCount)" }
+    }
     #endif
     /// build 45 · 反馈 1a（错误透传）：取流层失败原文回传（阶段 play + 原始错误），
     /// 由 statusObserver .failed 拼进 playbackError——替代被 AVFoundation 吞成
@@ -256,7 +260,13 @@ private final class ProxyStreamSessionDelegate: NSObject, URLSessionDataDelegate
         }
         #if targetEnvironment(simulator)
         lock.withLock {
-            if owner.generation == activeGeneration { responseStatus = http.statusCode }
+            if owner.generation == activeGeneration {
+                responseStatus = http.statusCode
+                responseCount += 1
+                if let length = http.value(forHTTPHeaderField: "Content-Range")?.split(separator: "/").last,
+                   let total = Int64(length) { responseLength = total }
+                else if http.statusCode == 200 { responseLength = http.expectedContentLength }
+            }
         }
         #endif
         guard (200...299).contains(http.statusCode) else {
@@ -431,6 +441,8 @@ private final class ProxyStreamSessionDelegate: NSObject, URLSessionDataDelegate
         forwardedBytesTotal = 0
         #if targetEnvironment(simulator)
         responseStatus = 0
+        responseLength = 0
+        responseCount = 0
         #endif
         lock.unlock()
     }
@@ -1844,11 +1856,11 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
     /// 仅输出时钟、计数和固定状态。解析、媒体错误原文可能含有带签名的地址。
     func startupBenchmarkSnapshot(since start: Int64) -> String {
         let address = loaderLock.withLock { firstAddressAtMs.map { max(0, $0 - start) } }
-        let http = proxyStreamDelegate?.benchmarkHTTPStatus
+        let response = proxyStreamDelegate?.benchmarkResponse ?? "http=0"
         let item = player.currentItem
         let buffered = item?.loadedTimeRanges.first?.timeRangeValue.duration.seconds ?? 0
         let bytes = proxyStreamDelegate?.totalForwardedBytes ?? 0
-        return "address_ms=\(address ?? -1) http=\(http ?? 0) bytes=\(bytes)" +
+        return "address_ms=\(address ?? -1) \(response) bytes=\(bytes)" +
             " loads=\(chapterLoadCountForTesting) switches=\(currentMirrorAttempts()) backups=\(remainingMirrorCandidates().count)" +
             " refreshes=\(forbiddenSelfHealCountForTesting) ready=\(item?.status == .readyToPlay)" +
             " requested=\(playbackRequested) waiting=\(player.timeControlStatus == .waitingToPlayAtSpecifiedRate)" +
