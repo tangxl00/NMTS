@@ -8,12 +8,14 @@ on:
       - 'android_app/lib/services/source_config.dart'
       - 'android_app/test_live/**'
       - '.github/workflows/tingyou-smoke.yml'
+      - '.github/workflows/publish-280.yml'
   pull_request:
     branches: [main]
     paths:
       - 'android_app/lib/ios_style/tingyou*.dart'
       - 'android_app/test_live/**'
       - '.github/workflows/tingyou-smoke.yml'
+      - '.github/workflows/publish-280.yml'
   workflow_dispatch:
 
 permissions:
