@@ -1,6 +1,7 @@
 """Measure two public spoken-word endpoints, not app playback. GitHub-hosted Linux only."""
 
 from contextlib import contextmanager
+import gzip
 from http.client import HTTPException, HTTPSConnection
 import json
 import os
@@ -53,18 +54,23 @@ def request(url, headers, body=None):
         with conn.getresponse() as response:
             if response.status >= 400:
                 raise StopSource(f'HTTP {response.status}')
-            if response.getheader('Content-Encoding', 'identity').lower() != 'identity':
-                raise StopSource('不支持的响应编码')
             yield response
     finally:
         conn.close()
 
 
 def metadata(url, limit, headers, body=None):
-    with request(url, headers, body) as response:
+    with request(url, {**headers, 'Accept-Encoding': 'gzip, identity'}, body) as response:
         if response.status != 200:
             raise StopSource(f'元数据 HTTP {response.status}')
-        data = response.read(limit + 1)
+        encoding = response.getheader('Content-Encoding', 'identity').lower()
+        if encoding in ('gzip', 'x-gzip'):
+            with gzip.GzipFile(fileobj=response) as gz:
+                data = gz.read(limit + 1)
+        elif encoding == 'identity':
+            data = response.read(limit + 1)
+        else:
+            raise StopSource('不支持的元数据编码')
         if len(data) > limit:
             raise StopSource('元数据超过上限')
         return data.decode('utf-8')
@@ -109,6 +115,8 @@ def read_prefix(source, url, start, timings):
                 continue
             if response.status not in (200, 206):
                 raise StopSource(f'媒体 HTTP {response.status}')
+            if response.getheader('Content-Encoding', 'identity').lower() != 'identity':
+                raise StopSource('不支持的媒体编码')
             mime = response.headers.get_content_type()
             if not (mime.startswith('audio/') or mime in ('video/mp4', 'application/octet-stream')):
                 raise StopSource('内容不是音频流')
@@ -148,7 +156,7 @@ def measure(source):
         return timings, str(exc)
     except TimeoutError:
         return timings, '超时'
-    except (OSError, HTTPException):
+    except (OSError, HTTPException, EOFError):
         return timings, '连接或传输失败'
     except (ValueError, TypeError, KeyError, AttributeError, RecursionError):
         return timings, '公开数据格式不匹配'
