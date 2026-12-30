@@ -18,7 +18,7 @@ final class Build91FeatureTests: XCTestCase {
         XCTAssertTrue(json.contains("\"headers\""), "配置源须声明 headers")
         XCTAssertTrue(json.contains("\"allowedHosts\""), "配置源须声明 allowedHosts")
         XCTAssertTrue(json.contains("x-listening-timezone"), "配置源须含时区头")
-        XCTAssertTrue(json.contains("tingyoufm.com"), "配置源主域须为新域")
+        XCTAssertTrue(json.contains("tingyouba.com"), "配置源主域须为新域")
 
         let swift = try Self.source("tingshu/Services/SourceConfig.swift")
         XCTAssertTrue(swift.contains("static let apiBase"), "iOS 生成物须有内置基线 apiBase")
@@ -38,7 +38,7 @@ final class Build91FeatureTests: XCTestCase {
         let idx = try Self.repoSource("tingyou-update-proxy/index.js")
         XCTAssertTrue(idx.contains("source_config: SOURCE_CONFIG"),
                       "云函数 /latest 须附带 source_config 字段")
-        XCTAssertTrue(idx.contains("apiBase: 'https://tingyoufm.com/listening-api/'"),
+        XCTAssertTrue(idx.contains("apiBase: 'https://tingyouba.com/listening-api/'"),
                       "云函数配置主域须与单一配置源一致")
     }
 
@@ -86,7 +86,7 @@ final class Build91FeatureTests: XCTestCase {
                       "iOS 白名单须合并运行时配置")
         // fail-closed 仍在：非白名单 host 必须被拒（运行时基线只含已登记音源域）
         XCTAssertFalse(PinnedDomainAllowlist.isAllowed("evil.com"))
-        XCTAssertFalse(PinnedDomainAllowlist.isAllowed("tingyoufm.com.evil.com"))
+        XCTAssertFalse(PinnedDomainAllowlist.isAllowed("tingyouba.com.evil.com"))
         XCTAssertTrue(PinnedDomainAllowlist.isAllowed("fmfm.fdhtbz.cn"),
                       "音频直链域须放行（基线 ∪ 运行时）")
     }

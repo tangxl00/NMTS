@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """听友FM 通用音源代理（CloudBase SCF Web 函数，纯标准库）。
 
-上游：tingyoufm.com/listening-api/*
+上游：tingyouba.com/listening-api/*
 鉴权：仅 Header X-API-Key（query 的 key 一律忽略）。
 监听端口：9000（SCF Web 函数约定）。
 
@@ -28,7 +28,7 @@ import time
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 
-HOST = "tingyoufm.com"
+HOST = "tingyouba.com"
 # 两个官方 DNS 返回的独立地址，仅用于建立 TCP 连接。SNI、证书校验和 Host 始终使用 HOST。
 ENDPOINTS = (None, "156.234.2.60", "156.234.58.245")
 _recent = (None, 0)
@@ -363,7 +363,7 @@ def do_children(page=1, category="recommend", force=False):
         "page": page,
         "has_more": any(bool(p.get("has_more")) for p in pages),
         "total": max(int(p.get("total") or 0) for p in pages),
-        "source": "tingyoufm.com",
+        "source": "tingyouba.com",
         "generated_at": int(now),
         "cache_ttl": 300,
         "album_count": len(items),

@@ -48,9 +48,9 @@ class TingYouApi {
           dio ??
           Dio(
             BaseOptions(
-              // v2.2.0：听友FM 站点已迁至 tingyoufm.com（旧域 tingyou.fm 已下线）。
+              // 听友当前主域。旧域名会重定向，POST 必须直接发往新地址。
               // 新域 play 接口要求 x-listening-timezone 头，缺失会返回 404（实测）。
-              baseUrl: 'https://tingyoufm.com/listening-api/',
+              baseUrl: 'https://tingyouba.com/listening-api/',
               connectTimeout: const Duration(seconds: 15),
               receiveTimeout: const Duration(seconds: 30),
               headers: const {
@@ -97,10 +97,16 @@ class TingYouApi {
 
   /// 端点候选顺序：会话内已验证可用的优先，其后按配置（主域 → fallback）。
   List<String> get _orderedBases {
-    // 旧配置可能仍含已停用的域名，不能把它的 HTML 首页当成 JSON。
+    // 旧缓存及远程配置可能仍指向迁移前的地址，不能让它们覆盖新版基线。
     final all = SourceConfigStore.current.bases
-        .where((b) => b != 'https://tingyou.fm/listening-api/')
+        .where(
+          (b) => !const {
+            'tingyou.fm',
+            'tingyoufm.com',
+          }.contains(Uri.tryParse(b)?.host),
+        )
         .toList();
+    if (all.isEmpty) all.add(SourceConfigBaseline.apiBase);
     all.add(_cloud);
     final pref = _expires?.isAfter(DateTime.now()) == true
         ? _preferredBase
@@ -208,7 +214,9 @@ class TingYouApi {
           continue;
         }
         if (!_isRetryableDioError(e)) {
-          if (e.response?.statusCode == 404 ||
+          final code = e.response?.statusCode;
+          if ((code != null && code >= 300 && code < 400) ||
+              code == 404 ||
               e.type == DioExceptionType.badCertificate) {
             continue;
           }

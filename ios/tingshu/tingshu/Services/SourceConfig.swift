@@ -6,13 +6,12 @@ import Foundation
 /// 双保险：运行时由云函数 /latest 下发同构配置覆盖；本文件是内置兜底基线，
 /// 仅在配置拉取失败/离线首启时生效。换域只改云函数配置 + 重新生成本基线。
 enum SourceConfigBaseline {
-    static let version = 1
+    static let version = 2
     /// API 主域（必须以 / 结尾）
-    static let apiBase = "https://tingyoufm.com/listening-api/"
+    static let apiBase = "https://tingyouba.com/listening-api/"
     /// 端点候选：主域优先，其后为回退域；请求失败按顺序切换。
     static let apiBases: [String] = [
-        "https://tingyoufm.com/listening-api/",
-        "https://tingyou.fm/listening-api/",
+        "https://tingyouba.com/listening-api/",
     ]
     /// 听友FM 必需请求头（新域 play 接口缺 timezone 头会 404）
     static let headers: [String: String] = [
@@ -20,6 +19,7 @@ enum SourceConfigBaseline {
     ]
     /// 出站白名单基线后缀（fail-closed：内置基线 ∪ 运行时配置）
     static let allowedHosts: [String] = [
+        "tingyouba.com",
         "tingyoufm.com",
         "tingyou.fm",
         "tingyou8.vip",

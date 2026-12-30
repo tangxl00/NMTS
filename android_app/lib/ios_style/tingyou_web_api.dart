@@ -7,7 +7,7 @@ import 'source_registry.dart';
 
 /// 听友FM 网站音源适配器（与 iOS TingyouWebAdapter 对等）。
 ///
-/// 上游 tingyoufm.com/listening-api/* 经自有云函数代理，Header-only API Key：
+/// 上游 tingyouba.com/listening-api/* 经自有云函数代理，Header-only API Key：
 /// - GET /search?keyword=&page=    → albums[] + has_more + total
 /// - GET /detail?albumId=          → 专辑详情
 /// - GET /chapters?albumId=        → chapters[]（上游 index 为 1-based）

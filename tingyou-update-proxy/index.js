@@ -40,11 +40,11 @@ const USAGE_PATH = 'stats/usage-stats.json';
 // 换域时只改这份常量并重新部署云函数，已安装用户冷启动拉更新即自动切新域，无需更新 App。
 // 音频直链域随 play_url 变化，必须留在 allowedHosts；本配置只放行音源域，不放行任意域。
 const SOURCE_CONFIG = {
-  version: 1,
-  apiBase: 'https://tingyoufm.com/listening-api/',
-  fallback: ['https://tingyou.fm/listening-api/'],
+  version: 2,
+  apiBase: 'https://tingyouba.com/listening-api/',
+  fallback: [],
   headers: { 'x-listening-timezone': 'Asia/Shanghai' },
-  allowedHosts: ['tingyoufm.com', 'tingyou.fm', 'tingyou8.vip', 'fdhtbz.cn'],
+  allowedHosts: ['tingyouba.com', 'tingyoufm.com', 'tingyou.fm', 'tingyou8.vip', 'fdhtbz.cn'],
 };
 
 // v2.2.6：网关配置兼容字段（与双端 GatewayConfig 同构）。

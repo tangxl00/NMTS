@@ -100,9 +100,9 @@ struct TingyouNetworkFailure: LocalizedError {
 }
 
 actor APIClient {
-    /// v2.2.0：听友FM 站点已迁至 tingyoufm.com（旧域 tingyou.fm 已下线，返回 502/TLS 失败）。
+    /// 听友当前主域。直接请求新地址，避免旧域重定向改变 POST 语义。
     /// 新域接口路径保持 /listening-api/ 不变，字段结构与旧域兼容（实测 rank/chapters/play）。
-    static let baseURL = "https://tingyoufm.com/listening-api/"
+    static let baseURL = "https://tingyouba.com/listening-api/"
     static let browserUA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
 
     private let session: URLSession
@@ -195,7 +195,12 @@ actor APIClient {
     /// 端点候选顺序：会话内已验证可用的优先，其后按配置顺序（主域 → fallback）。
     /// 配置来自 SourceConfigStore（云函数下发，冷启动刷新；失败用内置基线）。
     private func orderedBases() -> [String] {
-        var all = SourceConfigStore.current.bases.filter { $0 != "https://tingyou.fm/listening-api/" }
+        // 已安装用户可能保留迁移前的配置，旧接口重定向时会丢失 POST 请求体。
+        let retired = Set(["tingyou.fm", "tingyoufm.com"])
+        var all = SourceConfigStore.current.bases.filter {
+            !retired.contains(URL(string: $0)?.host?.lowercased() ?? "")
+        }
+        if all.isEmpty { all.append(SourceConfigBaseline.apiBase) }
         all.append(Self.cloud)
         guard Date() < preferredUntil, let pref = sessionPreferredBase, all.contains(pref) else { return all }
         return [pref] + all.filter { $0 != pref }

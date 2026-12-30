@@ -2,7 +2,7 @@ import Foundation
 
 /// 听友FM 网站音源适配器（CloudBase 代理版，与 Android TingyouWebApi 对等）。
 ///
-/// 上游：tingyoufm.com/listening-api/*，经自有云函数代理（Header-only API Key），
+/// 上游：tingyouba.com/listening-api/*，经自有云函数代理（Header-only API Key），
 /// 避免客户端直连站点与密钥进 URL。
 /// - 搜索：GET /search?keyword=&page= → albums[] + has_more + total
 /// - 详情：GET /detail?albumId= → 专辑字段

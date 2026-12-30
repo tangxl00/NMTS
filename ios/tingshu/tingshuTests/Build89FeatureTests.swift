@@ -1,7 +1,7 @@
 import XCTest
 @testable import tingshu
 
-/// v2.2.0 守卫：听友FM 主域迁移 tingyou.fm -> tingyoufm.com（双端对称）。
+/// v2.2.0 守卫：听友FM 主域迁移 tingyou.fm -> tingyouba.com（双端对称）。
 /// - 根因：站点主域迁移后旧域下线，双端写死旧域导致音源整体不可用；
 ///   iOS 白名单 fail-closed 会拦截未登记新域；Android play 接口缺 timezone 头返回 404。
 /// - 守卫三件事：端点一致、白名单覆盖新 API/音频域、Android 必需请求头齐全。
@@ -11,16 +11,16 @@ final class Build89FeatureTests: XCTestCase {
 
     func testIOSUsesNewApiDomain() throws {
         let src = try Self.source("tingshu/Network/APIClient.swift")
-        XCTAssertTrue(src.contains("https://tingyoufm.com/listening-api/"),
-                      "iOS API 主域须切至 tingyoufm.com")
+        XCTAssertTrue(src.contains("https://tingyouba.com/listening-api/"),
+                      "iOS API 主域须切至 tingyouba.com")
     }
 
     func testIOSAllowlistCoversNewApiAndAudioDomains() throws {
         let src = try Self.source("tingshu/Network/CertificatePinning.swift")
         let list = src.components(separatedBy: "static let suffixDomains").last ?? ""
         let head = String(list.prefix(700))
-        XCTAssertTrue(head.contains("\"tingyoufm.com\""),
-                      "白名单须放行新 API 主域 tingyoufm.com")
+        XCTAssertTrue(head.contains("\"tingyouba.com\""),
+                      "白名单须放行新 API 主域 tingyouba.com")
         XCTAssertTrue(head.contains("\"fdhtbz.cn\""),
                       "白名单须放行新音频直链域 fdhtbz.cn（fmfm.fdhtbz.cn）")
     }
@@ -29,8 +29,8 @@ final class Build89FeatureTests: XCTestCase {
 
     func testAndroidUsesNewApiDomain() throws {
         let src = try Self.source("../../android_app/lib/ios_style/tingyou_api.dart")
-        XCTAssertTrue(src.contains("https://tingyoufm.com/listening-api/"),
-                      "Android API 主域须切至 tingyoufm.com")
+        XCTAssertTrue(src.contains("https://tingyouba.com/listening-api/"),
+                      "Android API 主域须切至 tingyouba.com")
     }
 
     func testAndroidSendsTimezoneHeader() throws {

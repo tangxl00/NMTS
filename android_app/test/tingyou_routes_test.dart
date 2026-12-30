@@ -1,4 +1,6 @@
 import 'package:dio/dio.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:tingyou/services/source_config.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tingyou/ios_style/tingyou_api.dart';
 import 'package:tingyou/ios_style/tingyou_web_api.dart';
@@ -36,6 +38,23 @@ Map<String, dynamic> chapters(int id) => {
   ],
 };
 void main() {
+  test('升级后兼容两个旧域名缓存，直接用新域请求且不向重定向转发数据', () async {
+    SharedPreferences.setMockInitialValues({});
+    addTearDown(SourceConfigStore.resetForTest);
+    await SourceConfigStore.apply({
+      'apiBase': 'https://tingyoufm.com/listening-api/',
+      'fallback': ['https://tingyou.fm/listening-api/'],
+    });
+    final client = TingYouApi(
+      dio: route((r) {
+        expect(r.uri.host, 'tingyouba.com');
+        expect(r.followRedirects, isFalse);
+        return chapters(77);
+      }),
+      backup: TingyouWebApi(dio: route((_) => fail('unexpected'))),
+    );
+    expect((await client.chapters(77)).single.chapterId, 98294);
+  });
   test('主站失败立刻使用云端，保留原始 ID 与一基序号', () async {
     var direct = 0;
     final seen = <String>[];

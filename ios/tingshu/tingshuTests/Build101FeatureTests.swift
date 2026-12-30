@@ -81,8 +81,12 @@ final class Build101FeatureTests: XCTestCase {
 
     func testAndroidProbeRetriesUnavailable() throws {
         let mgr = try Self.source("../../android_app/lib/ios_style/source_manage_screen.dart")
-        XCTAssertTrue(mgr.contains("for (var attempt = 0; attempt < 2 && !ok; attempt++)"),
-                      "Android 音源探测须失败重试一次")
+        XCTAssertTrue(mgr.contains("final attempts = id == SourceRegistry.tingyou ? 1 : 2;"))
+        XCTAssertTrue(mgr.contains("for (var attempt = 0; attempt < attempts && !ok; attempt++)"))
+        XCTAssertTrue(mgr.contains("await router.probeTingyou();"))
+        let api = try Self.source("../../android_app/lib/ios_style/tingyou_api.dart")
+        XCTAssertTrue(api.contains("all.add(_cloud);"))
+        XCTAssertTrue(api.contains("await _backup.native("), "听友单次检测内部切换备用线路，其他音源失败后重试一次")
     }
 
     // MARK: - 版本落点

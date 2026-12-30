@@ -13,7 +13,7 @@ enum SourceRegistry {
     static let QINGTING = "qingting"
     /// v2.2.4：唔语蜻蜓FM 入口（复用已验证 qtfm.cn 链路；替换旧 QINGTING 可选入口）。
     static let WUYU_QINGTING = "wuyu_qingting"
-    /// v2.3.7：听友FM 网站音源（tingyoufm.com/listening-api，经自有云函数代理）。
+    /// v2.3.7：听友FM 网站音源（tingyouba.com/listening-api，经自有云函数代理）。
     static let TINGYOU_WEB = "tingyou_web"
     /// v2.3.8：儿童独立音源——听友FM 儿童关键词（儿童故事 + 儿童）聚合结果，
     /// 走自有云函数 /children?page=N；与 tingyou_web 同站点但独立入口。
