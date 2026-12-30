@@ -1,0 +1,27 @@
+name: Public audio startup comparison
+
+on:
+  push:
+    branches: [perf/bili-startup]
+    paths:
+      - '.github/workflows/audio-startup.yml'
+      - 'tools/audio_startup.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: public-audio-startup
+  cancel-in-progress: false
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compare public narration sources (network only)
+        run: python3 -B tools/audio_startup.py
