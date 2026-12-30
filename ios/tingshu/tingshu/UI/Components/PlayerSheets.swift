@@ -155,6 +155,32 @@ struct PlayerSettingsSheet: View {
                         ForEach([5,10,15,30,60], id: \.self) { Text("\($0) 秒").tag($0) }
                     }
                 }
+                if let pm = container?.playbackManager {
+                    Section("点章起播用时") {
+                        if let ms = pm.lastStartupMs, let source = pm.currentAlbum?.source {
+                            LabeledContent("本章 · " + SourceRegistry.displayName(src: source),
+                                value: String(format: "%.2f 秒", Double(ms) / 1000)
+                                    + (pm.startupHistory.lastWasCached ? "（有缓存）" : ""))
+                            if let address = pm.startupHistory.lastAddressMs {
+                                Text(String(format: "点章到取得地址 %.2f 秒，取得地址到起播 %.2f 秒。",
+                                            Double(address) / 1000, Double(ms - address) / 1000))
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                        ForEach([SourceRegistry.BILI, SourceRegistry.TINGYOU], id: \.self) { source in
+                            if let stats = pm.startupHistory.summary(for: source) {
+                                LabeledContent(SourceRegistry.displayName(src: source) + " · \(stats.count) 次中位数",
+                                    value: String(format: "%.2f 秒", Double(stats.medianMs) / 1000))
+                            }
+                        }
+                        if let delta = pm.startupHistory.medianDifferenceMs {
+                            LabeledContent("中位数差值", value: abs(delta) < 10 ? "相差不到 0.01 秒" :
+                                String(format: delta > 0 ? "B 站慢 %.2f 秒" : "B 站快 %.2f 秒", Double(abs(delta)) / 1000))
+                        }
+                        Text("从点章节到播放进度开始走动。每个音源统计本次打开应用后最近 5 次成功起播，排除已有音频或播放地址缓存的章节。两边各满 3 次后显示差值。")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
                 Section("已缓存章节 · 实验功能") {
                     Toggle("音量均衡", isOn: $normalize)
                         .onChange(of: normalize) { _, _ in container?.playbackManager.refreshAudioOptions() }

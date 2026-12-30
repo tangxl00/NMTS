@@ -299,13 +299,25 @@ final class Build59CrossChapterSelfHealTests: XCTestCase {
         let rebuild = Self.functionBody(of: code, needle: "func rebuildForMirrorRetry")
         XCTAssertTrue(rebuild.contains("silentWrite: self.historyWriteSuppressed"),
                       "rebuildForMirrorRetry 仍是镜像重建唯一生产入口的内部透传点")
-        // 自愈的调用点仍只有「当前章守卫放行后的那一处」（本轮未新增重建调用点）。
+        // 分段播放失败也复用重建入口。逐一核对来源，防止少掉原有守卫、
+        // 又在其他分支新增一次重建导致总数碰巧不变。
+        let callers = ["loadCurrentChapter", "switchStalledMirror", "requestForbiddenSelfHeal", "fallbackFromSegments"]
+        for caller in callers {
+            let body = Self.functionBody(of: code, needle: "func \(caller)(")
+            XCTAssertEqual(body.components(separatedBy: "rebuildForMirrorRetry()").count - 1, 1,
+                           "\(caller) 必须恰有一处重建调用")
+        }
+        let fallback = Self.functionBody(of: code, needle: "func fallbackFromSegments(")
+        let active = try XCTUnwrap(fallback.range(of: "guard activeChapterStream != nil, !segmentFallback"))
+        let mark = try XCTUnwrap(fallback.range(of: "segmentFallback = true"))
+        let retry = try XCTUnwrap(fallback.range(of: "rebuildForMirrorRetry()"))
+        XCTAssertLessThan(active.lowerBound, mark.lowerBound, "仅当前仍在分段播放且未回退时才允许回退")
+        XCTAssertLessThan(mark.lowerBound, retry.lowerBound, "重建前必须先标记已回退，防止循环重建")
         let rebuildCalls = code.split(separator: "\n").filter {
             let t = $0.trimmingCharacters(in: .whitespaces)
             return t.contains("rebuildForMirrorRetry()") && !t.hasPrefix("func ")
         }
-        XCTAssertEqual(rebuildCalls.count, 3,
-                       "rebuildForMirrorRetry 生产调用点仍为 3 处（statusObserver / 看门狗 / 自愈）")
+        XCTAssertEqual(rebuildCalls.count, callers.count, "不允许从未受保护的新入口重建播放器")
     }
 
     // MARK: - 工具：源码读取 / 剔注释 / 截函数体（与 Build58 同实现）
