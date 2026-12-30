@@ -7,6 +7,7 @@ struct IPAReleaseAsset: Equatable, Sendable {
     let sha256: String
 
     private static let api = "https://api.github.com/repos/tangxl00/tingshu/releases/tags/"
+    private static let records = "https://raw.githubusercontent.com/tangxl00/tingshu/refs/heads/ipa-checksums/"
     private static let timeout: TimeInterval = 3
 
     private static func validDigest(_ text: String) -> Bool {
@@ -27,9 +28,10 @@ struct IPAReleaseAsset: Equatable, Sendable {
     static func parse(_ release: [String: Any], direct: URL,
                       source: String, response: HTTPURLResponse) -> Self? {
         guard let endpoint = tagRequest(for: direct)?.url?.absoluteString,
-              source == AppUpdate.policyURL || source == AppUpdate.githubLatest || source == endpoint,
-              response.statusCode == 200, response.url?.absoluteString == source,
               let tag = release["tag_name"] as? String, endpoint == api + tag,
+              source == AppUpdate.policyURL || source == AppUpdate.githubLatest || source == endpoint ||
+                  source == records + tag + ".json",
+              response.statusCode == 200, response.url?.absoluteString == source,
               release["html_url"] as? String == "https://github.com/tangxl00/tingshu/releases/tag/\(tag)",
               let assets = release["assets"] as? [[String: Any]] else { return nil }
 
@@ -50,13 +52,43 @@ struct IPAReleaseAsset: Equatable, Sendable {
         return Self(size: size, sha256: hash)
     }
 
-    /// 旧更新接口可能没有摘要。按标签补查一次，不能用已滚动到下一版的 latest。
-    static func resolve(direct: URL, known: IPAReleaseAsset?) async -> IPAReleaseAsset? {
-        guard !Task.isCancelled, let request = tagRequest(for: direct),
-              let source = request.url?.absoluteString else { return nil }
+    typealias Fetch = @Sendable (URLRequest) async throws -> (Data, URLResponse)
+
+    /// 镜像可发现新版本，但不能给安装包背书。只对已选定的 IPA 补查，绝不改变版本或更新策略。
+    static func resolve(direct: URL, known: IPAReleaseAsset?,
+                        fetch: @escaping Fetch = { try await session.data(for: $0) }) async -> IPAReleaseAsset? {
+        guard !Task.isCancelled, let tag = tagRequest(for: direct) else { return nil }
         if let known, known.size > 0, validDigest(known.sha256) { return known }
+
+        // 独立读取本仓库按标签存放的发布记录，避开 GitHub API 的匿名请求限额。
+        // 仍使用禁止重定向的会话；自有接口的 latest 必须与原标签、文件及直链完全一致。
+        let version = direct.deletingLastPathComponent().lastPathComponent
+        let sources = [tag.url, URL(string: records + version + ".json"), URL(string: AppUpdate.policyURL)]
+        return await withTaskGroup(of: Self?.self) { group in
+            defer { group.cancelAll() }
+            for url in sources.compactMap({ $0 }) {
+                group.addTask {
+                    var request = tag
+                    request.url = url
+                    if url != tag.url {
+                        request.timeoutInterval = 8
+                        request.setValue("*/*", forHTTPHeaderField: "Accept")
+                    }
+                    return await lookup(request, direct: direct, fetch: fetch)
+                }
+            }
+            for await asset in group {
+                if Task.isCancelled { return nil }
+                if let asset { return asset }
+            }
+            return nil
+        }
+    }
+
+    private static func lookup(_ request: URLRequest, direct: URL, fetch: Fetch) async -> Self? {
+        guard !Task.isCancelled, let source = request.url?.absoluteString else { return nil }
         do {
-            let (data, response) = try await session.data(for: request)
+            let (data, response) = try await fetch(request)
             guard !Task.isCancelled, let http = response as? HTTPURLResponse,
                   let release = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
             return parse(release, direct: direct, source: source, response: http)
@@ -67,7 +99,7 @@ struct IPAReleaseAsset: Equatable, Sendable {
 
     private static let session: URLSession = {
         let config = URLSessionConfiguration.ephemeral
-        config.timeoutIntervalForResource = timeout
+        config.timeoutIntervalForResource = 8
         config.waitsForConnectivity = false
         config.urlCache = nil
         config.httpCookieStorage = nil

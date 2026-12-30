@@ -385,6 +385,7 @@ struct IPAUpdateActions: View {
     @StateObject private var ipaDownloader = IPADownloadManager()
     @State private var showIPAShare = false
     @State private var paused = false
+    @State private var missingMetadata = false
 
     private var primaryTitle: String {
         if pending != nil {
@@ -460,7 +461,13 @@ struct IPAUpdateActions: View {
             }
             .disabled(pending != nil)
             .accessibilityHint("切换下载源或复制 IPA 下载链接，下载后需自签安装。")
-            if case .failed(let reason) = ipaDownloader.phase, message.isEmpty {
+            if missingMetadata {
+                Text("未能取得此版本的校验信息，已停止下载。可重试，或用浏览器下载后自行核对文件。")
+                    .font(.footnote).foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                Button("在浏览器中下载") { openDownload(for: info, browser: true) }
+                    .frame(minHeight: 44)
+            } else if case .failed(let reason) = ipaDownloader.phase, message.isEmpty {
                 Text(reason).font(.footnote).foregroundStyle(.secondary)
                     .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
             } else if !message.isEmpty {
@@ -495,6 +502,7 @@ struct IPAUpdateActions: View {
     private func openDownload(for info: any IPADownloadSource, copy: Bool = false,
                               direct: String? = nil, browser: Bool = false) {
         guard pending == nil, phase == .active else { return }
+        missingMetadata = false
         let candidates = info.ipaCandidates
         guard let raw = info.ipaUrl, IPADownloadRoutes.isRelease(raw), let original = URL(string: raw),
               candidates == DownloadMirrors.candidates(for: raw) else {
@@ -514,7 +522,7 @@ struct IPAUpdateActions: View {
                 let asset = await metadata
                 guard !Task.isCancelled, phase == .active else { return }
                 guard let asset else {
-                    message = "暂时无法取得 GitHub 校验信息。请重试，或从备用下载选择浏览器并自行核对文件。"
+                    missingMetadata = true
                     return
                 }
                 paused = false

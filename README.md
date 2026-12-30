@@ -181,10 +181,13 @@ xcodebuild -project tingshu.xcodeproj \
 - 自动模式先比较 gh-proxy.com、ghproxy.net 和 GitHub 直链，三条线路都失败才尝试 gh-proxy.org。手动选线只通过所选线路在应用内下载。
 - 取得可信大小和 SHA-256 后，安装包按 256 KiB 起步分片。传输快时逐步增至 1 MiB，慢时减半，最小 64 KiB。超时、连接中断或临时服务错误时最多连续重试两次，再换线续传。服务器不支持分片时可回退整包校验。
 - iOS 缺少可信摘要时不在应用内保存 IPA。Android 缺少摘要时仅整包下载，仍校验包名、版本和签名。
+- iOS 更新页提示无法获取校验信息时，可选「备用下载 → GitHub 备用直链」，在签名前对照正式版附件的 SHA-256。仅切换镜像再点「立即更新」也需要先取得可信摘要。
+- **IPA 校验记录**：新版客户端在缺少摘要时并行查询 GitHub 标签、仓库 `ipa-checksums` 分支中的同标签记录和自有更新接口。只接受与目标版本、文件名和完整地址匹配的正式发布信息。v2.8.1 及更早版本不会读取分支记录。
 
 - **iOS** 在 GitHub 托管的 Apple Silicon 运行器上分别测试和归档。模拟器测试独立运行，打包后核对版本号、后台音频、网络配置、图标和启动屏。
 - **Android** 在 GitHub 上运行 Flutter 测试、静态分析和打包。正式构建校验 ARM64 包名、版本、架构和签名，并与上一版 APK 的证书比对。
 - **发布**：推送 `v*` tag 触发双端工作流，自动创建 GitHub Release 并附上 APK 与未签名 IPA；App 内「检查更新」读取该 Release。
+- 正式版两端附件就绪后，核对 **IPA update metadata** 工作流。使用工作流令牌发布时，发布流程应在最后显式触发 `gh workflow run ipa-metadata.yml --ref main`（需 `actions: write`），也可在 Actions 手动运行。它只为最新正式版新增校验记录，已存在的记录必须与 GitHub 完全一致，不能覆盖。
 - **版本约定**　Android 和 iOS 使用相同的版本号。末位逢十进一，例如 2.7.9 的下一版是 2.8.0。每次发版同步更新 README 中的版本号和功能说明。
 
 ---

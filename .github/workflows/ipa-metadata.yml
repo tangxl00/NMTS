@@ -9,6 +9,8 @@ on:
       - 'tingyou-update-proxy/test/statistics.test.cjs'
       - 'ios/tingshu/tingshu/Services/IPAReleaseAsset.swift'
   workflow_dispatch:
+  release:
+    types: [published]
 
 permissions:
   contents: read
@@ -28,12 +30,13 @@ jobs:
         working-directory: tingyou-update-proxy
         run: node --test test/statistics.test.cjs
       - name: Compare live release metadata without downloading packages
-        if: always()
+        id: compare
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           node --input-type=module <<'JS'
           import assert from 'node:assert/strict';
+          import { appendFileSync } from 'node:fs';
           const api = 'https://api.github.com/repos/tangxl00/tingshu/releases/';
           const web = 'https://github.com/tangxl00/tingshu/releases/';
           const service = 'https://1519991450-0vywqjh2s7.ap-guangzhou.tencentscf.com/latest';
@@ -63,6 +66,7 @@ jobs:
           assert.equal(latest.draft, false);
           assert.equal(latest.prerelease, false);
           assert.equal(latest.state, 'uploaded');
+          assert.match(latest.file, /^TingYou-unsigned-[0-9]+[.][0-9]+[.][0-9]+(-[0-9]+)?[.]ipa$/);
           assert.ok(Number.isSafeInteger(latest.size) && latest.size > 0);
           assert.match(latest.digest, /^sha256:[a-fA-F0-9]{64}$/);
           assert.equal(latest.link, web + 'download/' + latest.tag + '/' + latest.file);
@@ -80,4 +84,44 @@ jobs:
           }
           if (tag.status === 'rejected') throw tag.reason;
           assert.deepEqual(tag.value, latest);
+          const record = {tag_name: latest.tag, html_url: latest.page, draft: false, prerelease: false,
+            assets: [{name: latest.file, state: latest.state, size: latest.size, digest: latest.digest, browser_download_url: latest.link}]};
+          const filename = latest.tag + '.json';
+          const raw = 'https://raw.githubusercontent.com/tangxl00/tingshu/refs/heads/ipa-checksums/' + filename;
+          const response = await fetch(raw, {redirect: 'error', signal: AbortSignal.timeout(10000)});
+          if (response.status === 404 && ['release', 'workflow_dispatch'].includes(process.env.GITHUB_EVENT_NAME)) {
+            appendFileSync(process.env.GITHUB_OUTPUT, 'filename=' + filename + '\ncontent=' + Buffer.from(JSON.stringify(record)).toString('base64') + '\n');
+            console.log('New release: verified record ready for creation', filename);
+          } else {
+            assert.equal(response.status, 200);
+            assert.deepEqual(await response.json(), record);
+            console.log('Verified public IPA record:', filename, latest.digest);
+          }
           JS
+    outputs:
+      filename: ${{ steps.compare.outputs.filename }}
+      content: ${{ steps.compare.outputs.content }}
+
+  record:
+    needs: metadata
+    if: >-
+      github.repository == 'tangxl00/tingshu' && needs.metadata.outputs.filename != '' &&
+      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+       (github.event_name == 'release' && !github.event.release.prerelease && github.event.release.tag_name != ''))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Create the verified record on the metadata branch without replacing existing records
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FILE: ${{ needs.metadata.outputs.filename }}
+          CONTENT: ${{ needs.metadata.outputs.content }}
+        run: |
+          set -euo pipefail
+          [[ "$FILE" =~ ^v[0-9]+[.][0-9]+[.][0-9]+[.]json$ ]]
+          gh api --method PUT "repos/$GITHUB_REPOSITORY/contents/$FILE" -f branch=ipa-checksums \
+            -f message="Record official IPA metadata for $FILE" -f content="$CONTENT" --jq .commit.sha
+          curl -fsS --retry 4 --retry-all-errors --max-time 12 \
+            "https://raw.githubusercontent.com/tangxl00/tingshu/refs/heads/ipa-checksums/$FILE?verify=$GITHUB_RUN_ID" | cmp - <(base64 -d <<< "$CONTENT")

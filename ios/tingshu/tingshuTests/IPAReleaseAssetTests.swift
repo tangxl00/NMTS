@@ -6,6 +6,7 @@ final class IPAReleaseAssetTests: XCTestCase {
     private let file = "TingYou-unsigned-2.7.5-138.ipa"
     private let base = "https://github.com/tangxl00/tingshu/releases"
     private let api = "https://api.github.com/repos/tangxl00/tingshu/releases/tags/v2.7.5"
+    private let record = "https://raw.githubusercontent.com/tangxl00/tingshu/refs/heads/ipa-checksums/v2.7.5.json"
     private let checksum = String(repeating: "0a", count: 32)
     private var url: URL { URL(string: "\(base)/download/v2.7.5/\(file)")! }
     private var expected: IPAReleaseAsset { .init(size: 3_784_560, sha256: checksum) }
@@ -30,7 +31,10 @@ final class IPAReleaseAssetTests: XCTestCase {
         XCTAssertEqual(request.url?.absoluteString, api)
         XCTAssertLessThanOrEqual(request.timeoutInterval, 3)
         XCTAssertNil(request.value(forHTTPHeaderField: "X-Private-Device-Id"))
-        let cached = await IPAReleaseAsset.resolve(direct: url, known: expected)
+        let cached = await IPAReleaseAsset.resolve(direct: url, known: expected) { _ in
+            XCTFail("已有可信摘要时不能请求网络")
+            throw URLError(.cancelled)
+        }
         XCTAssertEqual(cached, expected)
         for raw in [url.absoluteString + "?other=1", "https://ghproxy.net/" + url.absoluteString,
                     url.absoluteString.replacingOccurrences(of: "tangxl00", with: "other")] {
@@ -44,10 +48,12 @@ final class IPAReleaseAssetTests: XCTestCase {
     func testOnlyDirectResponsesAndOneMatchingUploadedAssetAreTrusted() throws {
         let data = try JSONSerialization.data(withJSONObject: release)
         let json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
-        for source in [api, AppUpdate.policyURL, AppUpdate.githubLatest] {
+        for source in [api, AppUpdate.policyURL, AppUpdate.githubLatest, record] {
             XCTAssertEqual(IPAReleaseAsset.parse(json, direct: url, source: source, response: response(source)), expected)
         }
-        for source in [AppUpdate.apiURLs[1], api + "?a=1", api + "0"] {
+        for source in [AppUpdate.apiURLs[1], api + "?a=1", api + "0", record + "?mirror=1",
+                       record.replacingOccurrences(of: "v2.7.5", with: "v2.7.6"),
+                       record.replacingOccurrences(of: "ipa-checksums", with: "main")] {
             XCTAssertNil(IPAReleaseAsset.parse(json, direct: url, source: source, response: response(source)))
         }
         XCTAssertNil(IPAReleaseAsset.parse(json, direct: url, source: api, response: response(AppUpdate.githubLatest)))
@@ -72,6 +78,44 @@ final class IPAReleaseAssetTests: XCTestCase {
             changed["assets"] = [asset.merging(change) { _, new in new }]
             XCTAssertNil(IPAReleaseAsset.parse(changed, direct: url, source: api, response: response(api)))
         }
+    }
+
+    func testEachTrustedSourceCanRecoverIndependentlyWithoutDeviceInformation() async throws {
+        let data = try JSONSerialization.data(withJSONObject: release)
+        let sources = [api, record, AppUpdate.policyURL]
+        for available in sources {
+            let result = await IPAReleaseAsset.resolve(direct: url, known: nil) { request in
+                let url = try XCTUnwrap(request.url)
+                XCTAssertTrue(sources.contains(url.absoluteString))
+                XCTAssertNil(request.value(forHTTPHeaderField: "X-Private-Device-Id"))
+                XCTAssertNil(request.value(forHTTPHeaderField: "Authorization"))
+                XCTAssertLessThanOrEqual(request.timeoutInterval, 8)
+                if url.absoluteString != available {
+                    if url.host == "api.github.com" {
+                        return (data, HTTPURLResponse(url: url, statusCode: 403, httpVersion: nil, headerFields: nil)!)
+                    }
+                    throw URLError(.timedOut)
+                }
+                return (data, HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+            }
+            XCTAssertEqual(result, expected, available)
+        }
+    }
+
+    func testWrongVersionRedirectAndLegacyServiceCannotSupplyMissingDigest() async throws {
+        let other = try JSONSerialization.data(withJSONObject: release.merging(["tag_name": "v2.7.6"]) { _, new in new })
+        var legacy = release
+        legacy["assets"] = [asset.filter { $0.key != "digest" }]
+        let missing = try JSONSerialization.data(withJSONObject: legacy)
+        let valid = try JSONSerialization.data(withJSONObject: release)
+        let redirected = response(AppUpdate.apiURLs[1])
+        let result = await IPAReleaseAsset.resolve(direct: url, known: nil) { request in
+            let url = try XCTUnwrap(request.url)
+            if url.host == "api.github.com" { return (valid, redirected) }
+            let data = url.absoluteString == AppUpdate.policyURL ? missing : other
+            return (data, HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+        }
+        XCTAssertNil(result)
     }
 
     func testReleaseDigestDoesNotAffectEnforcementOrTheGracePeriod() {
