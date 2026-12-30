@@ -2,6 +2,12 @@ import XCTest
 @testable import tingshu
 
 final class TingyouRoutesTests: XCTestCase {
+    func testGatewayBudgetCoversRankThenDirectory() throws {
+        let request = try TingyouWebAdapter.nativeRequest(path: "chapters/77", queries: [:])
+        XCTAssertGreaterThanOrEqual(request.timeoutInterval, 12)
+        XCTAssertGreaterThanOrEqual(APIClient.tingyouProbeTimeout, .seconds(Int64(request.timeoutInterval * 2)))
+    }
+
     override func tearDown() {
         RetryStubURLProtocol.reset()
         super.tearDown()

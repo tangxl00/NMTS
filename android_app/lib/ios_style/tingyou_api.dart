@@ -146,7 +146,7 @@ class TingYouApi {
       final cancel = probeToken ?? CancelToken();
       final deadline = probeToken == null
           ? Timer(
-              Duration(seconds: cloud ? 9 : 6),
+              Duration(seconds: cloud ? 12 : 6),
               () => cancel.cancel('timeout'),
             )
           : null;
@@ -158,7 +158,7 @@ class TingYouApi {
               ? null
               : _mergedHeaders({if (fresh) 'Cache-Control': 'no-cache'}),
           connectTimeout: Duration(milliseconds: cloud ? 3600 : 2200),
-          receiveTimeout: Duration(seconds: cloud ? 7 : 4),
+          receiveTimeout: Duration(seconds: cloud ? 10 : 4),
           followRedirects: false,
         );
         final Map<String, dynamic> data;
@@ -341,8 +341,10 @@ class TingYouApi {
   /// 以可用专辑的真实目录作为判断依据。小目录优先，避免大部头拖慢检测。
   Future<void> probe() async {
     final token = CancelToken();
+    // 榜单和真实目录是两次串行请求；云端冷启动时合计可能超过 12 秒。
+    // 共享总时限仍会取消在途请求，不额外重跑整轮检测。
     final timeout = Timer(
-      const Duration(seconds: 12),
+      const Duration(seconds: 25),
       () => token.cancel('timeout'),
     );
     try {

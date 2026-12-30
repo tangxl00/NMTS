@@ -38,6 +38,96 @@ Map<String, dynamic> chapters(int id) => {
   ],
 };
 void main() {
+  testWidgets('云端榜单和目录累计超过 12 秒时仍可完成真实检测', (tester) async {
+    var completed = false;
+    Object? failure;
+    final cloud = Dio(
+      BaseOptions(baseUrl: 'https://gateway.invalid/children-audio'),
+    );
+    cloud.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (r, h) async {
+          final ranking = r.uri.path.endsWith('/rank');
+          await Future<void>.delayed(Duration(seconds: ranking ? 5 : 8));
+          h.resolve(
+            Response<dynamic>(
+              requestOptions: r,
+              statusCode: 200,
+              data: ranking
+                  ? {
+                      'items': [
+                        {'id': 77, 'count': 599},
+                      ],
+                    }
+                  : chapters(77),
+            ),
+          );
+        },
+      ),
+    );
+    final api = TingYouApi(
+      dio: route((_) => DioExceptionType.connectionError),
+      backup: TingyouWebApi(dio: cloud),
+    );
+    final checking = api.probe().then(
+      (_) {
+        completed = true;
+      },
+      onError: (Object e) {
+        failure = e;
+      },
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump(const Duration(seconds: 8));
+    await checking;
+    expect(failure, isNull);
+    expect(completed, isTrue);
+  });
+  testWidgets('总时限到达后取消云端在途请求，不再继续重试', (tester) async {
+    var finished = false;
+    Object? failure;
+    RequestOptions? request;
+    final cloud = Dio(
+      BaseOptions(baseUrl: 'https://gateway.invalid/children-audio'),
+    );
+    cloud.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (r, h) async {
+          request = r;
+          await Future<void>.delayed(const Duration(seconds: 30));
+          h.resolve(
+            Response<dynamic>(
+              requestOptions: r,
+              statusCode: 200,
+              data: {'items': []},
+            ),
+          );
+        },
+      ),
+    );
+    final api = TingYouApi(
+      dio: route((_) => DioExceptionType.connectionError),
+      backup: TingyouWebApi(dio: cloud),
+    );
+    final checking = api.probe().then(
+      (_) {
+        finished = true;
+      },
+      onError: (Object e) {
+        failure = e;
+        finished = true;
+      },
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 24));
+    expect(finished, isFalse);
+    await tester.pump(const Duration(seconds: 1));
+    await checking;
+    expect(failure, isA<ApiException>());
+    expect(request?.cancelToken?.isCancelled, isTrue);
+    await tester.pump(const Duration(seconds: 5));
+  });
   test('升级后兼容两个旧域名缓存，直接用新域请求且不向重定向转发数据', () async {
     SharedPreferences.setMockInitialValues({});
     addTearDown(SourceConfigStore.resetForTest);

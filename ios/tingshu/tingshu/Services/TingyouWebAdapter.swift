@@ -88,7 +88,7 @@ enum TingyouWebAdapter {
             parts.queryItems = queries.map { URLQueryItem(name: $0.key, value: $0.value) }
         }
         guard let url = parts.url else { throw URLError(.badURL) }
-        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 12)
         request.setValue(apiKey, forHTTPHeaderField: "X-API-Key")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         return request

@@ -1,0 +1,61 @@
+name: Tingyou Live Routes
+
+on:
+  push:
+    branches: [main, 'release/2.8.0']
+    paths:
+      - 'android_app/lib/ios_style/tingyou*.dart'
+      - 'android_app/lib/services/source_config.dart'
+      - 'android_app/test_live/**'
+      - '.github/workflows/tingyou-smoke.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'android_app/lib/ios_style/tingyou*.dart'
+      - 'android_app/test_live/**'
+      - '.github/workflows/tingyou-smoke.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tingyou-live-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: android_app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.38.10'
+          channel: stable
+          cache: true
+      - name: Install dependencies on GitHub runner
+        run: flutter pub get
+      - name: Analyze changed route code and live test
+        run: |
+          dart analyze --fatal-infos lib/ios_style/tingyou_api.dart
+          dart analyze --fatal-infos test/tingyou_routes_test.dart
+          dart analyze --fatal-infos test_live/tingyou_routes_live_test.dart
+      - name: Verify primary and forced fallback routes without a proxy
+        id: routes
+        run: flutter test --reporter expanded test_live/tingyou_routes_live_test.dart
+      - name: Write remote verification summary
+        if: always()
+        env:
+          RESULT: ${{ steps.routes.outcome }}
+        run: |
+          {
+            echo '## Tingyou route verification'
+            echo "Commit: $GITHUB_SHA"
+            echo "Live metadata and playback URL checks: $RESULT"
+            echo 'Connections bypass proxies. Coverage: normal routing and forced fallback, source probe, three chapter directories, and first/middle/last playback URLs.'
+            echo 'Media bodies are not downloaded. This does not replace physical-device playback testing.'
+          } >> "$GITHUB_STEP_SUMMARY"

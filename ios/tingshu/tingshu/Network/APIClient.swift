@@ -103,6 +103,8 @@ actor APIClient {
     /// 听友当前主域。直接请求新地址，避免旧域重定向改变 POST 语义。
     /// 新域接口路径保持 /listening-api/ 不变，字段结构与旧域兼容（实测 rank/chapters/play）。
     static let baseURL = "https://tingyouba.com/listening-api/"
+    // 覆盖榜单、真实目录两次云端请求及主站切换，超时后由检测任务统一取消。
+    static let tingyouProbeTimeout: Duration = .seconds(25)
     static let browserUA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
 
     private let session: URLSession
