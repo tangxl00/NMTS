@@ -29,7 +29,7 @@ concurrency:
 jobs:
   build:
     name: Build & Package (macOS)
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 40
 
     env:
@@ -45,15 +45,15 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/Library/Caches/Homebrew
-          key: brew-xcodegen-${{ runner.os }}-26-v1
-          restore-keys: brew-xcodegen-${{ runner.os }}-26-
+          key: brew-xcodegen-${{ runner.os }}-15-arm64-v1
+          restore-keys: brew-xcodegen-${{ runner.os }}-15-arm64-
 
       - name: Cache Xcode DerivedData (Release build)
         uses: actions/cache@v4
         with:
           path: build
-          key: ios-deriveddata-build-${{ runner.os }}-26-${{ hashFiles('ios/tingshu/project.yml', 'ios/tingshu/**/*.swift', 'ios/tingshu/**/*.plist') }}
-          restore-keys: ios-deriveddata-build-${{ runner.os }}-26-
+          key: ios-deriveddata-build-${{ runner.os }}-15-arm64-${{ hashFiles('ios/tingshu/project.yml', 'ios/tingshu/**/*.swift', 'ios/tingshu/**/*.plist') }}
+          restore-keys: ios-deriveddata-build-${{ runner.os }}-15-arm64-
 
       - name: Verify Apple Silicon and select Xcode
         run: |
@@ -218,7 +218,7 @@ jobs:
 
   test:
     name: Test (macOS)
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 40
     # 模拟器测试偶发 flaky，不再作为发布门禁：本 job 失败不影响 workflow 成功，
     # release 仅 needs build。失败仍会在 Actions UI 与 test 日志中可见。
@@ -239,15 +239,15 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/Library/Caches/Homebrew
-          key: brew-xcodegen-${{ runner.os }}-26-v1
-          restore-keys: brew-xcodegen-${{ runner.os }}-26-
+          key: brew-xcodegen-${{ runner.os }}-15-arm64-v1
+          restore-keys: brew-xcodegen-${{ runner.os }}-15-arm64-
 
       - name: Cache Xcode DerivedData (Debug test)
         uses: actions/cache@v4
         with:
           path: build
-          key: ios-deriveddata-test-${{ runner.os }}-26-${{ hashFiles('ios/tingshu/project.yml', 'ios/tingshu/**/*.swift', 'ios/tingshu/**/*.plist') }}
-          restore-keys: ios-deriveddata-test-${{ runner.os }}-26-
+          key: ios-deriveddata-test-${{ runner.os }}-15-arm64-${{ hashFiles('ios/tingshu/project.yml', 'ios/tingshu/**/*.swift', 'ios/tingshu/**/*.plist') }}
+          restore-keys: ios-deriveddata-test-${{ runner.os }}-15-arm64-
 
       - name: Verify Apple Silicon and select Xcode
         run: |

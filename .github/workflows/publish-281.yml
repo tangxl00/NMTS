@@ -54,9 +54,24 @@ jobs:
           check_run "$ANDROID_RUN" '.github/workflows/android.yml' 'workflow_dispatch'
           check_run "$IOS_RUN" '.github/workflows/ios.yml' 'workflow_dispatch'
           check_run "$ROUTES_RUN" '.github/workflows/tingyou-smoke.yml' 'push'
-          gh api "repos/$GH_REPO/actions/runs/$IOS_RUN/jobs?per_page=100" |
-            jq -e '[.jobs[] | select(.name == "Build & Package (macOS)" or .name == "Test (macOS)")] |
-              length == 2 and all(.[]; .conclusion == "success")'
+          gh api "repos/$GH_REPO/actions/runs/$IOS_RUN/jobs?filter=latest&per_page=100" |
+            jq -e '
+              def successful_step($name):
+                [.steps[]? | select(.name == $name)] as $steps |
+                ($steps | length) == 1 and
+                all($steps[]; .status == "completed" and .conclusion == "success");
+              [.jobs[] | select(.name == "Build & Package (macOS)" or .name == "Test (macOS)")] as $jobs |
+              ($jobs | length) == 2 and
+              ([$jobs[].name] | sort) == (["Build & Package (macOS)", "Test (macOS)"] | sort) and
+              all($jobs[];
+                .status == "completed" and .conclusion == "success" and
+                (.runner_id | type) == "number" and .runner_id > 0 and
+                ((.labels // []) |
+                  index("self-hosted") == null and
+                  (index("macos-15") != null or index("macos-26") != null)) and
+                successful_step("Verify Apple Silicon and select Xcode")) and
+              all($jobs[] | select(.name == "Test (macOS)");
+                successful_step("Test (ad-hoc signed simulator, up to 3 attempts)"))'
           gh api "repos/$GH_REPO/actions/runs/$ANDROID_RUN/jobs?per_page=100" |
             jq -e '[.jobs[].steps[] | select(.name == "Run Flutter tests" or .name == "Analyze (non-blocking)")] |
               length == 2 and all(.[]; .conclusion == "success")'
