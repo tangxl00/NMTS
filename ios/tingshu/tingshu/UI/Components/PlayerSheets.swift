@@ -161,6 +161,11 @@ struct PlayerSettingsSheet: View {
                             LabeledContent("本章 · " + SourceRegistry.displayName(src: source),
                                 value: String(format: "%.2f 秒", Double(ms) / 1000)
                                     + (pm.startupHistory.lastWasCached ? "（有缓存）" : ""))
+                            if let address = pm.startupHistory.lastAddressMs {
+                                Text(String(format: "点章到取得地址 %.2f 秒，取得地址到起播 %.2f 秒。",
+                                            Double(address) / 1000, Double(ms - address) / 1000))
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
                         }
                         ForEach([SourceRegistry.BILI, SourceRegistry.TINGYOU], id: \.self) { source in
                             if let stats = pm.startupHistory.summary(for: source) {
@@ -168,7 +173,11 @@ struct PlayerSettingsSheet: View {
                                     value: String(format: "%.2f 秒", Double(stats.medianMs) / 1000))
                             }
                         }
-                        Text("从点章节到播放进度开始走动。每个音源只统计本次打开应用后最近 5 次成功起播，排除已有音频或播放地址缓存的章节。")
+                        if let delta = pm.startupHistory.medianDifferenceMs {
+                            LabeledContent("中位数差值", value: abs(delta) < 10 ? "相差不到 0.01 秒" :
+                                String(format: delta > 0 ? "B 站慢 %.2f 秒" : "B 站快 %.2f 秒", Double(abs(delta)) / 1000))
+                        }
+                        Text("从点章节到播放进度开始走动。每个音源统计本次打开应用后最近 5 次成功起播，排除已有音频或播放地址缓存的章节。两边各满 3 次后显示差值。")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }

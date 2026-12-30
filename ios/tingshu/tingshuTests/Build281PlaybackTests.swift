@@ -91,6 +91,13 @@ final class Build281PlaybackTests: XCTestCase {
         XCTAssertEqual(history.summary(for: SourceRegistry.BILI)?.count, 5)
         XCTAssertEqual(history.summary(for: SourceRegistry.BILI)?.medianMs, 100)
         XCTAssertEqual(history.summary(for: SourceRegistry.TINGYOU)?.medianMs, 300)
+        XCTAssertNil(history.medianDifferenceMs)
+        history.record(source: SourceRegistry.TINGYOU, elapsedMs: 550, cached: false, addressMs: 150)
+        XCTAssertEqual(history.medianDifferenceMs, -300)
+        XCTAssertEqual(history.lastAddressMs, 150)
+        history.record(source: SourceRegistry.BILI, elapsedMs: 50, cached: true, addressMs: 20)
+        XCTAssertNil(history.lastAddressMs)
+        XCTAssertEqual(history.medianDifferenceMs, -300)
     }
 
     @MainActor

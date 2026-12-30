@@ -665,6 +665,8 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
     @ObservationIgnored private var tapStartedAtMs: Int64?
     @ObservationIgnored private var firstPlayingPosition: Double?
     @ObservationIgnored private var startupCacheHit = false
+    // 解析回调在后台，读取和更新均由 loaderLock 保护；换线路保留首次取得播放地址的时间。
+    @ObservationIgnored private var firstAddressAtMs: Int64?
     private(set) var lastStartupMs: Int64?
     private(set) var startupHistory = ChapterStartupHistory()
 
@@ -1291,9 +1293,11 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
                 return
             }
             let elapsed = max(0, self.startupClockMsProvider() - start)
+            let address = self.loaderLock.withLock { self.firstAddressAtMs.map { $0 - start } }
             self.stopStartupObservation()
             self.lastStartupMs = elapsed
-            self.startupHistory.record(source: source, elapsedMs: elapsed, cached: self.startupCacheHit)
+            self.startupHistory.record(source: source, elapsedMs: elapsed, cached: self.startupCacheHit,
+                                       addressMs: address)
         }
     }
 
@@ -1317,7 +1321,10 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
             loaderLock.unlock()
             return
         }
-        if !keepMirrorChain { chapterStartupTerminated = false }
+        if !keepMirrorChain {
+            chapterStartupTerminated = false
+            firstAddressAtMs = nil
+        }
         chapterLoadGeneration &+= 1
         let loadGeneration = chapterLoadGeneration
         activeResourceLoaderID = nil
@@ -1963,6 +1970,7 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
         guard chapterLoadGeneration == generation, !chapterStartupTerminated,
               let playUrl = playUrls.first, !playUrl.isEmpty else { return nil }
         if acceptedResolveGeneration == generation { return resolvedPlayUrl(forKey: ownerKey) }
+        if firstAddressAtMs == nil { firstAddressAtMs = startupClockMsProvider() }
         storeResolved(key: ownerKey, url: playUrl, mirrors: Array(playUrls.dropFirst()))
         storeMirrorChain(Array(playUrls.dropFirst()))
         acceptedResolveGeneration = generation

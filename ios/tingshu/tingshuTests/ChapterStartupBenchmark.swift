@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 @testable import tingshu
 
-/// 仅手动启动的模拟器诊断：从用户点章到播放时钟前进，目录加载不计入。
+/// 仅在独立测速工作流启用的模拟器诊断：从用户点章到播放时钟前进，目录加载不计入。
 /// 保留应用默认的网络会话、调度和错误处理；日志只输出固定标签和数值。
 final class ChapterStartupBenchmark: XCTestCase {
     @MainActor
@@ -46,7 +46,6 @@ final class ChapterStartupBenchmark: XCTestCase {
                 let prefix = "STARTUP_BENCH stage=sample round=\(round) source=\(book.source)"
                 if let ms = try await sample(book, chapter: chapter, repository: repository, prefix: prefix) {
                     samples[book.source] = ms
-                    print("\(prefix) status=playing ms=\(ms)")
                 } else {
                     // 本次调用失败后停止该源，不追加测试层重试。
                     chapters.removeValue(forKey: book.source)
@@ -90,7 +89,17 @@ final class ChapterStartupBenchmark: XCTestCase {
                 print("\(prefix) status=\(category(message))")
                 return nil
             }
-            if let ms = pm.lastStartupMs, (0...25_000).contains(ms) { return ms }
+            if let ms = pm.lastStartupMs, (0...25_000).contains(ms) {
+                guard !pm.startupHistory.lastWasCached else {
+                    print("\(prefix) status=already_cached")
+                    return nil
+                }
+                let stages = pm.startupHistory.lastAddressMs.map {
+                    " address_ms=\($0) after_address_ms=\(ms - $0)"
+                } ?? ""
+                print("\(prefix) status=playing ms=\(ms)\(stages)")
+                return ms
+            }
             guard clock.now < deadline else {
                 print("\(prefix) status=timeout")
                 return nil
