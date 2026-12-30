@@ -82,11 +82,17 @@ final class ChapterStartupBenchmark: XCTestCase {
         let pm = PlaybackManager(playbackRepository: repository)
         defer { pm.stopStartupBenchmark() }
         let clock = ContinuousClock()
-        let deadline = clock.now.advanced(by: .seconds(25))
+        let start = clock.now
+        let deadline = start.advanced(by: .seconds(25))
+        // 失败等待单列，禁止把失败耗时或 25 秒截断值当作成功起播时间。
+        func waitMs() -> Int64 {
+            let elapsed = start.duration(to: clock.now).components
+            return elapsed.seconds * 1_000 + elapsed.attoseconds / 1_000_000_000_000_000
+        }
         pm.playQueue(album: book, chapters: [chapter], startArrayPosition: 0)
         while true {
             if let message = pm.playbackError {
-                print("\(prefix) status=\(category(message))")
+                print("\(prefix) status=\(category(message)) waited_ms=\(waitMs())")
                 return nil
             }
             if let ms = pm.lastStartupMs, (0...25_000).contains(ms) {
@@ -101,7 +107,7 @@ final class ChapterStartupBenchmark: XCTestCase {
                 return ms
             }
             guard clock.now < deadline else {
-                print("\(prefix) status=timeout")
+                print("\(prefix) status=timeout waited_ms=\(waitMs())")
                 return nil
             }
             try await Task.sleep(for: .milliseconds(50))

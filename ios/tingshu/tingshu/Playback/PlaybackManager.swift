@@ -530,7 +530,9 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
                 offset = ListeningLibrary.resume(history.positionMs, since: history.updatedAt)
             }
             ListeningLibrary.shared.queue.removeFirst()
-            self.playQueue(album: book, chapters: chapters, startArrayPosition: position, startPosMs: offset)
+            // 书单自动接播没有用户点章，不计入手动起播的时间样本。
+            self.prepareQueue(album: book, chapters: chapters, start: .arrayPosition(position), startPosMs: offset)
+            self.play()
         }
     }
     private var fadeTimer: Timer?
