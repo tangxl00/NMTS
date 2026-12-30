@@ -116,6 +116,21 @@ actor SourceRouter {
         }
     }
 
+    func probeTingyou() async throws {
+        try RemoteSources.check(SourceRegistry.TINGYOU)
+        let page = try await albumRepository.rank(section: "recommend", page: 1)
+        let candidates = page.items.filter {
+            $0.albumId > 0 && $0.available != false && $0.chapterCount != 0
+        }.sorted { ($0.chapterCount ?? Int.max) < ($1.chapterCount ?? Int.max) }
+        for book in candidates.prefix(2) {
+            try Task.checkCancellation()
+            if let rows = try? await albumRepository.chapters(albumId: book.albumId), !rows.isEmpty {
+                return
+            }
+        }
+        throw TingyouNetworkFailure()
+    }
+
     // MARK: - 章节列表
 
     func chapters(src: String, albumId: Int64, detailPath: String? = nil,

@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
+import 'tingyou_web_api.dart';
 
 import '../services/source_config.dart';
 import 'models.dart';
@@ -10,6 +13,10 @@ class ApiException implements Exception {
 
   @override
   String toString() => message;
+}
+
+class TingyouNetworkFailure extends ApiException {
+  TingyouNetworkFailure() : super('听友暂时连接不上，请检查网络后重试');
 }
 
 Map<String, dynamic> asMap(Object? value) {
@@ -36,9 +43,11 @@ String? asString(Object? value) {
 
 /// 听友FM JSON API（对应 iOS APIClient + AlbumRepository）。
 class TingYouApi {
-  TingYouApi({Dio? dio})
-      : _dio = dio ??
-            Dio(BaseOptions(
+  TingYouApi({Dio? dio, TingyouWebApi? backup})
+    : _dio =
+          dio ??
+          Dio(
+            BaseOptions(
               // v2.2.0：听友FM 站点已迁至 tingyoufm.com（旧域 tingyou.fm 已下线）。
               // 新域 play 接口要求 x-listening-timezone 头，缺失会返回 404（实测）。
               baseUrl: 'https://tingyoufm.com/listening-api/',
@@ -48,9 +57,14 @@ class TingYouApi {
                 'User-Agent': 'TingYou-Android/1.0',
                 'x-listening-timezone': 'Asia/Shanghai',
               },
-            ));
+            ),
+          ),
+      _backup = backup ?? TingyouWebApi();
 
   final Dio _dio;
+  final TingyouWebApi _backup;
+  static const _cloud = 'children-audio/v2';
+  DateTime? _expires;
 
   /// v2.1.2：连接级瞬时故障退避阶梯（对齐 iOS RetryConfig.transportBackoffSecs
   /// 前两档 0.5s / 1s）。冷启动恰逢 TLS 握手 / DNS / 连接复用抖动时，
@@ -60,8 +74,7 @@ class TingYouApi {
     Duration(milliseconds: 1000),
   ];
 
-  /// 仅连接层瞬时故障重试；HTTP 4xx/5xx（badResponse）与取消不重试，
-  /// 与 iOS ApiClient.execute 的「状态码判定在 catch 之外」口径一致。
+  /// 只重试连接层故障与临时网关错误。
   static bool _isRetryableDioError(DioException e) {
     switch (e.type) {
       case DioExceptionType.connectionTimeout:
@@ -84,8 +97,14 @@ class TingYouApi {
 
   /// 端点候选顺序：会话内已验证可用的优先，其后按配置（主域 → fallback）。
   List<String> get _orderedBases {
-    final all = SourceConfigStore.current.bases;
-    final pref = _preferredBase;
+    // 旧配置可能仍含已停用的域名，不能把它的 HTML 首页当成 JSON。
+    final all = SourceConfigStore.current.bases
+        .where((b) => b != 'https://tingyou.fm/listening-api/')
+        .toList();
+    all.add(_cloud);
+    final pref = _expires?.isAfter(DateTime.now()) == true
+        ? _preferredBase
+        : null;
     if (pref != null && all.contains(pref)) {
       return <String>[pref, ...all.where((b) => b != pref)];
     }
@@ -99,106 +118,154 @@ class TingYouApi {
     return h;
   }
 
-  /// 统一请求出口（v2.2.2）：逐端点尝试，每端点内部最多 2 次连接级重试（0.5s/1s）。
-  /// 成功即记入本会话优先端点；DNS/连接/TLS/502-504 失败切下一个端点。
-  Future<T> _requestWithRetry<T>(
-    Future<T> Function() request, {
-    Map<String, String> headers = const <String, String>{},
-  }) async {
-    Object? lastError;
-    for (final base in _orderedBases) {
-      _dio.options.baseUrl = base;
-      _dio.options.headers.addAll(_mergedHeaders(headers));
-      for (var attempt = 0; attempt <= _retryBackoffs.length; attempt++) {
-        try {
-          final result = await request();
-          _preferredBase = base;
-          return result;
-        } on DioException catch (e) {
-          final canRetry = _isRetryableDioError(e);
-          if (!canRetry || attempt >= _retryBackoffs.length) {
-            lastError = e;
-            break; // 该端点重试耗尽，切下一个端点
-          }
-          await Future<void>.delayed(_retryBackoffs[attempt]);
-        }
-      }
-    }
-    if (lastError is DioException) {
-      throw ApiException('听友 请求失败：${lastError.message ?? lastError.type.name}');
-    }
-    throw ApiException('听友 请求失败：重试耗尽');
-  }
-
-  Future<Map<String, dynamic>> _get(
+  // 每条线路只尝试一次，两个端点都遇到瞬时故障后再退避重试。
+  // 检测使用独立的总时限，避免离开页面后仍持续请求。
+  Future<Map<String, dynamic>> _requestWithRetry(
     String path, {
     Map<String, dynamic>? query,
-  }) async {
-    // 听友FM 正常响应都带 detail:"成功"；与 iOS 一致仅以 HTTP 状态码判断成败。
-    final res = await _requestWithRetry(
-      () => _dio.get<dynamic>(path, queryParameters: query),
-    );
-    return asMap(res.data);
-  }
-
-  Future<Map<String, dynamic>> _postJson(
-    String path, {
     Map<String, dynamic>? body,
+    bool form = false,
+    bool fresh = false,
+    CancelToken? probeToken,
   }) async {
-    final res = await _requestWithRetry(
-      () => _dio.post<dynamic>(path, data: body),
-    );
-    return asMap(res.data);
-  }
-
-  Future<Map<String, dynamic>> _postForm(
-    String path, {
-    Map<String, String>? fields,
-  }) async {
-    final res = await _requestWithRetry(
-      () => _dio.post<dynamic>(
-        path,
-        data: fields,
-        options: Options(contentType: Headers.formUrlEncodedContentType),
-      ),
-    );
-    return asMap(res.data);
+    final routes = _orderedBases;
+    for (var attempt = 0; attempt <= _retryBackoffs.length; attempt++) {
+      final base = routes[attempt % routes.length];
+      final cloud = base == _cloud;
+      if (attempt >= routes.length) {
+        if (probeToken != null) break;
+        await Future<void>.delayed(_retryBackoffs[attempt - 1]);
+      }
+      if (probeToken?.isCancelled == true) break;
+      final cancel = probeToken ?? CancelToken();
+      final deadline = probeToken == null
+          ? Timer(
+              Duration(seconds: cloud ? 9 : 6),
+              () => cancel.cancel('timeout'),
+            )
+          : null;
+      try {
+        final options = Options(
+          method: body == null ? 'GET' : 'POST',
+          contentType: form ? Headers.formUrlEncodedContentType : null,
+          headers: cloud
+              ? null
+              : _mergedHeaders({if (fresh) 'Cache-Control': 'no-cache'}),
+          connectTimeout: Duration(milliseconds: cloud ? 3600 : 2200),
+          receiveTimeout: Duration(seconds: cloud ? 7 : 4),
+          followRedirects: false,
+        );
+        final Map<String, dynamic> data;
+        if (cloud) {
+          data = await _backup.native(path, query, body, options, cancel);
+        } else {
+          final result = await _dio.request<dynamic>(
+            '$base$path',
+            queryParameters: query,
+            data: body,
+            cancelToken: cancel,
+            options: options,
+          );
+          data = asMap(result.data);
+        }
+        if (data.isEmpty) continue;
+        if (path.startsWith('chapters/')) {
+          if (data['available'] == false) throw ApiException('本书暂不可用');
+          if (asInt(data['id']) != int.parse(path.split('/').last)) continue;
+          final rows = asList(data['chapters']);
+          if (rows.isEmpty ||
+              rows.any(
+                (e) =>
+                    asInt(asMap(e)['index']) < 1 || asInt(asMap(e)['id']) < 1,
+              )) {
+            continue;
+          }
+        }
+        if (path == 'rank' &&
+            (data['items'] is! List ||
+                (probeToken != null && asList(data['items']).isEmpty))) {
+          continue;
+        }
+        if (path == 'search' && data['results'] is! List) continue;
+        if (path == 'category' && data['data'] is! List) continue;
+        if (path.startsWith('album/') &&
+            asInt(data['id']) != int.parse(path.split('/').last)) {
+          continue;
+        }
+        if (path == 'play' &&
+            asString(data['play_url'] ?? data['playUrl']) == null) {
+          throw ApiException('听友未返回播放地址');
+        }
+        if (_preferredBase != base ||
+            _expires?.isAfter(DateTime.now()) != true) {
+          _preferredBase = base;
+          _expires = DateTime.now().add(const Duration(minutes: 5));
+        }
+        return data;
+      } on DioException catch (e) {
+        if (probeToken?.isCancelled == true) break;
+        if (e.type == DioExceptionType.cancel && deadline?.isActive == false) {
+          continue;
+        }
+        if (!_isRetryableDioError(e)) {
+          if (e.response?.statusCode == 404 ||
+              e.type == DioExceptionType.badCertificate) {
+            continue;
+          }
+          throw ApiException('听友请求未成功，请稍后重试');
+        }
+      } finally {
+        deadline?.cancel();
+      }
+    }
+    throw TingyouNetworkFailure();
   }
 
   AppAlbum _albumFromDto(Map<String, dynamic> m) => AppAlbum(
-        albumId: asInt(m['id']),
-        title: asString(m['title']) ?? '',
-        author: asString(m['author']),
-        teller: asString(m['teller']),
-        // 服务端实际返回 snake_case；保留 camelCase 兼容以便测试桩/未来改版不失效。
-        coverUrl: asString(m['cover_url']) ?? asString(m['coverUrl']),
-        intro: asString(m['intro']) ?? asString(m['description']) ?? asString(m['synopsis']),
-        chapterCount: m['count'] == null ? null : asInt(m['count']),
-        playCount: (m['play_count'] ?? m['playCount']) == null
-            ? null
-            : asInt(m['play_count'] ?? m['playCount']),
-        updatedAt: int.tryParse('${m["updated_at"]??m["updatedAt"]}')??DateTime.tryParse('${m["updated_at"]??m["updatedAt"]}')?.millisecondsSinceEpoch,
-        status: m['status'] == null ? null : asInt(m['status']),
-        available: m['available'] as bool?,
-        source: SourceRegistry.tingyou,
-      );
+    albumId: asInt(m['id']),
+    title: asString(m['title']) ?? '',
+    author: asString(m['author']),
+    teller: asString(m['teller']),
+    // 服务端实际返回 snake_case；保留 camelCase 兼容以便测试桩/未来改版不失效。
+    coverUrl: asString(m['cover_url']) ?? asString(m['coverUrl']),
+    intro:
+        asString(m['intro']) ??
+        asString(m['description']) ??
+        asString(m['synopsis']),
+    chapterCount: m['count'] == null ? null : asInt(m['count']),
+    playCount: (m['play_count'] ?? m['playCount']) == null
+        ? null
+        : asInt(m['play_count'] ?? m['playCount']),
+    updatedAt:
+        int.tryParse('${m["updated_at"] ?? m["updatedAt"]}') ??
+        DateTime.tryParse(
+          '${m["updated_at"] ?? m["updatedAt"]}',
+        )?.millisecondsSinceEpoch,
+    status: m['status'] == null ? null : asInt(m['status']),
+    available: m['available'] as bool?,
+    source: SourceRegistry.tingyou,
+  );
 
   AppChapter _chapterFromDto(Map<String, dynamic> m) => AppChapter(
-        chapterId: asInt(m['id']),
-        index: asInt(m['index']),
-        title: asString(m['title']) ?? '',
-        durationSec: m['duration'] == null ? null : asInt(m['duration']),
-      );
+    chapterId: asInt(m['id']),
+    index: asInt(m['index']),
+    title: asString(m['title']) ?? '',
+    durationSec: m['duration'] == null ? null : asInt(m['duration']),
+  );
 
   Future<({List<AppAlbum> items, bool hasMore})> rank({
     required String section,
     int page = 1,
+    CancelToken? probeToken,
   }) async {
-    final body = await _get('rank', query: {'section': section, 'page': page});
-    final items = asList(body['items'])
-        .whereType<Map>()
-        .map((e) => _albumFromDto(asMap(e)))
-        .toList();
+    final body = await _requestWithRetry(
+      'rank',
+      probeToken: probeToken,
+      query: {'section': section, 'page': page},
+    );
+    final items = asList(
+      body['items'],
+    ).whereType<Map>().map((e) => _albumFromDto(asMap(e))).toList();
     return (items: items, hasMore: _hasMore(body));
   }
 
@@ -217,11 +284,10 @@ class TingYouApi {
       query['type'] = typeId;
       query['type_id'] = typeId;
     }
-    final body = await _get('category', query: query);
-    final items = asList(body['data'])
-        .whereType<Map>()
-        .map((e) => _albumFromDto(asMap(e)))
-        .toList();
+    final body = await _requestWithRetry('category', query: query);
+    final items = asList(
+      body['data'],
+    ).whereType<Map>().map((e) => _albumFromDto(asMap(e))).toList();
     final p = asInt(body['page'], 1);
     final pages = asInt(body['pages'], 1);
     return (items: items, hasMore: p < pages);
@@ -231,12 +297,13 @@ class TingYouApi {
     required String keyword,
     int page = 1,
   }) async {
-    final body =
-        await _postJson('search', body: {'keyword': keyword, 'page': page});
-    final items = asList(body['results'])
-        .whereType<Map>()
-        .map((e) => _albumFromDto(asMap(e)))
-        .toList();
+    final body = await _requestWithRetry(
+      'search',
+      body: {'keyword': keyword, 'page': page},
+    );
+    final items = asList(
+      body['results'],
+    ).whereType<Map>().map((e) => _albumFromDto(asMap(e))).toList();
     return (items: items, hasMore: _hasMore(body));
   }
 
@@ -244,23 +311,72 @@ class TingYouApi {
       body['has_more'] == true || body['hasMore'] == true;
 
   Future<AppAlbum> detail(int albumId) async {
-    final body = await _get('album/$albumId');
+    final body = await _requestWithRetry('album/$albumId');
     return _albumFromDto(body);
   }
 
-  Future<List<AppChapter>> chapters(int albumId) async {
-    final body = await _get('chapters/$albumId');
-    return asList(body['chapters'])
-        .whereType<Map>()
-        .map((e) => _chapterFromDto(asMap(e)))
-        .toList();
+  Future<List<AppChapter>> chapters(
+    int albumId, {
+    bool fresh = false,
+    CancelToken? probeToken,
+  }) async {
+    final body = await _requestWithRetry(
+      'chapters/$albumId',
+      fresh: fresh,
+      probeToken: probeToken,
+    );
+    return asList(
+      body['chapters'],
+    ).whereType<Map>().map((e) => _chapterFromDto(asMap(e))).toList();
+  }
+
+  /// 以可用专辑的真实目录作为判断依据。小目录优先，避免大部头拖慢检测。
+  Future<void> probe() async {
+    final token = CancelToken();
+    final timeout = Timer(
+      const Duration(seconds: 12),
+      () => token.cancel('timeout'),
+    );
+    try {
+      final books =
+          (await rank(section: 'recommend', probeToken: token)).items
+              .where(
+                (a) =>
+                    a.albumId > 0 &&
+                    a.available != false &&
+                    a.chapterCount != 0,
+              )
+              .toList()
+            ..sort(
+              (a, b) => (a.chapterCount ?? 999999).compareTo(
+                b.chapterCount ?? 999999,
+              ),
+            );
+      for (final book in books.take(2)) {
+        try {
+          if ((await chapters(
+            book.albumId,
+            fresh: true,
+            probeToken: token,
+          )).isNotEmpty) {
+            return;
+          }
+        } on ApiException {
+          continue;
+        }
+      }
+      throw ApiException('听友未返回可用目录');
+    } finally {
+      timeout.cancel();
+    }
   }
 
   Future<String> playUrl(int albumId, int chapterIdx) async {
-    final body = await _postForm('play', fields: {
-      'album_id': '$albumId',
-      'chapter_idx': '$chapterIdx',
-    });
+    final body = await _requestWithRetry(
+      'play',
+      form: true,
+      body: {'album_id': '$albumId', 'chapter_idx': '$chapterIdx'},
+    );
     final url = asString(body['play_url']) ?? asString(body['playUrl']);
     if (url == null || url.isEmpty) {
       throw ApiException('听友 未返回播放地址');

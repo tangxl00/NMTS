@@ -1,0 +1,137 @@
+import 'package:dio/dio.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tingyou/ios_style/tingyou_api.dart';
+import 'package:tingyou/ios_style/tingyou_web_api.dart';
+
+Dio route(dynamic Function(RequestOptions) handler) {
+  final dio = Dio(
+    BaseOptions(baseUrl: 'https://gateway.invalid/children-audio'),
+  );
+  dio.interceptors.add(
+    InterceptorsWrapper(
+      onRequest: (request, action) {
+        final data = handler(request);
+        if (data is DioExceptionType) {
+          action.reject(DioException(requestOptions: request, type: data));
+        } else {
+          action.resolve(
+            Response<dynamic>(
+              requestOptions: request,
+              data: data,
+              statusCode: 200,
+            ),
+          );
+        }
+      },
+    ),
+  );
+  return dio;
+}
+
+Map<String, dynamic> chapters(int id) => {
+  'id': id,
+  'available': true,
+  'chapters': [
+    {'id': 98294, 'index': 1, 'duration': 42, 'title': '第一回'},
+  ],
+};
+void main() {
+  test('主站失败立刻使用云端，保留原始 ID 与一基序号', () async {
+    var direct = 0;
+    final seen = <String>[];
+    final client = TingYouApi(
+      dio: route((r) {
+        direct++;
+        return DioExceptionType.connectionTimeout;
+      }),
+      backup: TingyouWebApi(
+        dio: route((r) {
+          seen.add(r.uri.path);
+          expect(r.followRedirects, isFalse);
+          if (r.uri.path.endsWith('/rank')) {
+            return {
+              'items': [
+                {'id': 77, 'title': '示例', 'count': 1},
+              ],
+            };
+          }
+          if (r.uri.path.endsWith('/play')) {
+            expect(r.data, {'album_id': '77', 'chapter_idx': '1'});
+            expect(r.contentType, Headers.formUrlEncodedContentType);
+            return {'play_url': 'https://media.invalid/one'};
+          }
+          return chapters(77);
+        }),
+      ),
+    );
+    await client.probe();
+    final row = (await client.chapters(77)).single;
+    expect([row.chapterId, row.index, row.durationSec], [98294, 1, 42]);
+    expect(await client.playUrl(77, row.index), 'https://media.invalid/one');
+    expect(direct, 1);
+    expect(seen, [
+      '/children-audio/v2/rank',
+      '/children-audio/v2/chapters/77',
+      '/children-audio/v2/chapters/77',
+      '/children-audio/v2/play',
+    ]);
+  });
+  test('主站正常时不调用云端，不把鉴权头发送到官网', () async {
+    final api = TingYouApi(
+      dio: route((r) {
+        expect(r.headers.containsKey('X-API-Key'), isFalse);
+        expect(r.headers['x-listening-timezone'], 'Asia/Shanghai');
+        return chapters(77);
+      }),
+      backup: TingyouWebApi(dio: route((_) => fail('unexpected'))),
+    );
+    expect((await api.chapters(77)).single.chapterId, 98294);
+  });
+  test('只有榜单可用时检测失败，空目录及串书不能通过', () async {
+    final api = TingYouApi(
+      dio: route(
+        (r) => r.uri.path.endsWith('/rank')
+            ? {
+                'items': [
+                  {'id': 1, 'title': '甲'},
+                ],
+              }
+            : {'id': 1, 'chapters': []},
+      ),
+      backup: TingyouWebApi(dio: route((_) => chapters(2))),
+    );
+    await expectLater(api.probe(), throwsA(isA<ApiException>()));
+  });
+  test('首本已下架时换一本检测，不用备用线路覆盖下架标记', () async {
+    final api = TingYouApi(
+      dio: route((r) {
+        if (r.uri.path.endsWith('/rank')) {
+          return {
+            'items': [
+              {'id': 1, 'count': 1},
+              {'id': 2, 'count': 2},
+            ],
+          };
+        }
+        if (r.uri.path.endsWith('/1')) return {'available': false};
+        return chapters(2);
+      }),
+      backup: TingyouWebApi(dio: route((_) => fail('unexpected'))),
+    );
+    await api.probe();
+  });
+  test('备用线路临时失效后能切回主站', () async {
+    var online = false;
+    final api = TingYouApi(
+      dio: route((r) => online ? chapters(2) : '<html></html>'),
+      backup: TingyouWebApi(
+        dio: route(
+          (r) => online ? DioExceptionType.connectionError : chapters(1),
+        ),
+      ),
+    );
+    expect((await api.chapters(1)).single.index, 1);
+    online = true;
+    expect((await api.chapters(2)).single.index, 1);
+  });
+}

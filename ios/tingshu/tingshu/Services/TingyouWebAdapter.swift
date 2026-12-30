@@ -76,6 +76,24 @@ enum TingyouWebAdapter {
         return data
     }
 
+    // 原生线路保留完整 DTO，包含章节 ID、1 起始的序号和上下架状态。
+    // 仅固定的应用网关收到这个请求头，禁止带着它跟随跳转。
+    static func nativeRequest(path: String, queries: [String: String]) throws -> URLRequest {
+        guard path.range(of: #"^(rank|category|search|play|filters|(album|chapters)/[0-9]+)$"#,
+                         options: .regularExpression) != nil,
+              var parts = URLComponents(string: base + "/v2/" + path) else {
+            throw URLError(.badURL)
+        }
+        if !queries.isEmpty {
+            parts.queryItems = queries.map { URLQueryItem(name: $0.key, value: $0.value) }
+        }
+        guard let url = parts.url else { throw URLError(.badURL) }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
+        request.setValue(apiKey, forHTTPHeaderField: "X-API-Key")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        return request
+    }
+
     // MARK: - 映射
 
     static func album(_ d: AlbumDTO, sourceOverride: String? = nil) -> Album {

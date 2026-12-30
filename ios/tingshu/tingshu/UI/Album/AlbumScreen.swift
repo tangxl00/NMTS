@@ -16,6 +16,7 @@ struct AlbumScreen: View {
     @State private var chapters: [Chapter] = []
     @State private var isLoading = true
     @State private var loadError: String?
+    @State private var showLastDirectory = false
     /// build 36 · 反馈 6：章节列表加载完成后是否已自动定位过（只定位一次，切章不抢滚动）
     @State private var didScrollToCurrent = false
     /// build 54：打开本书的历史定位结论（nil = 无历史，需求 d 行为不变）
@@ -128,6 +129,10 @@ struct AlbumScreen: View {
                 } else if let loadError {
                     Text(loadError).font(.footnote).foregroundStyle(.secondary)
                 } else {
+                    if showLastDirectory {
+                        Text("刷新失败，保留上次加载的目录。可下拉重试。")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
                     // UI 增强：目录头「已听 N / 共 M 章」+ 正序/倒序切换（abts 同款交互）
                     HStack(spacing: 8) {
                         Text("目录（\(chapters.count) 章）")
@@ -395,6 +400,7 @@ struct AlbumScreen: View {
         guard let router = container?.sourceRouter else { return }
         isLoading = true
         loadError = nil
+        showLastDirectory = false
         do {
             chapters = try await router.chapters(
                 src: album.source,
@@ -408,6 +414,8 @@ struct AlbumScreen: View {
                 UserDefaults.standard.set(0, forKey: "new_"+album.listeningKey)
                 ListeningLibrary.shared.revision += 1
             }
+        } catch is TingyouNetworkFailure where !chapters.isEmpty {
+            showLastDirectory = true
         } catch let error as PaidChapterException {
             loadError = "该专辑为付费内容，已拦截"
         } catch let urlError as URLError where urlError.code == .cancelled {

@@ -61,7 +61,7 @@ final class LaunchAndUpdateTests: XCTestCase {
         XCTAssertTrue(splash.contains("static const _minTicks = 16"), "0.8s 最小展示")
         XCTAssertTrue(splash.contains("Duration(milliseconds: 50)"))
         XCTAssertTrue(splash.contains("_preloadDone"), "预热完成就绪信号")
-        XCTAssertTrue(splash.contains("_tick >= _minTicks && _preloadDone"), "预热完成即提前结束")
+        XCTAssertTrue(splash.contains("tick >= _minTicks && _preloadDone"), "预热完成即提前结束")
         XCTAssertTrue(splash.contains("_warm(router, SourceRegistry.ytysxs, 'yanqing')"))
         XCTAssertTrue(splash.contains("if (_done) return widget.child;"))
 

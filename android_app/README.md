@@ -141,8 +141,7 @@ Flutter · Android · 永久免费 · 开源
 ```bash
 # 环境：Flutter 3.38.x（Dart 3.10+）、JDK 17、Android SDK
 flutter pub get
-flutter build apk --release            # 通用包
-flutter build apk --release --split-per-abi   # 按架构分包（体积更小）
+flutter build apk --release --target-platform android-arm64 --split-per-abi   # 仅生成 ARM64 安装包
 # 产物：build/app/outputs/flutter-apk/
 ```
 
