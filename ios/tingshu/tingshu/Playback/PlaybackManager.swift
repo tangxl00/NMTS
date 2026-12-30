@@ -665,6 +665,19 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
     /// 「数据在缓慢到达」延长观察（不掐可恢复的缓冲），否则按挂起处理。
     private var watchdogByteBaseline: Int64 = 0
     private var watchdogExtensions = 0
+    /// 一次 B站起播共用总预算；镜像重建和缓慢来流都不能重置它。
+    static let chapterStartupTimeoutMs: Int64 = 80_000
+    var startupClockMsProvider: () -> Int64 = {
+        Int64(DispatchTime.now().uptimeNanoseconds / 1_000_000)
+    }
+    private var chapterStartupStartedAtMs: Int64?
+    /// 与 AVPlayer 是否已经就绪分开：加载中按播放/暂停也必须保留用户意图。
+    private(set) var playbackRequested = false
+    private var chapterStartupTerminated = false
+    /// loaderLock 保护装载代次和活动 loader；切章、镜像重建均淘汰上一条目的解析。
+    private var chapterLoadGeneration: UInt64 = 0
+    private var activeResourceLoaderID: ObjectIdentifier?
+    private var acceptedResolveGeneration: UInt64?
 
     /// v1.4.3 · P0（取证 A）+ build 33 · P0-2：B站 CDN 代理取流专用 session——
     /// 带 Referer/UA（B站 CDN 实测裸请求一律 403）；证书固定 fail-closed
@@ -1230,6 +1243,19 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
                                     keepMirrorChain: Bool = false, silentWrite: Bool = false) {
         guard !autoPlay || !playbackBlocked else { return }
         guard currentChapterIdx < currentChapters.count else { return }
+        playbackRequested = autoPlay
+        if !autoPlay { isPlaying = false }
+        loaderLock.lock()
+        if keepMirrorChain && chapterStartupTerminated {
+            loaderLock.unlock()
+            return
+        }
+        if !keepMirrorChain { chapterStartupTerminated = false }
+        chapterLoadGeneration &+= 1
+        let loadGeneration = chapterLoadGeneration
+        activeResourceLoaderID = nil
+        acceptedResolveGeneration = nil
+        loaderLock.unlock()
         // build 59 · P1-1：重载次数计数（测试接缝，见 `chapterLoadCountForTesting`）。
         chapterLoadCountStorage += 1
         // build 57 · 复检 P2-2：记下本次装载的目标起播位置（早退分支同样生效），
@@ -1272,6 +1298,9 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
         proxyStreamDelegate?.resetForwardedBytes()
         watchdogByteBaseline = 0
         watchdogExtensions = 0
+        if !keepMirrorChain || chapterStartupStartedAtMs == nil {
+            chapterStartupStartedAtMs = startupClockMsProvider()
+        }
         if !keepMirrorChain {
             mirrorLock.lock()
             mirrorCandidates = []
@@ -1337,10 +1366,15 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
         let cachedFile = ChapterAudioCache.shared.cachedFileURL(forKey: uri)
         let asset = AVURLAsset(url: cachedFile ?? url)
         if cachedFile == nil {
+            loaderLock.lock()
+            activeResourceLoaderID = ObjectIdentifier(asset.resourceLoader)
+            loaderLock.unlock()
             asset.resourceLoader.setDelegate(self, queue: .global(qos: .userInitiated))
         }
         let item = AVPlayerItem(asset: asset)
         statusObserver = item.observe(\.status, options: [.new]) { [weak self] item, _ in
+            guard self?.isCurrentPlaybackLoad(loadGeneration) == true,
+                  item === self?.player.currentItem else { return }
             if item.status == .readyToPlay {
                 // build 36 返修（r4 · 崩溃面加固）：流式/异常资源在 readyToPlay 瞬间
                 // duration 可为 indefinite（seconds = NaN）——与周期观察器同口径先验
@@ -1351,6 +1385,7 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
                 // build 45 · CI 第一轮（反馈 2a/2b）：就绪即清中间态 + 撤看门狗
                 self?.playbackWatchdog?.cancel()
                 self?.playbackWatchdog = nil
+                self?.chapterStartupStartedAtMs = nil
                 self?.isChapterLoading = false
                 // build 27（倍速加固）：条目替换后 AVFoundation 将 rate 归零——
                 // 新条目就绪时按当前 speed 与播放态重放（暂停态不起播）。
@@ -1364,6 +1399,7 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
                     self?.playbackWatchdog = nil
                     self?.isChapterLoading = false
                     Task { @MainActor [weak self] in
+                        guard self?.isCurrentPlaybackLoad(loadGeneration) == true else { return }
                         self?.playbackError = paidNotice
                     }
                     return
@@ -1421,6 +1457,7 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
                         // build 58：镜像与主选同批解析——重写条目沿用**同批时刻**，
                         // 不为它伪造「刚解析」的新鲜度（过期镜像照旧会被 TTL 判掉）。
                         self?.storeResolved(key: uri, url: next,
+                                            mirrors: self?.remainingMirrorCandidates(),
                                             resolvedAtMs: self?.resolvedWindowMs(forKey: uri))
                         // build 56 · P1-A：**不再在此直接重建**——统一走
                         // `rebuildForMirrorRetry()`（无参，生产唯一实现；抑制态
@@ -1470,6 +1507,7 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
                 }
                 let fullMessage = message + (diagnostic.isEmpty ? "" : " [诊断] " + diagnostic.joined(separator: " | "))
                 Task { @MainActor [weak self] in
+                    guard self?.isCurrentPlaybackLoad(loadGeneration) == true else { return }
                     self?.playbackError = fullMessage
                 }
             }
@@ -1515,21 +1553,24 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
         //    loadCurrentChapter 缓存命中直接服务新镜像，进度/记账干净重来），
         //    最多 mirrorRetryLimit 次；镜像耗尽仍停滞才向用户报错，文案按
         //    「零字节到达 / 中途停滞」区分标注。
-        let watchdogUri = uri
-        let watchdog = DispatchWorkItem { [weak self] in
-            self?.handleStreamWatchdogFired(uri: watchdogUri, extended: false)
-        }
-        playbackWatchdog = watchdog
-        DispatchQueue.main.asyncAfter(deadline: .now() + 20, execute: watchdog)
+        scheduleStreamWatchdog(uri: uri, extended: false)
     }
 
     /// build 48 · 需求 4：watchdog 重挂（慢速延长观察轮次共用同一闭包语义）。
-    private func scheduleStreamWatchdog(uri: String) {
+    private func scheduleStreamWatchdog(uri: String, extended: Bool = true) {
+        playbackWatchdog?.cancel()
         let watchdog = DispatchWorkItem { [weak self] in
-            self?.handleStreamWatchdogFired(uri: uri, extended: true)
+            self?.handleStreamWatchdogFired(uri: uri, extended: extended)
         }
         playbackWatchdog = watchdog
-        DispatchQueue.main.asyncAfter(deadline: .now() + 20, execute: watchdog)
+        DispatchQueue.main.asyncAfter(
+            deadline: .now() + .milliseconds(Int(startupWatchdogDelayMs())), execute: watchdog)
+    }
+
+    func startupWatchdogDelayMs() -> Int64 {
+        guard currentAlbum?.source == SourceRegistry.BILI,
+              let started = chapterStartupStartedAtMs else { return 20_000 }
+        return max(0, min(20_000, Self.chapterStartupTimeoutMs - (startupClockMsProvider() - started)))
     }
 
     /// build 48 · 需求 4：watchdog 到点的统一处理——采样代理层净转发字节，
@@ -1540,8 +1581,20 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
     /// 解析结果只会拿到同一主选），链耗尽 / 达上限才报错，文案区分两种停滞
     /// 形态并标注已切镜像次数。extended=true 仅诊断文案区分首轮 / 延长轮。
     private func handleStreamWatchdogFired(uri: String, extended: Bool) {
-        guard playbackError == nil else { return }
         let forwarded = proxyStreamDelegate?.totalForwardedBytes ?? 0
+        handleStartupWatchdog(uri: uri, extended: extended, forwardedBytes: forwarded)
+    }
+
+    /// 与计时器共用的处置入口；测试可注入已转发字节，无需请求媒体或等待真时钟。
+    func handleStartupWatchdog(uri: String, extended: Bool, forwardedBytes forwarded: Int64) {
+        guard isChapterLoading, playbackError == nil, isCurrentChapterOwnerKey(uri) else { return }
+        if currentAlbum?.source == SourceRegistry.BILI,
+           let started = chapterStartupStartedAtMs,
+           startupClockMsProvider() - started >= Self.chapterStartupTimeoutMs {
+            finishStartupWatchdog(uri: uri, message:
+                "加载超时，请重试 [诊断] B站取流超时 · 起播总等待已达 \(Self.chapterStartupTimeoutMs / 1000) 秒（含镜像切换和缓慢来流）")
+            return
+        }
         let verdict = Self.streamStallVerdict(previousBytes: watchdogByteBaseline,
                                               currentBytes: forwarded)
         let shapeText: String
@@ -1561,7 +1614,8 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
         if let next = takeNextMirrorCandidate() {
             let host = URL(string: next)?.host ?? "?"
             recordLoaderMeta("watchdog · \(extended ? "延长观察后" : "")\(shapeText)，自动切换镜像第 \(currentMirrorAttempts()) 次 → \(host)")
-            storeResolved(key: uri, url: next, resolvedAtMs: resolvedWindowMs(forKey: uri))
+            storeResolved(key: uri, url: next, mirrors: remainingMirrorCandidates(),
+                          resolvedAtMs: resolvedWindowMs(forKey: uri))
             // build 56 · P1-A：与 statusObserver 网络错误分支**同一份实现**
             //（抑制态由产品内部事实源透传，不在此重复判断）。
             rebuildForMirrorRetry()
@@ -1585,10 +1639,35 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
             diagnostic.insert("B站取证：截图反馈此段", at: 0)
         }
         let fullMessage = "加载超时，请重试 [诊断] " + diagnostic.joined(separator: " | ")
-        playbackWatchdog = nil
-        Task { @MainActor [weak self] in
-            self?.isChapterLoading = false
-            self?.playbackError = fullMessage
+        finishStartupWatchdog(uri: uri, message: fullMessage)
+    }
+
+    private func finishStartupWatchdog(uri: String, message: String) {
+        let finish = { [weak self] in
+            guard let self, self.isChapterLoading, self.isCurrentChapterOwnerKey(uri) else { return }
+            self.playbackWatchdog?.cancel()
+            self.playbackWatchdog = nil
+            self.prefetchTask?.cancel()
+            self.playbackRequested = false
+            self.isChapterLoading = false
+            self.isPlaying = false
+            self.player.pause()
+            self.statusObserver = nil
+            self.loaderLock.lock()
+            self.chapterStartupTerminated = true
+            self.chapterLoadGeneration &+= 1
+            self.activeResourceLoaderID = nil
+            let pending = Array(self.loaderTasks.values)
+            self.loaderTasks.removeAll()
+            self.loaderLock.unlock()
+            for task in pending { task.cancel() }
+            self.player.replaceCurrentItem(with: nil)
+            self.playbackError = message
+        }
+        if Thread.isMainThread {
+            finish()
+        } else {
+            DispatchQueue.main.async(execute: finish)
         }
     }
 
@@ -1602,6 +1681,12 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
         }
         mirrorAttempts += 1
         return mirrorCandidates.removeFirst()
+    }
+
+    private func remainingMirrorCandidates() -> [String] {
+        mirrorLock.lock()
+        defer { mirrorLock.unlock() }
+        return mirrorCandidates
     }
 
     /// build 56 · P1-A（复检）：**镜像重试的唯一重建入口**——网络错误分支
@@ -1625,7 +1710,7 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
     /// （保持原「分支后立即 return、看门狗不再走链路耗尽文案」的时序），否则切主队列。
     func rebuildForMirrorRetry() {
         let rebuild = { [weak self] in
-            guard let self else { return }
+            guard let self, !self.isStartupTerminated() else { return }
             // build 57 · 复检 P2-2：重建保留播放位置，但位置来源按抑制态分——
             // 抑制态沿用本次装载的目标历史位置（applyPlan 语义不变），
             // 非抑制态用实时位置续播（不再退回章首）。判定收在纯函数里，
@@ -1634,7 +1719,7 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
                 suppressed: self.historyWriteSuppressed,
                 livePositionMs: self.currentPositionMs,
                 launchStartPosMs: self.launchStartPosMs)
-            self.loadCurrentChapter(startPosMs: resumeMs, autoPlay: true, keepMirrorChain: true,
+            self.loadCurrentChapter(startPosMs: resumeMs, autoPlay: self.playbackRequested, keepMirrorChain: true,
                                     silentWrite: self.historyWriteSuppressed)
         }
         if Thread.isMainThread {
@@ -1661,6 +1746,7 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
     /// 生产 `.failed` 分支的唯一判据。`item === player.currentItem` 的守卫留在调用点
     /// （它与"这条错误怎么处理"无关，是"这条失败还算不算当前条目"）。
     func mirrorRetryDecision(for error: Error) -> MirrorRetryDecision {
+        guard !isStartupTerminated() else { return .notRetryable }
         guard Self.isMirrorRetryableNetworkError(error) else { return .notRetryable }
         if let next = takeNextMirrorCandidate() {
             return .retry(next: next, attempt: currentMirrorAttempts())
@@ -1715,6 +1801,53 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
 
     // MARK: - AVAssetResourceLoaderDelegate（P0-1 真实解析）
 
+    var chapterLoadGenerationForTesting: UInt64 {
+        loaderLock.lock()
+        defer { loaderLock.unlock() }
+        return chapterLoadGeneration
+    }
+
+    private func isCurrentPlaybackLoad(_ generation: UInt64) -> Bool {
+        loaderLock.lock()
+        defer { loaderLock.unlock() }
+        return chapterLoadGeneration == generation && !chapterStartupTerminated
+    }
+
+    private func isStartupTerminated() -> Bool {
+        loaderLock.lock()
+        defer { loaderLock.unlock() }
+        return chapterStartupTerminated
+    }
+
+    private func generation(for resourceLoader: AVAssetResourceLoader) -> UInt64? {
+        loaderLock.lock()
+        defer { loaderLock.unlock() }
+        guard activeResourceLoaderID == ObjectIdentifier(resourceLoader),
+              !chapterStartupTerminated else { return nil }
+        return chapterLoadGeneration
+    }
+
+    private func prepareCachedPlaybackServe(forKey key: String, generation: UInt64) -> String? {
+        loaderLock.lock()
+        defer { loaderLock.unlock() }
+        guard chapterLoadGeneration == generation, !chapterStartupTerminated else { return nil }
+        return prepareCachedServe(forKey: key)
+    }
+
+    /// 解析返回与切章共用 loaderLock，旧章/旧装载结果不得覆盖当前链或新缓存。
+    /// 同一条目的信息/Range请求若同时解析，只接受第一份，随后复用已选地址。
+    func acceptResolvedPlayback(playUrls: [String], ownerKey: String, generation: UInt64) -> String? {
+        loaderLock.lock()
+        defer { loaderLock.unlock() }
+        guard chapterLoadGeneration == generation, !chapterStartupTerminated,
+              let playUrl = playUrls.first, !playUrl.isEmpty else { return nil }
+        if acceptedResolveGeneration == generation { return resolvedPlayUrl(forKey: ownerKey) }
+        storeResolved(key: ownerKey, url: playUrl, mirrors: Array(playUrls.dropFirst()))
+        storeMirrorChain(Array(playUrls.dropFirst()))
+        acceptedResolveGeneration = generation
+        return playUrl
+    }
+
     func resourceLoader(
         _ resourceLoader: AVAssetResourceLoader,
         shouldWaitForLoadingOfRequestedResource loadingRequest: AVAssetResourceLoadingRequest
@@ -1724,6 +1857,7 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
               let parsed = PlayUri.parse(url.absoluteString) else {
             return false // 非本 scheme 的请求不拦截
         }
+        guard let loadGeneration = generation(for: resourceLoader) else { return false }
         // 增强 5.3：预取命中 → 直接服务，省一次网络解析（切章零等待）。
         // v1.4.3 · P0：命中后不总是 redirect——按直链域名分流（代理 / redirect），
         // B站 CDN 必须代理（裸请求 403，见 ProxiedCdnHosts 注释）。
@@ -1731,7 +1865,7 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
         // `resolvedPlayUrl` 返回 nil 并清除条目，落到下面的现解析分支。
         // build 58 · 修复 3：命中时补装镜像链（原先命中即服务、跳过
         // storeMirrorChain，切章失败无镜像可换）。
-        if let cached = prepareCachedServe(forKey: url.absoluteString) {
+        if let cached = prepareCachedPlaybackServe(forKey: url.absoluteString, generation: loadGeneration) {
             return serveResolved(LoadingRequestBox(request: loadingRequest), playUrl: cached,
                                  ownerKey: url.absoluteString)
         }
@@ -1756,16 +1890,16 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
                     src: parsed.src, albumId: parsed.albumId, chapterIdx: parsed.chapterIdx,
                     detailPath: self?.currentAlbum?.detailPath,
                     chapterId: self?.currentChapters.first(where: { $0.index == parsed.chapterIdx })?.chapterId)
-                guard let playUrl = playUrls.first, !playUrl.isEmpty else {
-                    throw URLError(.badServerResponse)
-                }
                 // 解析结果顺手入缓存（同一章 seek/重开不再重复解析）
                 // build 58 · 修复 3：剩余候选镜像**随条目一起入缓存**——缓存命中
                 // 时（`restoreMirrorChainFromCache`）才装得出镜像链。此前只存直链，
                 // 命中路径无链可补。
-                self?.storeResolved(key: cacheKey, url: playUrl,
-                                    mirrors: Array(playUrls.dropFirst()))
-                self?.storeMirrorChain(Array(playUrls.dropFirst()))
+                guard let playUrl = self?.acceptResolvedPlayback(
+                    playUrls: playUrls, ownerKey: cacheKey, generation: loadGeneration) else {
+                    box.request.finishLoading(with: URLError(.cancelled))
+                    self?.removeLoaderTask(seq)
+                    return
+                }
                 // build 46 · 反馈 1 增强：resolve 出的直链域名入元信息槽——
                 // 失败诊断可见「resolve 到了哪个域」（cn-sh-cc-*/upos-*/akamaized）。
                 if let host = URL(string: playUrl)?.host {
@@ -1777,6 +1911,11 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
                     box.request.finishLoading(with: URLError(.badURL))
                 }
             } catch let paid as QingtingAdapter.PaidError {
+                guard self?.isCurrentPlaybackLoad(loadGeneration) == true else {
+                    box.request.finishLoading(with: URLError(.cancelled))
+                    self?.removeLoaderTask(seq)
+                    return
+                }
                 // v2.1.7 · 付费章节提示修正：PaidError 不交给 AVPlayer——它会被
                 // 改写为 AVFoundationErrorDomain -11800，用户看到误导性「播放失败」
                 // 而非「请在蜻蜓FM App 内收听」。直接置人话提示，并记录专用槽供
@@ -1784,15 +1923,22 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
                 let notice = paid.localizedDescription
                 self?.recordPaidError(notice)
                 Task { @MainActor [weak self] in
+                    guard self?.isCurrentPlaybackLoad(loadGeneration) == true else { return }
                     self?.playbackError = notice
                 }
                 box.request.finishLoading(with: URLError(.cancelled))
             } catch let gw as GatewayError {
+                guard self?.isCurrentPlaybackLoad(loadGeneration) == true else {
+                    box.request.finishLoading(with: URLError(.cancelled))
+                    self?.removeLoaderTask(seq)
+                    return
+                }
                 // v2.2.7 · 网关授权错误（无授权码/已过期）同样不能交给 AVPlayer，
                 // 否则也被改写成 -11800。透传人话，引导去建议反馈重新粘贴授权码。
                 let notice = gw.localizedDescription
                 self?.recordPaidError(notice)
                 Task { @MainActor [weak self] in
+                    guard self?.isCurrentPlaybackLoad(loadGeneration) == true else { return }
                     self?.playbackError = notice
                 }
                 box.request.finishLoading(with: URLError(.cancelled))
@@ -1800,6 +1946,11 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
                 // build 45 · 反馈 1a（错误透传）：resolve 阶段失败原文先入记录槽
                 //（HTTP 状态/NSURLError 原文 + 阶段标记），供 statusObserver .failed
                 // 组合输出——否则 AVFoundation 会把它吞成黑盒 Cannot Open。
+                guard self?.isCurrentPlaybackLoad(loadGeneration) == true else {
+                    box.request.finishLoading(with: URLError(.cancelled))
+                    self?.removeLoaderTask(seq)
+                    return
+                }
                 let ns = error as NSError
                 self?.recordLoaderFailure("resolve · 解析失败 \(ns.domain) \(ns.code)：\(ns.localizedDescription)")
                 box.request.finishLoading(with: error)
@@ -2085,6 +2236,11 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
 
     func play() {
         guard !playbackBlocked else { return }
+        if isStartupTerminated() {
+            retryCurrentChapter()
+            return
+        }
+        playbackRequested = true
         // v2.4.6：匿名音源使用分布（起播记 source，不上报章节/内容）。
         if let source = currentAlbum?.source, !source.isEmpty {
             UsageTracker.shared.recordSourcePlay(source)
@@ -2106,6 +2262,7 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
     }
 
     func pause() {
+        playbackRequested = false
         if isPlaying { lastPause = Int64(Date().timeIntervalSince1970 * 1000) }
         player.pause()
         isPlaying = false
@@ -2176,6 +2333,7 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
     }
 
     private func onChapterFinished() {
+        guard !isStartupTerminated() else { return }
         if !historyWriteSuppressed, let album = currentAlbum, currentChapters.indices.contains(currentChapterIdx) {
             ListeningLibrary.shared.finish(currentChapters[currentChapterIdx].chapterId, in: album.listeningKey)
         }
@@ -2197,6 +2355,7 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
             nextChapter()
         case .stop:
             // 到尾即停（保持章节不动，用户可手动续播）
+            playbackRequested = false
             isPlaying = false
             // 位置与落库值保持单一来源：章已播完 → 当前位置就是章尾（进度条 100%）。
             if durationMs > 0 { currentPositionMs = durationMs }
@@ -2460,7 +2619,7 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
     /// 语义保护：只读缓存 + 只动镜像链状态，不改 `historyWriteSuppressed`、不写历史。
     func prepareCachedServe(forKey key: String) -> String? {
         guard let cached = resolvedPlayUrl(forKey: key) else { return nil }
-        restoreMirrorChainFromCache(forKey: key)
+        restoreMirrorChainFromCache(forKey: key, excluding: cached)
         return cached
     }
 
@@ -2523,7 +2682,7 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
     /// 闭包里，整体投递到主线程（与 `rebuildForMirrorRetry()` 同一套主线程适配）。
     func requestForbiddenSelfHeal(ownerKey: String, sourceHost: String?) {
         let heal: () -> Void = { [weak self] in
-            guard let self else { return }
+            guard let self, !self.isStartupTerminated() else { return }
             // ① 防风暴：本轮该 key 已自愈过 → 终局，不再重复请求 playurl。
             self.resolveLock.lock()
             let alreadyHealed = self.forbiddenSelfHealKeys.contains(ownerKey)
@@ -2626,7 +2785,7 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
     }
 
     /// build 58 · 修复 3：缓存命中路径的**镜像链补装**——从 `resolvedMirrorChains`
-    /// 取出同一次解析得到的剩余候选，装进 `mirrorCandidates`（并清零切换次数）。
+    /// 取出同一次解析得到的剩余候选，仅在本轮尚未装链时补装。
     ///
     /// 为什么必须补：`serveResolved` 的缓存命中分支（`resourceLoader` 首行命中）
     /// 直接服务缓存直链，原先**跳过** `storeMirrorChain`——于是「缓存命中的这一章」
@@ -2637,13 +2796,19 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
     ///
     /// 语义保护：本函数只动 `mirrorCandidates` / `mirrorAttempts`，不触碰
     /// `historyWriteSuppressed`、不写历史——静默装载下「零历史写入」不受影响。
-    private func restoreMirrorChainFromCache(forKey key: String) {
+    private func restoreMirrorChainFromCache(forKey key: String, excluding currentURL: String) {
         resolveLock.lock()
         let chain = resolvedMirrorChains[key]
         resolveLock.unlock()
         guard let chain, !chain.candidates.isEmpty else { return }
         guard !Self.isMirrorChainExpired(chain, nowMs: resolveClockMsProvider()) else { return }
-        storeMirrorChain(chain.candidates)
+        mirrorLock.lock()
+        defer { mirrorLock.unlock() }
+        // AVFoundation 会对同一章多次请求 Range，镜像重建也再次命中缓存。
+        // 此时重装原链并清零会永远重试第一条坏备线，绕过三次上限。
+        // 只有用户新装载在 loadCurrentChapter 中清空链和次数后才允许补装。
+        guard mirrorAttempts == 0, mirrorCandidates.isEmpty else { return }
+        mirrorCandidates = chain.candidates.filter { $0 != currentURL }
     }
 
     /// build 58 · 修复 3：镜像链是否已过期（口径与直链缓存 TTL 一致：只对 B站
@@ -2746,6 +2911,7 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
     }
 
     deinit {
+        playbackWatchdog?.cancel()
         analysis?.cancel()
         if let obs = timeObserver { player.removeTimeObserver(obs) }
         // build 56 · P1-B（四轮 CI 0.000s 进程崩溃根因修复）：deinit 不再调 pause()。

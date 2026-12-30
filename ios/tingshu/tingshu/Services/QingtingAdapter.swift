@@ -87,7 +87,8 @@ enum QingtingAdapter {
         let title: String
         let duration: Int?
         let isFree: Bool?
-        let fee: Int?
+        // 站点按元返回金额，包含 0.2 等小数；Int 会使整页章节解码失败。
+        let fee: Double?
         let saleStatus: String?
         let canPlay: Bool?
     }

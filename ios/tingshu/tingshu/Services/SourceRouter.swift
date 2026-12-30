@@ -156,7 +156,6 @@ actor SourceRouter {
             // v2.0.2：AudioIgniter playlist JSON → tracks；chapterId 用稳定序号（0 基）。
             // 章节标题已含序号（第xxx集），UI 的 ChapterTitleFormatting 自动去重。
             // 悦听加速 #1：先命中内存/24h 磁盘缓存；下拉刷新时先失效再重拉。
-            if forceRefresh { await ytysxsAdapter.invalidate(bookId: albumId) }
             let tracks = try await ytysxsAdapter.chapters(albumId: albumId, forceRefresh: forceRefresh)
             guard !tracks.isEmpty else {
                 throw YtysxsAdapter.YtysxsUnavailableError(detail: "站点未返回章节")

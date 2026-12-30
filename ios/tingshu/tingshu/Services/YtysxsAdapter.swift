@@ -37,7 +37,7 @@ actor YtysxsAdapter: Sendable {
     )
     static let requestTimeout: TimeInterval = 8
     static let diskCacheTTLSeconds: TimeInterval = 24 * 3600
-    /// 失败短缓存 TTL：站点异常时避免每次点书都等 8s×2 重试。
+    /// 明确的站点验证 / 空目录短缓存；连接中断可立即重试，不锁住目录 5 分钟。
     static let failureCacheTTLSeconds: TimeInterval = 5 * 60
     /// playlist 并发上限：站点 AudioIgniter 并发过高会触发风控，限 3。
     static let playlistConcurrency = 3
@@ -102,6 +102,8 @@ actor YtysxsAdapter: Sendable {
 
     private let apiClient: APIClient
     private let diskCache: YtysxsDiskCache
+    typealias HTMLLoader = @Sendable (String) async throws -> String
+    private let htmlLoader: HTMLLoader?
     private var indexCache: [IndexRow]?
     private var indexById: [Int64: IndexRow]?
     /// v2.4.1：远程覆盖索引是否已尝试加载（避免每次搜索重读盘）
@@ -109,12 +111,21 @@ actor YtysxsAdapter: Sendable {
     private var detailCache: [Int64: YtysxsDetail] = [:]
     private var tracksCache: [Int64: [Track]] = [:]
     private var prefetchStarted: Set<Int64> = []
-    /// v2.4.1：失败短缓存——站点验证/502/SSL 后 5 分钟内不再重复 8s 超时；下拉刷新绕过。
+    /// 每本书的详情、目录各共享一个请求；actor 在 await 时可重入，不能仅靠缓存去重。
+    private var detailTasks: [Int64: Task<YtysxsDetail, Error>] = [:]
+    private struct ChapterRequest {
+        let task: Task<[Track], Error>
+        let isRefresh: Bool
+    }
+    private var chapterTasks: [Int64: ChapterRequest] = [:]
+    private var generations: [Int64: UInt64] = [:]
+    /// 只缓存明确的站点验证 / 无章节；取消、超时、DNS/TLS 等传输失败不缓存。
     private var failureCache: [Int64: (at: Date, detail: String)] = [:]
 
-    init(apiClient: APIClient, diskCache: YtysxsDiskCache? = nil) {
+    init(apiClient: APIClient, diskCache: YtysxsDiskCache? = nil, htmlLoader: HTMLLoader? = nil) {
         self.apiClient = apiClient
         self.diskCache = diskCache ?? YtysxsDiskCache()
+        self.htmlLoader = htmlLoader
     }
 
     // ---- 验证页检测（纯函数） ----
@@ -230,6 +241,16 @@ actor YtysxsAdapter: Sendable {
     // ---- 详情 ----
 
     func detail(albumId: Int64) async throws -> YtysxsDetail {
+        let generation = generations[albumId, default: 0]
+        let detail = try await sharedDetail(albumId: albumId)
+        try requireCurrent(albumId: albumId, generation: generation)
+        // 独立详情入口仍可预取；chapters 内取详情不再递归派发另一轮目录请求。
+        schedulePrefetch(albumId: albumId)
+        return detail
+    }
+
+    private func sharedDetail(albumId: Int64) async throws -> YtysxsDetail {
+        if let task = detailTasks[albumId] { return try await task.value }
         if let cached = detailCache[albumId] { return cached }
         guard albumId > 0 else { throw URLError(.badURL) }
         // v2.4.1：详情也落盘 24h。冷启动先用磁盘详情渲染，避免每次进专辑页重拉 HTML。
@@ -237,24 +258,31 @@ actor YtysxsAdapter: Sendable {
             detailCache[albumId] = disk
             return disk
         }
-        let html: String
+        let generation = generations[albumId, default: 0]
+        let task = Task { try await self.loadDetail(albumId: albumId, generation: generation) }
+        detailTasks[albumId] = task
+        return try await task.value
+    }
+
+    private func loadDetail(albumId: Int64, generation: UInt64) async throws -> YtysxsDetail {
+        defer {
+            if generations[albumId, default: 0] == generation { detailTasks[albumId] = nil }
+        }
         do {
-            html = try await fetchHtml("\(Self.BASE)/\(albumId).html")
+            try requireCurrent(albumId: albumId, generation: generation)
+            let html = try await fetchHtml("\(Self.BASE)/\(albumId).html")
+            try requireCurrent(albumId: albumId, generation: generation)
+            guard !Self.isAntibot(html) else {
+                throw YtysxsUnavailableError(detail: "站点验证拦截")
+            }
+            let detail = Self.parseDetailHtml(html)
+            detailCache[albumId] = detail
+            diskCache.saveDetail(bookId: albumId, detail: detail)
+            return detail
         } catch {
-            recordFailure(albumId: albumId, detail: Self.failureReason(error))
+            cacheSiteFailure(error, albumId: albumId, generation: generation)
             throw error
         }
-        guard !Self.isAntibot(html) else {
-            recordFailure(albumId: albumId, detail: "站点验证拦截")
-            throw YtysxsUnavailableError(detail: "站点验证拦截")
-        }
-        let detail = Self.parseDetailHtml(html)
-        detailCache[albumId] = detail
-        diskCache.saveDetail(bookId: albumId, detail: detail)
-        failureCache[albumId] = nil
-        // 详情已解析出 playlist 引用，后台预取章节；不阻塞当前调用。
-        schedulePrefetch(albumId: albumId)
-        return detail
     }
 
     /// 详情页解析（纯函数）：og:title 优先、h1.entry-title 兜底；封面 og:image；
@@ -286,6 +314,12 @@ actor YtysxsAdapter: Sendable {
     /// 章节列表：内存缓存 → 24h 磁盘缓存 → 网络（详情页 HTML + playlist JSON）。
     /// forceRefresh 用于下拉刷新，跳过磁盘缓存并覆盖写入。
     func chapters(albumId: Int64, forceRefresh: Bool = false) async throws -> [Track] {
+        // 同一轮强制刷新共用结果，连续刷新不能互相取消。
+        if forceRefresh, let pending = chapterTasks[albumId], pending.isRefresh {
+            return try await pending.task.value
+        }
+        if forceRefresh { invalidate(bookId: albumId) }
+        if let pending = chapterTasks[albumId] { return try await pending.task.value }
         if !forceRefresh, let cached = tracksCache[albumId] { return cached }
         if !forceRefresh, let disk = diskCache.load(bookId: albumId, ttl: Self.diskCacheTTLSeconds) {
             tracksCache[albumId] = disk
@@ -295,28 +329,41 @@ actor YtysxsAdapter: Sendable {
         if !forceRefresh, let failure = recentFailure(albumId: albumId) {
             throw YtysxsUnavailableError(detail: failure)
         }
-        let detail = try await detail(albumId: albumId)
-        guard !detail.playlists.isEmpty else { return [] }
-        let tracks: [Track]
+        let generation = generations[albumId, default: 0]
+        let task = Task { try await self.loadChapters(albumId: albumId, generation: generation) }
+        chapterTasks[albumId] = ChapterRequest(task: task, isRefresh: forceRefresh)
+        return try await task.value
+    }
+
+    private func loadChapters(albumId: Int64, generation: UInt64) async throws -> [Track] {
+        defer {
+            if generations[albumId, default: 0] == generation { chapterTasks[albumId] = nil }
+        }
         do {
-            tracks = try await fetchTracks(playlists: detail.playlists)
+            try requireCurrent(albumId: albumId, generation: generation)
+            let detail = try await sharedDetail(albumId: albumId)
+            try requireCurrent(albumId: albumId, generation: generation)
+            guard !detail.playlists.isEmpty else {
+                throw YtysxsUnavailableError(detail: "站点未返回章节")
+            }
+            let tracks = try await fetchTracks(playlists: detail.playlists)
+            try requireCurrent(albumId: albumId, generation: generation)
+            guard !tracks.isEmpty else {
+                throw YtysxsUnavailableError(detail: "站点未返回章节")
+            }
+            tracksCache[albumId] = tracks
+            diskCache.save(bookId: albumId, tracks: tracks)
+            failureCache[albumId] = nil
+            return tracks
         } catch {
-            recordFailure(albumId: albumId, detail: Self.failureReason(error))
+            cacheSiteFailure(error, albumId: albumId, generation: generation)
             throw error
         }
-        guard !tracks.isEmpty else {
-            recordFailure(albumId: albumId, detail: "站点未返回章节")
-            throw YtysxsUnavailableError(detail: "站点未返回章节")
-        }
-        tracksCache[albumId] = tracks
-        diskCache.save(bookId: albumId, tracks: tracks)
-        failureCache[albumId] = nil
-        return tracks
     }
 
     /// v2.4.1：并行拉取 playlist JSON（并发上限 3、结果按原顺序合并）。
     /// 站点 AudioIgniter 查询式 URL 可用；REST 端点实测 401，不要改。
-    /// 任一 playlist 命中验证页/429 立即抛 YtysxsUnavailableError，由 chapters 记短缓存。
+    /// 任一分片请求失败或无有效章节即整本失败，不缓存缺章目录。
     private func fetchTracks(playlists: [PlaylistRef]) async throws -> [Track] {
         guard !playlists.isEmpty else { return [] }
         let limit = min(Self.playlistConcurrency, playlists.count)
@@ -327,11 +374,7 @@ actor YtysxsAdapter: Sendable {
             for _ in 0..<limit {
                 let idx = next; next += 1
                 group.addTask {
-                    let body = try await self.fetchHtml(playlists[idx].url)
-                    guard !Self.isAntibot(body) else {
-                        throw YtysxsUnavailableError(detail: "章节列表验证拦截")
-                    }
-                    return (idx, Self.parseTracksJson(body))
+                    (idx, try await self.fetchPlaylist(playlists[idx]))
                 }
             }
             while let (idx, tracks) = try await group.next() {
@@ -339,11 +382,7 @@ actor YtysxsAdapter: Sendable {
                 if next < playlists.count {
                     let nidx = next; next += 1
                     group.addTask {
-                        let body = try await self.fetchHtml(playlists[nidx].url)
-                        guard !Self.isAntibot(body) else {
-                            throw YtysxsUnavailableError(detail: "章节列表验证拦截")
-                        }
-                        return (nidx, Self.parseTracksJson(body))
+                        (nidx, try await self.fetchPlaylist(playlists[nidx]))
                     }
                 }
             }
@@ -353,24 +392,57 @@ actor YtysxsAdapter: Sendable {
         return ordered
     }
 
+    private func fetchPlaylist(_ playlist: PlaylistRef) async throws -> [Track] {
+        try Task.checkCancellation()
+        let body = try await fetchHtml(playlist.url)
+        try Task.checkCancellation()
+        guard !Self.isAntibot(body) else {
+            throw YtysxsUnavailableError(detail: "章节列表验证拦截")
+        }
+        let tracks = Self.parseTracksJson(body)
+        guard !tracks.isEmpty else {
+            throw YtysxsUnavailableError(detail: "章节分组未返回有效数据，请下拉刷新重试")
+        }
+        return tracks
+    }
+
     /// 详情成功后立即预取，避免用户点目录时才串行等待。
-    /// 同一 albumId 只预取一次；失败静默（正式 chapters 调用仍会如实报错）。
+    /// 同书进行中的预取与前台共用目录任务；完成后释放标记，连接失败可重试。
     private func schedulePrefetch(albumId: Int64) {
+        guard tracksCache[albumId] == nil, chapterTasks[albumId] == nil else { return }
         guard !prefetchStarted.contains(albumId) else { return }
         prefetchStarted.insert(albumId)
+        let generation = generations[albumId, default: 0]
         Task { [weak self] in
             guard let self else { return }
-            _ = try? await self.chapters(albumId: albumId)
+            await self.prefetchChapters(albumId: albumId, generation: generation)
         }
+    }
+
+    private func prefetchChapters(albumId: Int64, generation: UInt64) async {
+        guard generations[albumId, default: 0] == generation else { return }
+        defer {
+            if generations[albumId, default: 0] == generation { prefetchStarted.remove(albumId) }
+        }
+        _ = try? await chapters(albumId: albumId)
     }
 
     /// 手动失效（下拉刷新入口）：清内存 + 磁盘，下次 chapters 走网络。
     func invalidate(bookId: Int64) {
+        generations[bookId, default: 0] &+= 1
+        detailTasks.removeValue(forKey: bookId)?.cancel()
+        chapterTasks.removeValue(forKey: bookId)?.task.cancel()
+        detailCache[bookId] = nil
         tracksCache[bookId] = nil
         prefetchStarted.remove(bookId)
         diskCache.remove(bookId: bookId)
         diskCache.removeDetail(bookId: bookId)
         failureCache[bookId] = nil
+    }
+
+    private func requireCurrent(albumId: Int64, generation: UInt64) throws {
+        try Task.checkCancellation()
+        guard generations[albumId, default: 0] == generation else { throw CancellationError() }
     }
 
     /// AudioIgniter playlist JSON 解析（纯函数）：缺 title/audio 或 audio 为空的条目跳过。
@@ -430,9 +502,10 @@ actor YtysxsAdapter: Sendable {
         failureCache[albumId] = (Date(), detail)
     }
 
-    private static func failureReason(_ error: Error) -> String {
-        if let e = error as? YtysxsUnavailableError { return e.detail }
-        return "网络异常"
+    private func cacheSiteFailure(_ error: Error, albumId: Int64, generation: UInt64) {
+        guard generations[albumId, default: 0] == generation, !Task.isCancelled,
+              let unavailable = error as? YtysxsUnavailableError else { return }
+        recordFailure(albumId: albumId, detail: unavailable.detail)
     }
 
     // ---- HTTP ----
@@ -440,10 +513,11 @@ actor YtysxsAdapter: Sendable {
     /// 悦听专用：8s 超时 + 连接重试 1 次。URLSession 默认带 Accept-Encoding 并自动
     /// 解压 gzip，这里不覆盖该头（实测站点 gzip 后 65KB → 约 10KB）。
     private func fetchHtml(_ url: String) async throws -> String {
-        try await apiClient.fetchHTML(url,
-                                      headers: ["User-Agent": APIClient.browserUA],
-                                      retry: Self.transportRetry,
-                                      timeout: Self.requestTimeout)
+        if let htmlLoader { return try await htmlLoader(url) }
+        return try await apiClient.fetchHTML(url,
+                                            headers: ["User-Agent": APIClient.browserUA],
+                                            retry: Self.transportRetry,
+                                            timeout: Self.requestTimeout)
     }
 
     // ---- 纯函数工具 ----

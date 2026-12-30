@@ -16,6 +16,7 @@ struct AlbumScreen: View {
     @State private var chapters: [Chapter] = []
     @State private var isLoading = true
     @State private var loadError: String?
+    @State private var chapterLoadRevision: UInt64 = 0
     @State private var showLastDirectory = false
     /// build 36 · 反馈 6：章节列表加载完成后是否已自动定位过（只定位一次，切章不抢滚动）
     @State private var didScrollToCurrent = false
@@ -398,15 +399,19 @@ struct AlbumScreen: View {
     /// 多源章节加载（P0-3 / P1-10：复用容器内 SourceRouter，不再自建 APIClient）
     private func loadChapters(forceRefresh: Bool = false) async {
         guard let router = container?.sourceRouter else { return }
+        chapterLoadRevision &+= 1
+        let revision = chapterLoadRevision
         isLoading = true
         loadError = nil
         showLastDirectory = false
         do {
-            chapters = try await router.chapters(
+            let loaded = try await router.chapters(
                 src: album.source,
                 albumId: album.albumId,
                 detailPath: album.detailPath,
                 forceRefresh: forceRefresh)
+            guard revision == chapterLoadRevision else { return }
+            chapters = loaded
             selectedGroup = min(selectedGroup, max(0, ChapterRanges.count(chapters.count) - 1))
             if !chapters.isEmpty,
                chapters.count >= UserDefaults.standard.integer(forKey: "total_" + album.listeningKey) {
@@ -415,14 +420,18 @@ struct AlbumScreen: View {
                 ListeningLibrary.shared.revision += 1
             }
         } catch is TingyouNetworkFailure where !chapters.isEmpty {
+            guard revision == chapterLoadRevision else { return }
             showLastDirectory = true
         } catch let error as PaidChapterException {
+            guard revision == chapterLoadRevision else { return }
             loadError = "该专辑为付费内容，已拦截"
         } catch let urlError as URLError where urlError.code == .cancelled {
+            guard revision == chapterLoadRevision else { return }
             // v2.2.5：不向用户透出英文「cancelled」——请求被取消时给出可重试的中文提示。
             loadError = "章节加载中断，请下拉或重新进入重试"
             print("Album chapters cancelled (\(album.source)): \(urlError)")
         } catch {
+            guard revision == chapterLoadRevision else { return }
             loadError = "章节加载失败：\(error.localizedDescription)"
             print("Album load error (\(album.source)): \(error)")
         }
