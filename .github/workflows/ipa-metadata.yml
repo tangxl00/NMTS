@@ -2,8 +2,9 @@ name: IPA update metadata
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'release/2.8.2']
     paths:
+      - '.github/workflows/publish-282.yml'
       - '.github/workflows/ipa-metadata.yml'
       - 'tingyou-update-proxy/index.js'
       - 'tingyou-update-proxy/test/statistics.test.cjs'
@@ -97,7 +98,7 @@ jobs:
             assets: [{name: latest.file, state: latest.state, size: latest.size, digest: latest.digest, browser_download_url: latest.link}]};
           const filename = latest.tag + '.json';
           const raw = 'https://raw.githubusercontent.com/tangxl00/tingshu/refs/heads/ipa-checksums/' + filename;
-          const response = await fetch(raw, {redirect: 'error', signal: AbortSignal.timeout(10000)});
+          const response = await fetch(raw + '?check=' + process.env.GITHUB_RUN_ID, {redirect: 'error', signal: AbortSignal.timeout(10000)});
           if (response.status === 404 && ['release', 'workflow_dispatch'].includes(process.env.GITHUB_EVENT_NAME)) {
             appendFileSync(process.env.GITHUB_OUTPUT, 'filename=' + filename + '\ncontent=' + Buffer.from(JSON.stringify(record)).toString('base64') + '\n');
             console.log('New release: verified record ready for creation', filename);

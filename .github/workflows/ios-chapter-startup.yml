@@ -2,8 +2,9 @@ name: iOS chapter startup comparison
 
 on:
   push:
-    branches: [perf/bili-startup]
+    branches: [perf/bili-startup, 'release/2.8.2']
     paths:
+      - '.github/workflows/publish-282.yml'
       - '.github/workflows/ios-chapter-startup.yml'
       - 'ios/tingshu/tingshuTests/ChapterStartupBenchmark.swift'
       - 'ios/tingshu/tingshu/Playback/**'

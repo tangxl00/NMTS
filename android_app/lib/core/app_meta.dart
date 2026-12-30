@@ -6,7 +6,7 @@ class AppMeta {
   AppMeta._();
 
   static const String name = '朝夕听书';
-  static const String version = '2.8.1';
+  static const String version = '2.8.2';
 
   /// 副标题 / 一句话介绍
   static const String tagline = '免登录、无广告、专注收听的有声书播放器';

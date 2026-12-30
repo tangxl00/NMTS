@@ -163,7 +163,7 @@ final class Build29RegressionTests: XCTestCase {
     /// 与 CI checkout 布局一致），逐行解析 `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION`
     /// 首个定义并断言精确值。版本号忘改或格式漂移即测试红（CI 兜底）。
     /// v1.4.4：断言值随之升位；build 58 升 CURRENT_PROJECT_VERSION → 58。
-    func testMarketingVersionIs144() {
+    func testMarketingVersionIs145() {
         // #filePath = …/ios/tingshu/tingshuTests/Build29RegressionTests.swift
         // 上溯两级：tingshuTests → TingYou（project.yml 所在，与 xcodegen 读取位置一致）
         let testDir = (#filePath as NSString).deletingLastPathComponent
@@ -178,10 +178,10 @@ final class Build29RegressionTests: XCTestCase {
             XCTFail("project.yml 不可读：\(ymlPath)")
             return
         }
-        XCTAssertEqual(Self.yamlFirstValue(of: "MARKETING_VERSION", in: yml), "2.8.1",
-                       "project.yml MARKETING_VERSION 必须为 2.8.1（升版本时同步改此断言）")
-        XCTAssertEqual(Self.yamlFirstValue(of: "CURRENT_PROJECT_VERSION", in: yml), "144",
-                       "project.yml CURRENT_PROJECT_VERSION 必须为 144（升版本时同步改此断言）")
+        XCTAssertEqual(Self.yamlFirstValue(of: "MARKETING_VERSION", in: yml), "2.8.2",
+                       "project.yml MARKETING_VERSION 必须为 2.8.2（升版本时同步改此断言）")
+        XCTAssertEqual(Self.yamlFirstValue(of: "CURRENT_PROJECT_VERSION", in: yml), "145",
+                       "project.yml CURRENT_PROJECT_VERSION 必须为 145（升版本时同步改此断言）")
     }
 
     /// build 39-41 · 回归守卫：键盘收焦与点书导航的形态约束（防 build 37/39/40
@@ -207,7 +207,7 @@ final class Build29RegressionTests: XCTestCase {
     /// 判定：各文件剔除整行注释后按 whitespace 归一化，逐项断言。
     func testKeyboardDismissGestureFormGuards() {
         // #filePath = …/tingshuTests/Build29RegressionTests.swift，
-        // 上溯两级：tingshuTests → TingYou（工程目录，与 testMarketingVersionIs144 同款定位）
+        // 上溯两级：tingshuTests → TingYou（工程目录，与 testMarketingVersionIs145 同款定位）
         let testDir = (#filePath as NSString).deletingLastPathComponent
         let projectDir = (testDir as NSString).deletingLastPathComponent
         for rel in ["tingshu/UI/Discover/DiscoverScreen.swift",
