@@ -155,6 +155,23 @@ struct PlayerSettingsSheet: View {
                         ForEach([5,10,15,30,60], id: \.self) { Text("\($0) 秒").tag($0) }
                     }
                 }
+                if let pm = container?.playbackManager {
+                    Section("点章起播用时") {
+                        if let ms = pm.lastStartupMs, let source = pm.currentAlbum?.source {
+                            LabeledContent("本章 · " + SourceRegistry.displayName(src: source),
+                                value: String(format: "%.2f 秒", Double(ms) / 1000)
+                                    + (pm.startupHistory.lastWasCached ? "（有缓存）" : ""))
+                        }
+                        ForEach([SourceRegistry.BILI, SourceRegistry.TINGYOU], id: \.self) { source in
+                            if let stats = pm.startupHistory.summary(for: source) {
+                                LabeledContent(SourceRegistry.displayName(src: source) + " · \(stats.count) 次中位数",
+                                    value: String(format: "%.2f 秒", Double(stats.medianMs) / 1000))
+                            }
+                        }
+                        Text("从点章节到播放进度开始走动。每个音源只统计本次打开应用后最近 5 次成功起播，排除已有音频或播放地址缓存的章节。")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
                 Section("已缓存章节 · 实验功能") {
                     Toggle("音量均衡", isOn: $normalize)
                         .onChange(of: normalize) { _, _ in container?.playbackManager.refreshAudioOptions() }

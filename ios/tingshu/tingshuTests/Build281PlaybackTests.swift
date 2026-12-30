@@ -31,6 +31,69 @@ final class Build281PlaybackTests: XCTestCase {
     }
 
     @MainActor
+    func testOnlyStalledBiliPrimaryGetsAnEarlyMirrorSwitch() {
+        var now: Int64 = 0
+        let (pm, key) = fixture(clock: { now })
+        pm.play()
+        _ = pm.prepareCachedServe(forKey: key)
+        let original = pm.chapterLoadGenerationForTesting
+        now = 3_000
+        pm.handleFirstDataDeadline(uri: key, generation: original, forwardedBytes: 2)
+        XCTAssertEqual(pm.prepareCachedServe(forKey: key), Self.mirrors[0])
+        XCTAssertEqual(pm.currentPositionMs, 45_000)
+        let backup = pm.chapterLoadGenerationForTesting
+        XCTAssertNotEqual(backup, original)
+        pm.handleFirstDataDeadline(uri: key, generation: backup, forwardedBytes: 0)
+        XCTAssertEqual(pm.mirrorAttemptsForTesting, 1)
+        pm.retryCurrentChapter()
+        _ = pm.prepareCachedServe(forKey: key)
+        pm.handleFirstDataDeadline(uri: key, generation: original, forwardedBytes: 0)
+        XCTAssertEqual(pm.mirrorAttemptsForTesting, 0, "同章重试不能被过期的计时器切走")
+    }
+
+    @MainActor
+    func testEarlyMirrorSwitchRespectsPlaybackDataSourceAndBudget() {
+        var now: Int64 = 0
+        for source in [SourceRegistry.BILI, SourceRegistry.TINGYOU] {
+            now = 0
+            let (pm, key) = fixture(clock: { now }, source: source)
+            let generation = pm.chapterLoadGenerationForTesting
+            let deadline = { (bytes: Int64) in
+                pm.handleFirstDataDeadline(uri: key, generation: generation, forwardedBytes: bytes)
+                XCTAssertEqual(pm.chapterLoadGenerationForTesting, generation)
+                XCTAssertEqual(pm.mirrorAttemptsForTesting, 0)
+            }
+            now = 3_000
+            pm.play()
+            deadline(0) // 尚无备选线路
+            _ = pm.prepareCachedServe(forKey: key)
+            deadline(3) // 音频已经开始传输
+            if source == SourceRegistry.TINGYOU { deadline(0) }
+            pm.pause()
+            deadline(0)
+            pm.play()
+            now = PlaybackManager.chapterStartupTimeoutMs
+            deadline(0)
+        }
+    }
+
+    func testStartupMediansExcludeCachesAndKeepLastFivePerSource() {
+        var history = ChapterStartupHistory()
+        history.record(source: SourceRegistry.BILI, elapsedMs: 15, cached: true)
+        XCTAssertNil(history.summary(for: SourceRegistry.BILI))
+        for t: Int64 in [9_000, 50, 100, 90, 1_000, 200] {
+            history.record(source: SourceRegistry.BILI, elapsedMs: t, cached: false)
+        }
+        history.record(source: SourceRegistry.TINGYOU, elapsedMs: 200, cached: false)
+        history.record(source: SourceRegistry.TINGYOU, elapsedMs: 400, cached: false)
+        history.record(source: SourceRegistry.BILI, elapsedMs: 5, cached: true)
+        XCTAssertTrue(history.lastWasCached)
+        XCTAssertEqual(history.summary(for: SourceRegistry.BILI)?.count, 5)
+        XCTAssertEqual(history.summary(for: SourceRegistry.BILI)?.medianMs, 100)
+        XCTAssertEqual(history.summary(for: SourceRegistry.TINGYOU)?.medianMs, 300)
+    }
+
+    @MainActor
     func testRepeatedCachedRangesDoNotRefillConsumedMirrorsOrResetAttempts() {
         let (pm, key) = fixture(clock: { 0 })
         XCTAssertEqual(pm.prepareCachedServe(forKey: key), Self.primary)

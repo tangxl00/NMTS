@@ -23,9 +23,6 @@ actor BiliSearchApi {
     private let adapter: BiliAdapter
     private let apiBase: String
 
-    private var cachedWbiKey: String?
-    private var wbiKeyFetchedAt: UInt64 = 0
-
     init(adapter: BiliAdapter, apiBase: String = "https://api.bilibili.com") {
         self.adapter = adapter
         self.apiBase = apiBase
@@ -56,22 +53,6 @@ actor BiliSearchApi {
 
     // MARK: - WBI 密钥
 
-    private func wbiKey() async throws -> String {
-        let now = DispatchTime.now().uptimeNanoseconds / 1_000_000
-        if let key = cachedWbiKey, now - wbiKeyFetchedAt < Self.WBI_KEY_TTL_MS { return key }
-        let json = try await adapter.getJson(url: "\(apiBase)/x/web-interface/nav")
-        guard let data = json["data"] as? [String: Any],
-              let wbi = data["wbi_img"] as? [String: Any],
-              let img = wbi["img_url"] as? String, !img.isEmpty,
-              let sub = wbi["sub_url"] as? String, !sub.isEmpty else {
-            throw URLError(.badServerResponse, userInfo: [NSLocalizedDescriptionKey: "WBI 密钥获取失败"])
-        }
-        let key = Self.mixinKey(imgUrl: img, subUrl: sub)
-        cachedWbiKey = key
-        wbiKeyFetchedAt = now
-        return key
-    }
-
     /// 官方 mixinKey 重排
     static func mixinKey(imgUrl: String, subUrl: String) -> String {
         let raw = rawKeySource(imgUrl) + rawKeySource(subUrl)
@@ -100,7 +81,7 @@ actor BiliSearchApi {
         if page > Self.MAX_PAGE {
             return SearchPage(items: [], page: page, numPages: Self.MAX_PAGE, numResults: 0, hasMore: false)
         }
-        let wbi = try await wbiKey()
+        let wbi = try await adapter.wbiKey(apiBase: apiBase)
         let wts = UInt64(Date().timeIntervalSince1970)
         let url = Self.buildSearchUrl(apiBase: apiBase, keyword: kw, page: page,
                                        order: order, wbiKey: wbi, wtsSeconds: wts)

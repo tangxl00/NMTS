@@ -8,6 +8,76 @@ struct BiliRiskError: Error, LocalizedError {
     var errorDescription: String? { message }
 }
 
+/// 在同一适配器中合并同一请求。只有 nav 指定 TTL；播放地址只共享在途结果。
+actor BiliResolutionPool<Key: Hashable & Sendable, Value: Sendable> {
+    private struct Flight {
+        let id: UUID
+        let task: Task<Void, Never>
+        var waiters: [UUID: CheckedContinuation<Value, Error>]
+    }
+    private var flights: [Key: Flight] = [:]
+    private var cache: [Key: (value: Value, at: UInt64)] = [:]
+    private let ttlMs: UInt64
+    private let clock: @Sendable () -> UInt64
+
+    init(ttlMs: UInt64 = 0, clock: @escaping @Sendable () -> UInt64 = {
+        DispatchTime.now().uptimeNanoseconds / 1_000_000
+    }) {
+        self.ttlMs = ttlMs
+        self.clock = clock
+    }
+
+    func value(for key: Key, load: @escaping @Sendable () async throws -> Value) async throws -> Value {
+        try Task.checkCancellation()
+        if let entry = cache[key] {
+            let now = clock()
+            if now >= entry.at, now - entry.at < ttlMs { return entry.value }
+            cache.removeValue(forKey: key)
+        }
+        let waiter = UUID()
+        let value: Value = try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                if flights[key] != nil {
+                    flights[key]?.waiters[waiter] = continuation
+                    return
+                }
+                let id = UUID()
+                let task = Task {
+                    do {
+                        try Task.checkCancellation()
+                        let result = try await load()
+                        complete(key, id: id, result: .success(result))
+                    } catch {
+                        complete(key, id: id, result: .failure(error))
+                    }
+                }
+                flights[key] = Flight(id: id, task: task, waiters: [waiter: continuation])
+            }
+        } onCancel: {
+            Task { await self.cancel(key, waiter: waiter) }
+        }
+        try Task.checkCancellation()
+        return value
+    }
+
+    private func cancel(_ key: Key, waiter: UUID) {
+        guard let continuation = flights[key]?.waiters.removeValue(forKey: waiter) else { return }
+        if flights[key]?.waiters.isEmpty == true {
+            flights.removeValue(forKey: key)?.task.cancel()
+        }
+        continuation.resume(throwing: CancellationError())
+    }
+
+    private func complete(_ key: Key, id: UUID, result: Result<Value, Error>) {
+        // 最后一个等待者取消后，旧响应不能覆盖同一章新一轮请求。
+        guard flights[key]?.id == id, let flight = flights.removeValue(forKey: key) else { return }
+        if ttlMs > 0, case .success(let value) = result { cache[key] = (value, clock()) }
+        for waiter in flight.waiters.values { waiter.resume(with: result) }
+    }
+
+    func waiterCount(for key: Key) -> Int { flights[key]?.waiters.count ?? 0 }
+}
+
 /// B站视频音轨适配器（build 29 · 对齐 Android BiliAdapter.kt；build 37 · 播放链路对齐 abts）
 ///
 /// build 37 技术路线：playurl 改走 WBI 签名接口 /x/player/wbi/playurl
@@ -50,9 +120,14 @@ actor BiliAdapter {
     private var cookiesReady = false
     /// 节流锁（actor 隔离已提供串行化，但 lastRequestAt 需原子更新）
     private var lastRequestAt: UInt64 = 0
-    /// WBI 签名密钥缓存（密钥每日轮换，TTL 沿用搜索侧 BiliSearchApi.WBI_KEY_TTL_MS）
-    private var cachedWbiKey: String?
-    private var wbiKeyFetchedAt: UInt64 = 0
+    /// 搜索和取流复用同一适配器的 nav 结果；不同 API 地址与会话互不共享。
+    private let navRequests = BiliResolutionPool<String, String>(ttlMs: BiliSearchApi.WBI_KEY_TTL_MS)
+    struct StreamKey: Hashable, Sendable {
+        let bvid: String
+        let cid: Int64
+    }
+    /// 仅合并并发的 Range/信息请求。直链的有效期和镜像链仍由播放器管理。
+    private let streamRequests = BiliResolutionPool<StreamKey, [String]>()
     /// build 44 · 反馈 3（B站 Cannot Open）：分P列表进程内缓存（bvid → pages）。
     /// 分P 结构（cid/page/part）对已发布视频不变，命中后切章零请求——每章播放
     /// 原先都要重拉 view（3 请求/章 + 预取放大），是风控 412 的主要消耗方。
@@ -209,6 +284,17 @@ actor BiliAdapter {
     /// 完全一致（同一循环结构），仅成功返回值从单 URL 变为链。
     func audioStreamUrlCandidates(bvid: String, cid: Int64) async -> Result<[String], Error> {
         do {
+            let urls = try await streamRequests.value(for: StreamKey(bvid: bvid, cid: cid)) {
+                try await self.fetchStreamCandidates(bvid: bvid, cid: cid).get()
+            }
+            return .success(urls)
+        } catch {
+            return .failure(error)
+        }
+    }
+
+    private func fetchStreamCandidates(bvid: String, cid: Int64) async -> Result<[String], Error> {
+        do {
             try await warmup()
             var lastError: Error = URLError(.badServerResponse,
                                             userInfo: [NSLocalizedDescriptionKey: paidOrUnavailableMessage])
@@ -217,7 +303,7 @@ actor BiliAdapter {
                     try await Task.sleep(nanoseconds: 1_800_000_000 * UInt64(attempt))
                 }
                 do {
-                    let key = try await wbiKey()
+                    let key = try await wbiKey(apiBase: apiBase)
                     let wts = UInt64(Date().timeIntervalSince1970)
                     let url = Self.buildPlayUrl(apiBase: apiBase, bvid: bvid, cid: cid,
                                                 wbiKey: key, wtsSeconds: wts)
@@ -300,11 +386,13 @@ actor BiliAdapter {
     }
 
     /// WBI 签名密钥（nav 接口无需登录态即可取到 wbi_img；TTL 与搜索侧一致）
-    private func wbiKey() async throws -> String {
-        let now = DispatchTime.now().uptimeNanoseconds / 1_000_000
-        if let key = cachedWbiKey, now - wbiKeyFetchedAt < BiliSearchApi.WBI_KEY_TTL_MS {
-            return key
+    func wbiKey(apiBase: String) async throws -> String {
+        try await navRequests.value(for: apiBase) {
+            try await self.fetchWbiKey(apiBase: apiBase)
         }
+    }
+
+    private func fetchWbiKey(apiBase: String) async throws -> String {
         let json = try await requestJsonWithBackoff(url: "\(apiBase)/x/web-interface/nav")
         guard let data = json["data"] as? [String: Any],
               let wbi = data["wbi_img"] as? [String: Any],
@@ -314,8 +402,7 @@ actor BiliAdapter {
                            userInfo: [NSLocalizedDescriptionKey: "WBI 密钥获取失败"])
         }
         let key = BiliSearchApi.mixinKey(imgUrl: img, subUrl: sub)
-        cachedWbiKey = key
-        wbiKeyFetchedAt = DispatchTime.now().uptimeNanoseconds / 1_000_000
+        guard !key.isEmpty else { throw URLError(.badServerResponse) }
         return key
     }
 
