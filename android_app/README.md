@@ -136,23 +136,11 @@ Flutter · Android · 永久免费 · 开源
 
 > 安卓 v2.6.3 与 v2.7.1 签名不同，无法覆盖安装。卸载旧版可能清除收藏、收听进度和下载。需要保留这些数据时，请勿卸载旧版。
 
-## 从源码构建
+## 在 GitHub Actions 构建与测试
 
-```bash
-# 环境：Flutter 3.38.x（Dart 3.10+）、JDK 17、Android SDK
-flutter pub get
-flutter build apk --release --target-platform android-arm64 --split-per-abi   # 仅生成 ARM64 安装包
-# 产物：build/app/outputs/flutter-apk/
-```
+打开 [Android APK](https://github.com/tangxl00/tingshu/actions/workflows/android.yml)，选择 **Run workflow** 和目标分支。GitHub 托管的运行器负责安装依赖、运行 Flutter 测试和分析、构建 ARM64 APK，并核对正式包签名。
 
-**签名说明**：若存在 `android/key.properties` 则用其中的证书签名，否则回退 debug 签名（便于他人直接构建）。配置格式：
-
-```properties
-storePassword=你的密码
-keyPassword=你的密码
-keyAlias=你的别名
-storeFile=abitingshu.keystore   # 相对 android/app/ 目录
-```
+按提交 SHA 查看各步骤的文本日志，单独确认非阻断分析的结果。产物和报告保留在 GitHub，交付使用运行记录或 [Release](https://github.com/tangxl00/tingshu/releases) 链接。
 
 ## 项目结构
 
@@ -170,7 +158,7 @@ lib/
 ├── pages/              # 书架 / 发现 / 搜索 / 详情 / 播放 / 离线缓存 / 我的 / 关于 / 登录 / 睡眠定时 …
 └── widgets/            # 迷你播放条、书籍卡片、封面 …
 android/app/src/main/kotlin/dev/pages/tingyou/MainActivity.kt   # 音频焦点、电池优化、保存图片、缓存通知等原生通道
-tool/                  # 接口探针脚本（调试用，可独立 dart run）
+tool/                  # 接口探针脚本（仅在 GitHub 托管的运行器上执行）
 ```
 
 ## 免责声明

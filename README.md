@@ -105,49 +105,11 @@
 
 ---
 
-## 从源码构建
+## 在 GitHub Actions 构建与测试
 
-### Android（Flutter）
+在 [Android APK](https://github.com/tangxl00/tingshu/actions/workflows/android.yml) 或 [iOS Build & Test](https://github.com/tangxl00/tingshu/actions/workflows/ios.yml) 选择 **Run workflow**，选定目标分支后运行。依赖安装、编译、打包和所有检测只在 GitHub 托管的运行器上执行。iOS 使用 Apple Silicon。
 
-环境要求：Flutter 3.38.10（Dart 3.10.8+）、JDK 17、Android SDK。
-
-```bash
-cd android_app
-flutter pub get
-flutter build apk --release --target-platform android-arm64 --split-per-abi
-# 产物：build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
-```
-
-签名说明：若配置 `android/key.properties` 则使用其中的证书签名，否则回退 debug 签名（仅用于本地验证）。
-
-```properties
-storePassword=你的密码
-keyPassword=你的密码
-keyAlias=你的别名
-storeFile=release.jks
-```
-
-### iOS（SwiftUI）
-
-环境要求：macOS 13+、Xcode 15.4+、`xcodegen`（`brew install xcodegen`）、iOS 17.0+ 真机或模拟器。
-
-```bash
-cd ios/tingshu
-xcodegen generate
-xcodebuild -project tingshu.xcodeproj \
-           -scheme tingshu \
-           -destination 'generic/platform=iOS' \
-           -configuration Release \
-           CODE_SIGNING_ALLOWED=NO \
-           build
-
-# 跑测试
-xcodebuild -project tingshu.xcodeproj \
-           -scheme tingshu \
-           -destination 'platform=iOS Simulator,name=iPhone 16' \
-           CODE_SIGNING_ALLOWED=NO \
-           test
-```
+核对运行记录中的提交 SHA 和各步骤结果，尤其是独立运行的 iOS 模拟器测试和 Android 非阻断分析。产物与报告保留在 GitHub，交付时分享运行记录或 [Release](https://github.com/tangxl00/tingshu/releases) 链接。
 
 ---
 
@@ -157,7 +119,7 @@ xcodebuild -project tingshu.xcodeproj \
 .
 ├── .github/workflows/
 │   ├── android.yml          # Flutter 构建、单测、上传 APK、打 tag 发 Release
-│   └── ios.yml              # xcodegen、构建、XCTest/UITest 门禁、打包未签名 IPA
+│   └── ios.yml              # 构建、独立模拟器测试、打包未签名 IPA
 ├── android_app/             # Android 端（Flutter / Dart）
 │   ├── lib/                 # core / data / models / player / services / pages / widgets
 │   ├── android/             # 原生通道、签名配置

@@ -2,12 +2,21 @@ name: IPA update metadata
 
 on:
   push:
-    branches: [main, 'fix/ios-update-metadata']
+    branches: [main]
     paths:
       - '.github/workflows/ipa-metadata.yml'
       - 'tingyou-update-proxy/index.js'
       - 'tingyou-update-proxy/test/statistics.test.cjs'
       - 'ios/tingshu/tingshu/Services/IPAReleaseAsset.swift'
+      - 'ios/tingshu/tingshuTests/IPAReleaseAssetTests.swift'
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/ipa-metadata.yml'
+      - 'tingyou-update-proxy/index.js'
+      - 'tingyou-update-proxy/test/statistics.test.cjs'
+      - 'ios/tingshu/tingshu/Services/IPAReleaseAsset.swift'
+      - 'ios/tingshu/tingshuTests/IPAReleaseAssetTests.swift'
   workflow_dispatch:
   release:
     types: [published]

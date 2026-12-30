@@ -41,94 +41,22 @@ ios/tingshu/
 └── tingshuTests/                   # XCTest（当前：38 文件 / 46 类 / 358 个 func test，见 §8）
 ```
 
-## 3. 本地构建
+## 3. 提交构建与测试
 
-### 依赖
-- macOS 13+（推荐 14+）
-- Xcode 15.4+（Xcode 15.0/15.1 也可，但 macOS-14 runner 用 15.4）
-- [xcodegen](https://github.com/yonaskolb/XcodeGen)：`brew install xcodegen`
+打开 [iOS Build & Test](https://github.com/tangxl00/tingshu/actions/workflows/ios.yml)，选择 **Run workflow** 和目标分支。依赖安装、项目生成、编译、模拟器测试和打包仅在 GitHub 托管的 Apple Silicon 运行器上执行。
 
-### 编译运行
+## 4. 查看 GitHub Actions 结果
 
-```bash
-cd ios/tingshu
-xcodegen generate               # 生成 tingshu.xcodeproj（会按 project.yml 的 info.properties 重写 Info.plist）
-xcodebuild -project tingshu.xcodeproj \
-           -scheme tingshu \
-           -destination 'generic/platform=iOS' \
-           -configuration Release \
-           CODE_SIGNING_ALLOWED=NO \
-           build
-```
+在对应提交的运行记录中分别查看两个任务：
 
-### 跑测试
+- **Build & Package (macOS)**：生成工程、归档并打包未签名 IPA，核对版本、后台音频、网络配置、图标和启动屏。
+- **Test (macOS)**：运行模拟器测试。该任务不阻断打包，需单独核对测试步骤和文本日志。
 
-```bash
-xcodebuild -project tingshu.xcodeproj \
-           -scheme tingshu \
-           -destination 'platform=iOS Simulator,name=iPhone 15' \
-           CODE_SIGNING_ALLOWED=NO \
-           test
-```
-
-## 4. GitHub Actions CI
-
-`.github/workflows/ios.yml` 在以下时机触发：
-- push 到 `main`
-- 打 `v*` tag
-- PR
-- 手动 `workflow_dispatch`
-
-CI 步骤：
-1. `macos-15` runner + 自动选择最新的 Xcode（以 `.github/workflows/ios.yml` 为准）
-2. `xcodegen generate` 生成 `.xcodeproj`
-3. `xcodebuild build` 编译
-4. `xcodebuild test` 跑 XCTest（当前共 358 个单测函数 + 10 个 UI 用例；测试失败将阻断出包）
-5. `xcodebuild archive` 产出未签名 `.xcarchive`
-6. **`plutil` 验证 archive 产物 Info.plist**：`UIBackgroundModes` 必含 `audio`、`NSAppTransportSecurity.NSAllowsArbitraryLoads` 必须为 `false`、`CFBundleIconName`/`UILaunchScreen`/`Assets.car` 存在，并校验产物版本与 `project.yml` 一致，缺失或漂移即 CI 失败
-7. 把 `tingshu.app` 按 `Payload/` 结构打包为未签名 `.ipa`（文件名由产物 Info.plist 动态生成，如 `TingYou-unsigned-1.4.4-59.ipa`），作为 artifact 上传
+产物和报告保留在 GitHub。报告结果时附上提交 SHA、运行链接和各任务的实际结果。
 
 ## 5. 自签安装（iPhone 用户）
 
-> iOS 16+ 系统已开放第三方应用商店通道，但 7 天签名仍存在；本节步骤以爱思助手为例，AltStore / Sideloadly 流程类似。
-
-### 准备
-- iPhone（iOS 16+）
-- USB 数据线
-- 电脑（Windows / macOS）
-- 爱思助手（[i4.cn](https://www.i4.cn)）最新版
-
-### 步骤
-
-1. **下载未签名 .app**
-   - 进入本仓库的 GitHub Actions 页面，选择最近一次绿构建
-   - 在页面底部 Artifacts 区下载 `TingYou-unsigned-<sha>.zip`
-   - 解压得到 `tingshu.app`
-
-2. **在爱思助手中转成 .ipa**
-   - 打开爱思助手 → 工具箱 → IPA 签名
-   - 选择 "导入未签名 .app"，选 `tingshu.app`
-   - 选择 "Apple ID 签名"（输入你自己的 Apple ID，**不要使用他人账号**）
-   - 点击 "开始签名"，爱思助手会输出 `TingYou.ipa`
-
-3. **安装到 iPhone**
-   - 用 USB 连接 iPhone 到电脑
-   - 爱思助手 → 我的设备 → 应用游戏 → 导入安装 → 选择 `TingYou.ipa`
-   - 等待安装完成
-
-4. **首次启动信任**
-   - iPhone → 设置 → 通用 → VPN 与设备管理
-   - 找到刚安装的应用（开发者名称是你的 Apple ID），点击 "信任"
-
-5. **7 天后重签**
-   - 爱思助手会推送提醒
-   - 重新执行步骤 2-3 即可（无需删除原应用，直接覆盖安装）
-
-### AltStore 方案（更自动化）
-
-1. iPhone 安装 AltStore（需在电脑端配合 AltServer）
-2. AltStore → "我的应用" → 右下角 "+" → 选中 .ipa
-3. AltStore 会在签名过期前自动续签（需保持 iPhone 与电脑在同一 WiFi）
+正式版入口：[GitHub Releases](https://github.com/tangxl00/tingshu/releases)。iOS 17 及以上用户可按对应版本说明，用自己的 Apple ID 通过爱思助手、AltStore 或 Sideloadly 为正式版 IPA 签名安装。续签时保持相同账号和应用标识，直接覆盖安装，避免丢失数据。
 
 ## 6. 出站 TLS 校验与域名白名单
 
