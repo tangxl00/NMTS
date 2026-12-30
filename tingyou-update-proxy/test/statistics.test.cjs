@@ -131,6 +131,38 @@ const published = {
 };
 const rule = { minimum_version: '2.7.5', enforce_at: '2026-12-31T16:00:00.000Z' };
 
+test('/latest preserves each GitHub SHA-256 digest on fresh, cached and stale responses', async t => {
+  const assets = [
+    { ...apk, digest: 'sha256:' + '04af'.repeat(16) },
+    { ...ipa, digest: 'sha256:' + 'D09e'.repeat(16) },
+  ];
+  let status = 200;
+  const f = fixture(t, { repo: '', release: () => [status, { ...published, assets }] });
+  assert.deepEqual((await f.latest()).assets, assets);
+  status = 503;
+  const cached = await f.latest();
+  assert.deepEqual(cached.assets, assets);
+  assert.deepEqual(cached.update_policy, { android: rule, ios: rule });
+  assert.equal(f.calls.length, 1);
+  f.at('2026-12-31T16:10:00Z');
+  const stale = await f.latest();
+  assert.deepEqual(stale.assets, assets);
+  assert.deepEqual(stale.update_policy, {});
+  assert.equal(f.calls.length, 2);
+});
+
+test('/latest omits missing or malformed digests without changing assets or policy', async t => {
+  const hex = 'a'.repeat(64);
+  const invalid = [undefined, null, ['sha256:' + hex], 'sha512:' + hex, 'SHA256:' + hex,
+    'sha256:' + hex.slice(1), 'sha256:' + hex + '0', 'sha256:g' + hex.slice(1), 'sha256:' + hex + '\n'];
+  const extras = invalid.map((_, i) => asset('extra-' + i));
+  const assets = [apk, ipa, ...extras.map((entry, i) => ({ ...entry, digest: invalid[i] }))];
+  const f = fixture(t, { repo: '', release: () => [200, { ...published, assets }] });
+  const response = await f.latest();
+  assert.deepEqual(response.assets, [apk, ipa, ...extras]);
+  assert.deepEqual(response.update_policy, { android: rule, ios: rule });
+});
+
 test('the full 72 hours elapse on the server clock even on a cache hit, without statistics', async t => {
   const f = fixture(t, { repo: '', release: () => [200, published] });
   f.at('2026-12-31T15:59:59.999Z');

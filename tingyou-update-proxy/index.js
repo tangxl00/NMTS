@@ -493,7 +493,9 @@ function slim(release) {
       name: a.name || '',
       state: a.state,
       browser_download_url: a.browser_download_url || '',
-      size: a.size || 0
+      size: a.size || 0,
+      ...(typeof a.digest === 'string' && /^sha256:[0-9a-fA-F]{64}$/.test(a.digest)
+        ? { digest: a.digest } : {})
     })),
     // v2.2.2：附带音源配置。缓存命中/STALE 均由本函数产出，故三条路径都带字段。
     // 追加字段对旧版双端无害（它们只解析 tag/assets 等既有键）。
