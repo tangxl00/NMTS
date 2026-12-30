@@ -487,7 +487,7 @@ private final class ProxyStreamSessionDelegate: NSObject, URLSessionDataDelegate
         // 错位 → AVFoundation -12847「media format is not supported」（真机
         // Cannot Open 的底层错误）。直连节点（无 302）不受影响——与「部分稿件
         // 能播、部分不能」的真机现象吻合。
-        if let range = rangeHeader(for: task) ?? task.originalRequest?.value(forHTTPHeaderField: "Range"),
+        if let range = rangeHeader(for: task),
            req.value(forHTTPHeaderField: "Range") != range {
             req.setValue(range, forHTTPHeaderField: "Range")
         }
@@ -1153,6 +1153,14 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
                 guard let finished = note.object as? AVPlayerItem,
                       finished === self?.player.currentItem else { return }
                 self?.onChapterFinished()
+            }
+            .store(in: &cancellables)
+        NotificationCenter.default.publisher(for: .AVPlayerItemFailedToPlayToEndTime)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] note in
+                guard let self, let failed = note.object as? AVPlayerItem,
+                      failed === self.player.currentItem else { return }
+                self.fallbackFromSegments()
             }
             .store(in: &cancellables)
         // build 27（倍速加固）：音频会话中断结束（来电/耳机拔插）后，
@@ -2239,6 +2247,12 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
 
     private func fallbackFromSegments() {
         guard activeChapterStream != nil, !segmentFallback else { return }
+        #if targetEnvironment(simulator)
+        if ProcessInfo.processInfo.environment["MEASURE_CHAPTER_STARTUP"] == "1" {
+            let code = (player.currentItem?.error as NSError?)?.code ?? 0
+            print("STARTUP_BENCH stage=segment state=fallback player_code=\(code)")
+        }
+        #endif
         segmentFallback = true
         rebuildForMirrorRetry()
     }
@@ -2268,8 +2282,9 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
         guard isCurrentPlaybackLoad(generation), !box.request.isCancelled, !Task.isCancelled else { return true }
         switch result {
         case .success(let stream?):
-            let resume = Self.mirrorRebuildStartMs(suppressed: historyWriteSuppressed,
-                livePositionMs: currentPositionMs, launchStartPosMs: launchStartPosMs)
+            // The placeholder has not played. Its zero-time callback must not
+            // replace an outstanding resume seek or an intro skip.
+            let resume = max(currentPositionMs, launchStartPosMs)
             loadCurrentChapter(startPosMs: resume, autoPlay: playbackRequested, keepMirrorChain: true,
                                silentWrite: historyWriteSuppressed, segmentStream: stream)
             if !box.request.isCancelled && !box.request.isFinished {
@@ -2285,6 +2300,15 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
             }
             return true
         default:
+            #if targetEnvironment(simulator)
+            if ProcessInfo.processInfo.environment["MEASURE_CHAPTER_STARTUP"] == "1" {
+                if case .failure(let error) = result {
+                    print("STARTUP_BENCH stage=segment state=probe_error code=\((error as NSError).code)")
+                } else {
+                    print("STARTUP_BENCH stage=segment state=no_index")
+                }
+            }
+            #endif
             segmentFallback = true
             return false
         }

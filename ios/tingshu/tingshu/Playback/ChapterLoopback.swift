@@ -23,6 +23,7 @@ final class ChapterLoopback: @unchecked Sendable {
     private var pending: CheckedContinuation<URL, Error>?
     private var clients: [ObjectIdentifier: Client] = [:]
     private var serve: Serve?
+    private var onFailure: (@Sendable () -> Void)?
     private var stopped = false
 
     init() throws {
@@ -33,7 +34,8 @@ final class ChapterLoopback: @unchecked Sendable {
 
     deinit { listener.cancel() }
 
-    func start(serve: @escaping @Sendable (String) async throws -> Data) async throws -> URL {
+    func start(onFailure: @escaping @Sendable () -> Void = {},
+               serve: @escaping @Sendable (String) async throws -> Data) async throws -> URL {
         try await withTaskCancellationHandler(operation: {
             try await withCheckedThrowingContinuation { reply in
                 queue.async { [self] in
@@ -42,6 +44,7 @@ final class ChapterLoopback: @unchecked Sendable {
                         return
                     }
                     self.serve = serve
+                    self.onFailure = onFailure
                     pending = reply
                     listener.stateUpdateHandler = { [weak self] in self?.update($0) }
                     listener.newConnectionHandler = { [weak self] connection in
@@ -70,20 +73,22 @@ final class ChapterLoopback: @unchecked Sendable {
             }
             pending = nil
             reply.resume(returning: url)
-        case .failed(let error): shutdown(error)
-        case .cancelled: shutdown(CancellationError())
+        case .failed(let error): shutdown(error, unexpected: true)
+        case .cancelled: shutdown(CancellationError(), unexpected: true)
         default: break
         }
     }
 
-    private func shutdown(_ error: Error) {
+    private func shutdown(_ error: Error, unexpected: Bool = false) {
         guard !stopped else { return }
         stopped = true
         listener.cancel()
         clients.removeAll()
         serve = nil
-        pending?.resume(throwing: error)
+        if let pending { pending.resume(throwing: error) }
+        else if unexpected { onFailure?() }
         pending = nil
+        onFailure = nil
     }
 
     private func accept(_ connection: NWConnection) {

@@ -6,7 +6,7 @@ on:
     paths:
       - '.github/workflows/ios-chapter-startup.yml'
       - 'ios/tingshu/tingshuTests/ChapterStartupBenchmark.swift'
-      - 'ios/tingshu/tingshu/Playback/PlaybackManager.swift'
+      - 'ios/tingshu/tingshu/Playback/**'
       - 'ios/tingshu/tingshu/Services/BiliAdapter.swift'
   workflow_dispatch:
 
@@ -62,6 +62,7 @@ jobs:
           xcodebuild -project tingshu.xcodeproj -scheme tingshu -configuration Debug \
             -destination "id=$SIM_UDID" -destination-timeout 120 -derivedDataPath "$RUNNER_TEMP/build" \
             -parallel-testing-enabled NO CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=YES \
+            -only-testing:tingshuTests/BiliSegmentIndexTests -only-testing:tingshuTests/ChapterLoopbackTests \
             -only-testing:tingshuTests/ChapterStartupBenchmark test > "$log" 2>&1 || rc=$?
           grep -E 'STARTUP_BENCH|: error:|^\*\* TEST' "$log" | tail -70 || true
           if [[ $rc != 0 ]]; then exit "$rc"; fi

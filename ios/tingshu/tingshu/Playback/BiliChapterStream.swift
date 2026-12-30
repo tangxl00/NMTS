@@ -16,7 +16,10 @@ final class BiliChapterStream: Sendable {
         self.media = media
     }
 
-    func stop() { server.stop() }
+    func stop() {
+        server.stop()
+        media.session.stop()
+    }
     deinit { stop() }
 
     #if targetEnvironment(simulator)
@@ -25,47 +28,36 @@ final class BiliChapterStream: Sendable {
 
     static func open(url: URL, session: URLSession,
                      onFailure: @escaping @Sendable (UUID, Int?) -> Void) async throws -> BiliChapterStream? {
-        let (prefix, length) = try await read(0..<65536, url: url, session: session, timeout: 4)
+        let reader = BiliChapterReader(source: session)
+        let (prefix, length) = try await read(0..<65536, url: url, session: reader, timeout: 4)
         guard let index = BiliSegmentIndex(prefix: prefix, totalLength: length) else { return nil }
         try Task.checkCancellation()
-        let media = Media(index: index, prefix: prefix, length: length, url: url, session: session)
+        let media = Media(index: index, prefix: prefix, length: length, url: url, session: reader)
         let server = try ChapterLoopback()
         let id = UUID()
-        let localURL = try await server.start { name in
+        #if targetEnvironment(simulator)
+        if ProcessInfo.processInfo.environment["MEASURE_CHAPTER_STARTUP"] == "1" {
+            print("STARTUP_BENCH stage=segment state=indexed count=\(index.segments.count) first_bytes=\(index.segments.first?.bytes.count ?? 0)")
+        }
+        #endif
+        let localURL = try await server.start(onFailure: { onFailure(id, nil) }) { name in
             do { return try await media.data(for: name) }
             catch {
-                if !Task.isCancelled { onFailure(id, (error as? Rejected)?.status) }
+                if !Task.isCancelled, !(error is CancellationError), (error as? URLError)?.code != .cancelled {
+                    onFailure(id, (error as? Rejected)?.status)
+                }
                 throw error
             }
         }
         return BiliChapterStream(url: localURL, id: id, server: server, media: media)
     }
 
-    /// Reject unbounded 200 responses before reading their bodies. The existing
-    /// proxy session retains its TLS policy and redirect handling.
-    private static func read(_ range: Range<Int64>, url: URL, session: URLSession,
+    private static func read(_ range: Range<Int64>, url: URL, session: BiliChapterReader,
                              timeout: TimeInterval) async throws -> (Data, Int64) {
         var request = URLRequest(url: url, timeoutInterval: timeout)
         PlaybackManager.applyBiliCdnHeaders(to: &request, url: url)
         request.setValue("bytes=\(range.lowerBound)-\(range.upperBound - 1)", forHTTPHeaderField: "Range")
-        let (stream, response) = try await session.bytes(for: request)
-        defer { stream.task.cancel() }
-        guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
-        if !(200...299).contains(http.statusCode) { throw Rejected(status: http.statusCode) }
-        guard http.statusCode == 206,
-              let header = http.value(forHTTPHeaderField: "Content-Range")?.lowercased(),
-              let total = header.split(separator: "/").last.flatMap({ Int64($0) }),
-              total >= range.upperBound,
-              header == "bytes \(range.lowerBound)-\(range.upperBound - 1)/\(total)" else {
-            throw URLError(.badServerResponse)
-        }
-        var data = Data()
-        data.reserveCapacity(range.count)
-        for try await byte in stream {
-            data.append(byte)
-            if data.count == range.count { return (data, total) }
-        }
-        throw URLError(.networkConnectionLost)
+        return try await session.read(request, range: range)
     }
 
     private final class Media: @unchecked Sendable {
@@ -73,7 +65,7 @@ final class BiliChapterStream: Sendable {
         let prefix: Data
         let length: Int64
         let url: URL
-        let session: URLSession
+        let session: BiliChapterReader
         #if targetEnvironment(simulator)
         private let lock = NSLock()
         private var bytes = 0
@@ -83,7 +75,7 @@ final class BiliChapterStream: Sendable {
         }
         #endif
 
-        init(index: BiliSegmentIndex, prefix: Data, length: Int64, url: URL, session: URLSession) {
+        init(index: BiliSegmentIndex, prefix: Data, length: Int64, url: URL, session: BiliChapterReader) {
             self.index = index
             self.prefix = prefix
             self.length = length
@@ -99,12 +91,17 @@ final class BiliChapterStream: Sendable {
             }
             let range = index.segments[i].bytes
             if range.upperBound <= prefix.count { return prefix.subdata(in: Int(range.lowerBound)..<Int(range.upperBound)) }
-            let (data, total) = try await BiliChapterStream.read(range, url: url, session: session, timeout: 8)
+            let missingStart = max(range.lowerBound, Int64(prefix.count))
+            let (data, total) = try await BiliChapterStream.read(missingStart..<range.upperBound,
+                                                                 url: url, session: session, timeout: 8)
             guard total == length else { throw URLError(.badServerResponse) }
             #if targetEnvironment(simulator)
             lock.withLock { responses += 1; bytes += data.count }
             #endif
-            return data
+            guard missingStart > range.lowerBound else { return data }
+            var segment = prefix.subdata(in: Int(range.lowerBound)..<Int(missingStart))
+            segment.append(data)
+            return segment
         }
     }
 }
