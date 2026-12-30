@@ -29,18 +29,25 @@ jobs:
         run: node --test test/statistics.test.cjs
       - name: Compare live release metadata without downloading packages
         if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           node --input-type=module <<'JS'
           import assert from 'node:assert/strict';
           const api = 'https://api.github.com/repos/tangxl00/tingshu/releases/';
           const web = 'https://github.com/tangxl00/tingshu/releases/';
           const service = 'https://1519991450-0vywqjh2s7.ap-guangzhou.tencentscf.com/latest';
-          async function read(name, url, timeout) {
+          async function read(name, url, timeout, authenticated = false) {
+            const headers = { Accept: 'application/vnd.github+json', 'User-Agent': 'TingYou/metadata-check' };
+            if (authenticated) {
+              assert.ok(url.startsWith(api));
+              headers.Authorization = 'Bearer ' + process.env.GH_TOKEN;
+            }
             const res = await fetch(url, {
-              headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'TingYou/metadata-check' },
+              headers,
               redirect: 'error', signal: AbortSignal.timeout(timeout)
             });
-            console.log(name, res.status, res.headers.get('x-cache'));
+            console.log(name, res.status, 'cache:', res.headers.get('x-cache'), 'quota:', res.headers.get('x-ratelimit-remaining'));
             assert.equal(res.status, 200);
             const r = await res.json();
             const ipas = r.assets.filter(a => a.name.endsWith('.ipa'));
@@ -50,7 +57,7 @@ jobs:
               hasDigest: /^sha256:[a-fA-F0-9]{64}$/.test(digest)});
             return {tag: r.tag_name, page: r.html_url, draft: r.draft, prerelease: r.prerelease, file, link, state, size, digest};
           }
-          const latest = await read('GitHub latest', api + 'latest', 10000);
+          const latest = await read('Official release', api + 'latest', 10000, true);
           assert.match(latest.tag, /^v[0-9]+[.][0-9]+[.][0-9]+$/);
           assert.equal(latest.page, web + 'tag/' + latest.tag);
           assert.equal(latest.draft, false);
@@ -59,9 +66,12 @@ jobs:
           assert.ok(Number.isSafeInteger(latest.size) && latest.size > 0);
           assert.match(latest.digest, /^sha256:[a-fA-F0-9]{64}$/);
           assert.equal(latest.link, web + 'download/' + latest.tag + '/' + latest.file);
-          const [tag, proxy] = await Promise.allSettled([
-            read('GitHub tag', api + 'tags/' + latest.tag, 3000), read('Policy service', service, 10000)
+          const [tag, proxy, anonymous] = await Promise.allSettled([
+            read('Official tag', api + 'tags/' + latest.tag, 10000, true), read('Policy service', service, 10000),
+            read('Anonymous tag', api + 'tags/' + latest.tag, 3000)
           ]);
+          if (anonymous.status === 'rejected') console.log('::warning::Anonymous GitHub tag lookup failed on this runner');
+          else assert.deepEqual(anonymous.value, latest);
           // This job also runs before the service has been deployed. Report live readiness separately.
           if (proxy.status === 'fulfilled' && Object.keys(latest).every(k => proxy.value[k] === latest[k])) {
             console.log('Policy service matches GitHub for the current IPA');
