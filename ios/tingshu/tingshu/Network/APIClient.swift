@@ -86,17 +86,36 @@ struct ConnectionRetryExhaustedError: LocalizedError {
     }
 }
 
+private final class SourceGatewayDelegate: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest,
+                    completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}
+
+struct TingyouNetworkFailure: LocalizedError {
+    var errorDescription: String? { "听友暂时连接不上，请检查网络后重试" }
+}
+
 actor APIClient {
-    /// v2.2.0：听友FM 站点已迁至 tingyoufm.com（旧域 tingyou.fm 已下线，返回 502/TLS 失败）。
+    /// 听友当前主域。直接请求新地址，避免旧域重定向改变 POST 语义。
     /// 新域接口路径保持 /listening-api/ 不变，字段结构与旧域兼容（实测 rank/chapters/play）。
-    static let baseURL = "https://tingyoufm.com/listening-api/"
+    static let baseURL = "https://tingyouba.com/listening-api/"
+    // 覆盖榜单、真实目录两次云端请求及主站切换，超时后由检测任务统一取消。
+    static let tingyouProbeTimeout: Duration = .seconds(25)
     static let browserUA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
 
     private let session: URLSession
+    private static let gateway = URLSession(configuration: .ephemeral,
+                                            delegate: SourceGatewayDelegate(), delegateQueue: nil)
+    private let gatewaySession: URLSession
     private let decoder: JSONDecoder
     private let encoder: JSONEncoder
 
     init(session: URLSession? = nil) {
+        gatewaySession = session ?? Self.gateway
         if let session = session {
             self.session = session
         } else {
@@ -172,12 +191,20 @@ actor APIClient {
     /// 会话内探测到的可用端点：仅内存、不持久化——地区/运营商解析结果不同，
     /// 永久固化会误伤（换网络后主域可能恢复，fallback 反而失效）。
     private var sessionPreferredBase: String?
+    private var preferredUntil = Date.distantPast
+    private static let cloud = "children-audio/v2"
 
     /// 端点候选顺序：会话内已验证可用的优先，其后按配置顺序（主域 → fallback）。
     /// 配置来自 SourceConfigStore（云函数下发，冷启动刷新；失败用内置基线）。
     private func orderedBases() -> [String] {
-        let all = SourceConfigStore.current.bases
-        guard let pref = sessionPreferredBase, all.contains(pref) else { return all }
+        // 已安装用户可能保留迁移前的配置，旧接口重定向时会丢失 POST 请求体。
+        let retired = Set(["tingyou.fm", "tingyoufm.com"])
+        var all = SourceConfigStore.current.bases.filter {
+            !retired.contains(URL(string: $0)?.host?.lowercased() ?? "")
+        }
+        if all.isEmpty { all.append(SourceConfigBaseline.apiBase) }
+        all.append(Self.cloud)
+        guard Date() < preferredUntil, let pref = sessionPreferredBase, all.contains(pref) else { return all }
         return [pref] + all.filter { $0 != pref }
     }
 
@@ -188,65 +215,95 @@ actor APIClient {
         return h
     }
 
-    /// 带 fallback 的请求执行：逐端点尝试，成功即记入本会话优先端点（仅内存，
-    /// 不做永久固化），失败切下一个；全部失败抛最后错误。
-    /// DNS/连接/TLS/404/5xx 一并由 execute 抛出后切换。
-    private func executeWithFallback(
+    // 先换线路再重试。仅已解码且与请求专辑匹配的结果能改变优先线路。
+    private func executeWithFallback<T: Decodable>(
         path: String,
         queries: [String: String] = [:],
         method: String = "GET",
         headers: [String: String] = [:],
-        body: Data? = nil,
-        retry: RetryConfig = .standard
-    ) async throws -> (Data, HTTPURLResponse) {
-        var lastError: Error = URLError(.badServerResponse)
-        for base in orderedBases() {
-            guard var comps = URLComponents(string: base + path) else { continue }
-            if !queries.isEmpty {
-                comps.queryItems = queries.map { URLQueryItem(name: $0.key, value: $0.value) }
+        body: Data? = nil
+    ) async throws -> T {
+        let bases = orderedBases()
+        for (attempt, base) in (bases + Array(bases.prefix(1))).enumerated() {
+            try Task.checkCancellation()
+            if attempt == bases.count {
+                try await Task.sleep(for: .milliseconds(500))
             }
-            guard let finalURL = comps.url else { continue }
-            var req = URLRequest(url: finalURL)
+            let cloud = base == Self.cloud
+            var req: URLRequest
+            if cloud {
+                req = try TingyouWebAdapter.nativeRequest(path: path, queries: queries)
+            } else {
+                guard var comps = URLComponents(string: base + path) else { continue }
+                if !queries.isEmpty {
+                    comps.queryItems = queries.map { URLQueryItem(name: $0.key, value: $0.value) }
+                }
+                guard let url = comps.url else { continue }
+                req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData,
+                                 timeoutInterval: attempt == 0 ? 3 : 5)
+                for (k, v) in mergedHeaders([:]) { req.setValue(v, forHTTPHeaderField: k) }
+            }
             req.httpMethod = method
-            for (k, v) in mergedHeaders(headers) { req.setValue(v, forHTTPHeaderField: k) }
             req.httpBody = body
+            for (k, v) in headers { req.setValue(v, forHTTPHeaderField: k) }
+            let data: Data
+            let response: URLResponse
             do {
-                let result = try await execute(req, retry: retry)
-                sessionPreferredBase = base
-                return result
+                (data, response) = try await (cloud ? gatewaySession : session).data(for: req)
             } catch {
-                lastError = error
+                try Task.checkCancellation()
+                if (error as? URLError)?.code == .cancelled { throw error }
                 continue
             }
+            try Task.checkCancellation()
+            guard let http = response as? HTTPURLResponse else { continue }
+            if [400, 401, 403, 410, 429].contains(http.statusCode) {
+                throw URLError(.badServerResponse)
+            }
+            guard http.statusCode == 200, let result = try? decoder.decode(T.self, from: data) else {
+                continue
+            }
+            if let list = result as? ChaptersResponse {
+                if list.available == false { throw URLError(.resourceUnavailable) }
+                guard let id = list.id, path == "chapters/\(id)", !list.chapters.isEmpty,
+                      list.chapters.allSatisfy({ $0.id > 0 && $0.index > 0 }) else { continue }
+            }
+            if let album = result as? AlbumDto, path != "album/\(album.id)" { continue }
+            if let rank = result as? RankResponse, queries["page"] == "1", rank.items.isEmpty { continue }
+            if let play = result as? PlayResponse, play.playUrl?.isEmpty != false {
+                throw URLError(.resourceUnavailable)
+            }
+            if sessionPreferredBase != base || Date() >= preferredUntil {
+                sessionPreferredBase = base
+                preferredUntil = Date().addingTimeInterval(300)
+            }
+            return result
         }
-        throw lastError
+        throw TingyouNetworkFailure()
     }
 
     // MARK: - 听友 FM JSON API
 
     func get<T: Decodable>(_ path: String, queries: [String: String] = [:]) async throws -> T {
-        let (data, _) = try await executeWithFallback(path: path, queries: queries)
-        return try decoder.decode(T.self, from: data)
+        return try await executeWithFallback(path: path, queries: queries)
     }
 
     func post<T: Decodable, B: Encodable>(_ path: String, body: B) async throws -> T {
-        let (data, _) = try await executeWithFallback(
+        return try await executeWithFallback(
             path: path,
             method: "POST",
             headers: ["Content-Type": "application/json"],
             body: try encoder.encode(body)
         )
-        return try decoder.decode(T.self, from: data)
     }
 
     func postForm<T: Decodable>(_ path: String, fields: [String: String]) async throws -> T {
-        let (data, _) = try await executeWithFallback(
+        return try await executeWithFallback(
             path: path,
             method: "POST",
             headers: ["Content-Type": "application/x-www-form-urlencoded"],
             body: formBody(fields)
         )
-        return try decoder.decode(T.self, from: data)
     }
 
     // MARK: - 通用抓取（供多音源适配器复用，出站白名单自检由调用方负责）

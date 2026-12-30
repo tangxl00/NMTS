@@ -202,7 +202,7 @@ final class SourceManageModel {
     /// 仅两次都失败才维持不可用，消除瞬时抖动导致的误报「不可用」。
     @MainActor
     func retryUnavailable(router: SourceRouter) async {
-        let failed = rows.map(\.id).filter { probes[$0] == .unavailable }
+        let failed = rows.map(\.id).filter { $0 != SourceRegistry.TINGYOU && probes[$0] == .unavailable }
         guard !failed.isEmpty else { return }
         await withTaskGroup(of: (String, SourceProbe).self) { group in
             for id in failed {
@@ -225,7 +225,7 @@ final class SourceManageModel {
 
     /// 单源探测：各源最轻真实接口各发一次请求，与 10s 超时竞速（先到者胜，输者取消）。
     /// 接口选择原则：一次、轻量、能证明「可用」（成功解析出真实数据）而非只 ping 通——
-    /// 听友FM rank 榜单 / B站 首个分类页（复用发现页分类路由）。
+    /// 听友需要榜单和真实目录均有效，预留 25 秒覆盖云端冷启动。B站使用首个分类页。
     /// build 45 · 反馈 3：悦听探测分支与 AntibotException 捕获删除。
     private static func probeOne(router: SourceRouter, id: String) async -> SourceProbe {
         let clock = ContinuousClock()
@@ -236,7 +236,9 @@ final class SourceManageModel {
                     switch id {
                     case let key where key == SourceRegistry.XM_RSS || key == SourceRegistry.LIZHI_RSS || key.hasPrefix("gw_"):
                         _ = try await router.discoverCategory(src: id, categoryId: "probe", page: 1)
-                    case SourceRegistry.TINGYOU, SourceRegistry.CHILDREN:
+                    case SourceRegistry.TINGYOU:
+                        try await router.probeTingyou()
+                    case SourceRegistry.CHILDREN:
                         _ = try await router.discoverCategory(src: id, categoryId: "recommend", page: 1)
                     case SourceRegistry.BILI:
                         _ = try await router.discoverCategory(src: id, categoryId: "hot", page: 1)
@@ -259,8 +261,8 @@ final class SourceManageModel {
                 }
             }
             group.addTask {
-                // 10s 超时：先到即判「不可用」，取消仍在跑的请求（不重试轰炸）
-                try? await Task.sleep(for: .seconds(10))
+                // 超时会取消仍在跑的请求；听友需要两次串行请求，使用独立预算。
+                try? await Task.sleep(for: id == SourceRegistry.TINGYOU ? APIClient.tingyouProbeTimeout : .seconds(10))
                 return .failed
             }
             let first = await group.next() ?? .failed

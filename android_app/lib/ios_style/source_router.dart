@@ -305,11 +305,16 @@ class SourceRouter {
     }
   }
 
+  Future<void> probeTingyou() {
+    RemoteSources.check(SourceRegistry.tingyou);
+    return _tingyou.probe();
+  }
+
   Future<List<AppChapter>> chapters(AppAlbum album, {bool forceRefresh = false}) async {
     RemoteSources.check(album.source);
     switch (album.source) {
       case SourceRegistry.tingyou:
-        return _tingyou.chapters(album.albumId);
+        return _tingyou.chapters(album.albumId, fresh: forceRefresh);
       case SourceRegistry.bili:
         final bvid = album.detailPath;
         if (bvid == null || bvid.isEmpty) return const [];

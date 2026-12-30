@@ -109,7 +109,7 @@ jobs:
 
       - name: Build release APK
         if: github.ref != 'refs/heads/feature/listening-upgrade'
-        run: flutter build apk --release --split-per-abi
+        run: flutter build apk --release --target-platform android-arm64 --split-per-abi
 
       - name: Verify official APK and check compatibility with the latest release
         if: github.ref != 'refs/heads/feature/listening-upgrade'

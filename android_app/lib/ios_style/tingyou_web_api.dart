@@ -7,7 +7,7 @@ import 'source_registry.dart';
 
 /// 听友FM 网站音源适配器（与 iOS TingyouWebAdapter 对等）。
 ///
-/// 上游 tingyoufm.com/listening-api/* 经自有云函数代理，Header-only API Key：
+/// 上游 tingyouba.com/listening-api/* 经自有云函数代理，Header-only API Key：
 /// - GET /search?keyword=&page=    → albums[] + has_more + total
 /// - GET /detail?albumId=          → 专辑详情
 /// - GET /chapters?albumId=        → chapters[]（上游 index 为 1-based）
@@ -47,6 +47,28 @@ class TingyouWebApi {
         ));
 
   final Dio _dio;
+
+  // 与旧接口隔离，原样保留听友的章节 ID 和从 1 开始的序号。
+  Future<Map<String, dynamic>> native(
+    String path,
+    Map<String, dynamic>? query,
+    Map<String, dynamic>? body,
+    Options options,
+    CancelToken cancel,
+  ) async {
+    if (!RegExp(r'^(rank|category|search|play|filters|(album|chapters)/[0-9]+)$')
+        .hasMatch(path)) {
+      throw const FormatException('无效的听友接口');
+    }
+    final response = await _dio.request<dynamic>(
+      '/v2/$path',
+      queryParameters: query,
+      data: body,
+      options: options.copyWith(followRedirects: false),
+      cancelToken: cancel,
+    );
+    return _asJsonMap(response.data);
+  }
 
   /// 分类 id → 搜索关键词；与 iOS TingyouWebAdapter.categoryKeywords 逐项一致。
   static const Map<String, String> categoryKeywords = <String, String>{

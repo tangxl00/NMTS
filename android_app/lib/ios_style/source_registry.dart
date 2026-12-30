@@ -12,7 +12,7 @@ class SourceRegistry {
   static const String qingting = 'qingting';
   /// v2.2.4：唔语蜻蜓FM 入口，复用已验证 qtfm.cn 链路。
   static const String wuyuQingting = 'wuyu_qingting';
-  /// v2.3.8：听友FM 网站音源（tingyoufm.com/listening-api，经自有云函数代理）。
+  /// v2.3.8：听友FM 网站音源（tingyouba.com/listening-api，经自有云函数代理）。
   static const String tingyouWeb = 'tingyou_web';
   /// v2.3.8：儿童独立音源（听友FM 儿童故事 + 儿童 双关键词聚合）。
   static const String children = 'children';

@@ -3,8 +3,7 @@ import XCTest
 /// v2.4.7 守卫：
 /// 1. iOS「GitHub 备用直链」须打开 IPA asset 直链（ipaUrl），不再跳 release 网页；
 /// 2. 播放器「设置」按钮文案改为「片头」（双端），面板功能不变；
-/// 3. 双端开屏动画每次启动从六种形式随机选一（呼吸/音波/涟漪/唱片/音符/流光），
-///    音波柱与 tick/兜底语义保留双端同构；
+/// 3. 双端每次启动从四版开屏中随机选一，保留预热和超时逻辑。
 /// 4. 版本 2.4.7 / 116 / 2.4.7+65。
 final class Build245FeatureTests: XCTestCase {
 
@@ -52,55 +51,47 @@ final class Build245FeatureTests: XCTestCase {
         }
     }
 
-    // MARK: - 3. 开屏六形式随机（双端同构）
+    // MARK: - 3. 四种开屏随机展示
 
-    func testSplashRandomSixFormsBothPlatforms() throws {
+    func testFourLaunchScenesOnBothPlatforms() throws {
         let ios = try Self.source("tingshu/UI/Launch/SplashView.swift")
-        // 每次启动随机选一，六种形式齐备
-        XCTAssertTrue(ios.contains("@State private var variant = Int.random(in: 0..<6)"),
-                      "iOS 开屏须六种形式随机")
-        for form in ["呼吸 Logo", "音波律动", "涟漪扩散", "旋转唱片", "音符浮动", "流光渐变"] {
-            XCTAssertTrue(ios.contains(form), "iOS 开屏须含形式：\(form)")
-        }
-        XCTAssertTrue(ios.contains("switch variant"), "按 variant 分支渲染")
-        XCTAssertTrue(ios.contains("private static let barCount = 5"), "5 根音波柱")
-        XCTAssertTrue(ios.contains("sin(progress * 18"), "正弦起伏由 progress 驱动")
-        XCTAssertTrue(ios.contains("Capsule()"), "音波柱用 Capsule")
-        XCTAssertTrue(ios.contains("Circle()"), "呼吸/涟漪/唱片用圆")
-        XCTAssertTrue(ios.contains("rotationEffect(.degrees(progress * 1440))"), "唱片旋转")
-        XCTAssertTrue(ios.contains("LinearGradient"), "流光渐变")
-        XCTAssertTrue(ios.contains("private static let minTicks = 16"), "0.8s 最小展示保留")
-        XCTAssertTrue(ios.contains("private static let totalTicks = 60"), "3s 兜底保留")
+        let android = try Self.source("../../android_app/lib/ios_style/splash_screen.dart")
+        let art = try Self.source("../../android_app/lib/ios_style/zhaoxi_art.dart")
+        XCTAssertTrue(ios.contains("@State private var variant = LaunchScene.allCases.randomElement()"))
         XCTAssertTrue(ios.contains("accessibilityIdentifier(\"splash_logo\")"))
-
-        let and = try Self.source("../../android_app/lib/ios_style/splash_screen.dart")
-        XCTAssertTrue(and.contains("final int _variant = math.Random().nextInt(6)"),
-                      "Android 开屏须六种形式随机")
-        for form in ["呼吸 Logo", "音波律动", "涟漪扩散", "旋转唱片", "音符浮动", "流光渐变"] {
-            XCTAssertTrue(and.contains(form), "Android 开屏须含形式：\(form)")
+        XCTAssertTrue(ios.contains("accessibilityReduceMotion"))
+        XCTAssertTrue(ios.contains("player.isMuted = true"))
+        XCTAssertTrue(android.contains("late final LaunchScene _variant"))
+        XCTAssertTrue(android.contains("random.nextInt(LaunchScene.values.length)"))
+        XCTAssertTrue(android.contains("MediaQuery.disableAnimationsOf"))
+        XCTAssertTrue(art.contains("enum LaunchScene { dawn, night, ink, friend }"))
+        for name in ["dawn", "night", "ink", "friend"] {
+            XCTAssertTrue(ios.contains("case \(name) = \"launch_\(name)\""))
+            XCTAssertTrue(art.contains("case LaunchScene.\(name):"))
+            for suffix in [".mp4", ".jpg", "_first.jpg"] {
+                let url = URL(fileURLWithPath: #filePath)
+                    .deletingLastPathComponent().deletingLastPathComponent()
+                    .appendingPathComponent("tingshu/Resources/launch_\(name)\(suffix)")
+                XCTAssertGreaterThan(try Data(contentsOf: url).count, 1024)
+            }
         }
-        XCTAssertTrue(and.contains("switch (_variant)"), "按 variant 分支渲染")
-        XCTAssertTrue(and.contains("static const _barCount = 5"), "5 根音波柱")
-        XCTAssertTrue(and.contains("math.sin(progress * 18"), "正弦起伏由 progress 驱动")
-        XCTAssertTrue(and.contains("BorderRadius.circular(3)"), "音波柱圆角")
-        XCTAssertTrue(and.contains("Transform.rotate"), "唱片旋转")
-        XCTAssertTrue(and.contains("LinearGradient"), "流光渐变")
-        XCTAssertTrue(and.contains("static const _minTicks = 16"), "0.8s 最小展示保留")
-        XCTAssertTrue(and.contains("static const _totalTicks = 60"), "3s 兜底保留")
+        for old in ["呼吸 Logo", "音波律动", "涟漪扩散", "旋转唱片", "音符浮动", "流光渐变"] {
+            XCTAssertFalse(ios.contains(old) || android.contains(old))
+        }
     }
 
     // MARK: - 4. 版本号
 
     func testVersionLanding245() throws {
         let yml = try Self.source("project.yml")
-        XCTAssertTrue(yml.contains("MARKETING_VERSION: 2.7.9"))
-        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 142"))
+        XCTAssertTrue(yml.contains("MARKETING_VERSION: 2.8.0"))
+        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 143"))
         let plist = try Self.source("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>2.7.9</string>"))
-        XCTAssertTrue(plist.contains("<string>142</string>"))
+        XCTAssertTrue(plist.contains("<string>2.8.0</string>"))
+        XCTAssertTrue(plist.contains("<string>143</string>"))
         let pubspec = try Self.source("../../android_app/pubspec.yaml")
-        XCTAssertTrue(pubspec.contains("version: 2.7.9+91"))
+        XCTAssertTrue(pubspec.contains("version: 2.8.0+92"))
         let meta = try Self.source("../../android_app/lib/core/app_meta.dart")
-        XCTAssertTrue(meta.contains("version = '2.7.9'"))
+        XCTAssertTrue(meta.contains("version = '2.8.0'"))
     }
 }

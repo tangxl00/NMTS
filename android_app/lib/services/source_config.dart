@@ -6,16 +6,16 @@ import 'package:shared_preferences/shared_preferences.dart';
 class SourceConfigBaseline {
   SourceConfigBaseline._();
 
-  static const int version = 1;
-  static const String apiBase = 'https://tingyoufm.com/listening-api/';
+  static const int version = 2;
+  static const String apiBase = 'https://tingyouba.com/listening-api/';
   static const List<String> apiBases = <String>[
-      'https://tingyoufm.com/listening-api/',
-      'https://tingyou.fm/listening-api/',
+      'https://tingyouba.com/listening-api/',
   ];
   static const Map<String, String> headers = <String, String>{
     'x-listening-timezone': 'Asia/Shanghai',
   };
   static const List<String> allowedHosts = <String>[
+      'tingyouba.com',
       'tingyoufm.com',
       'tingyou.fm',
       'tingyou8.vip',

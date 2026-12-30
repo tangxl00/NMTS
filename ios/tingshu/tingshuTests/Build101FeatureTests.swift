@@ -81,23 +81,27 @@ final class Build101FeatureTests: XCTestCase {
 
     func testAndroidProbeRetriesUnavailable() throws {
         let mgr = try Self.source("../../android_app/lib/ios_style/source_manage_screen.dart")
-        XCTAssertTrue(mgr.contains("for (var attempt = 0; attempt < 2 && !ok; attempt++)"),
-                      "Android 音源探测须失败重试一次")
+        XCTAssertTrue(mgr.contains("final attempts = id == SourceRegistry.tingyou ? 1 : 2;"))
+        XCTAssertTrue(mgr.contains("for (var attempt = 0; attempt < attempts && !ok; attempt++)"))
+        XCTAssertTrue(mgr.contains("await router.probeTingyou();"))
+        let api = try Self.source("../../android_app/lib/ios_style/tingyou_api.dart")
+        XCTAssertTrue(api.contains("all.add(_cloud);"))
+        XCTAssertTrue(api.contains("await _backup.native("), "听友单次检测内部切换备用线路，其他音源失败后重试一次")
     }
 
     // MARK: - 版本落点
 
     func testVersionLanding232() throws {
         let yml = try Self.source("project.yml")
-        XCTAssertTrue(yml.contains("MARKETING_VERSION: 2.7.9"))
-        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 142"))
+        XCTAssertTrue(yml.contains("MARKETING_VERSION: 2.8.0"))
+        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 143"))
         let plist = try Self.source("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>2.7.9</string>"))
-        XCTAssertTrue(plist.contains("<string>142</string>"))
+        XCTAssertTrue(plist.contains("<string>2.8.0</string>"))
+        XCTAssertTrue(plist.contains("<string>143</string>"))
         let pubspec = try Self.source("../../android_app/pubspec.yaml")
-        XCTAssertTrue(pubspec.contains("version: 2.7.9+91"))
+        XCTAssertTrue(pubspec.contains("version: 2.8.0+92"))
         let meta = try Self.source("../../android_app/lib/core/app_meta.dart")
-        XCTAssertTrue(meta.contains("version = '2.7.9'"))
+        XCTAssertTrue(meta.contains("version = '2.8.0'"))
     }
 
     // MARK: - 工具

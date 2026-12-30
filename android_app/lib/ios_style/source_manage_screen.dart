@@ -53,20 +53,26 @@ class _SourceManageScreenState extends State<SourceManageScreen> {
   }
 
   bool _refreshing = false;
+  bool _checking = false;
+
   Future<void> _refresh() async {
+    if (_refreshing || _checking) return;
     setState(() => _refreshing = true);
     final ok = await RemoteSources.refresh();
     if (!mounted) return;
     setState(() => _refreshing = false);
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ok ? '已同步最新清单' : '刷新失败，继续使用当前清单')));
-    if (ok) await _probeAll();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(ok ? '已同步最新清单' : '清单同步失败，使用当前清单检测')),
+    );
+    await _probeAll();
   }
 
   Future<void> _probeAll() async {
+    if (!mounted || _checking) return;
     final router = context.read<SourceRouter>();
     final targets = SourceRegistry.visible(RemoteSources.ordered(SourceRegistry.searchSources)).where(context.read<LocalStore>().isSourceEnabled);
-    if (!mounted) return;
     setState(() {
+      _checking = true;
       for (final id in targets) {
         _probes[id] = ProbeState.checking;
       }
@@ -76,14 +82,18 @@ class _SourceManageScreenState extends State<SourceManageScreen> {
       // v2.3.2：瞬时抖动不再直接标红——失败后重试一次，
       // 两次都失败才判「不可用」，避免用户看到误报后反复手动点检测。
       var ok = false;
-      for (var attempt = 0; attempt < 2 && !ok; attempt++) {
+      final attempts = id == SourceRegistry.tingyou ? 1 : 2;
+      for (var attempt = 0; attempt < attempts && !ok; attempt++) {
         try {
-          await router
-              .discoverCategory(id, _probeCategory(id), page: 1)
-              .timeout(const Duration(seconds: 10));
+          if (id == SourceRegistry.tingyou) {
+            await router.probeTingyou();
+          } else {
+            await router.discoverCategory(id, _probeCategory(id), page: 1)
+                .timeout(const Duration(seconds: 10));
+          }
           ok = true;
         } catch (_) {
-          if (attempt == 0) {
+          if (attempt + 1 < attempts) {
             await Future<void>.delayed(const Duration(milliseconds: 400));
           }
         }
@@ -98,6 +108,7 @@ class _SourceManageScreenState extends State<SourceManageScreen> {
         }
       });
     }));
+    if (mounted) setState(() => _checking = false);
   }
 
   String _probeCategory(String id) {
@@ -154,15 +165,15 @@ class _SourceManageScreenState extends State<SourceManageScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('音源管理'),
-        actions: [
-          TextButton(onPressed: _probeAll, child: const Text('检测')),
-        ],
       ),
       body: ListView(
         children: [
           ListTile(
             title: Text(version == 0 ? '内置音源清单' : '音源清单 v$version'),
-            trailing: TextButton(onPressed: _refreshing ? null : _refresh, child: Text(_refreshing ? '刷新中…' : '刷新')),
+            trailing: TextButton(
+              onPressed: _refreshing || _checking ? null : _refresh,
+              child: Text(_refreshing ? '刷新中…' : _checking ? '检测中…' : '刷新'),
+            ),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
@@ -216,7 +227,7 @@ class _SourceManageScreenState extends State<SourceManageScreen> {
             ),
           const Padding(
             padding: EdgeInsets.fromLTRB(16, 8, 16, 16),
-            child: Text('检测为瞬时状态，重新点右上角「检测」可重测',
+            child: Text('点击「刷新」可同步清单并重新检测已启用的音源。',
                 style: TextStyle(fontSize: 12, color: Colors.grey)),
           ),
         ],

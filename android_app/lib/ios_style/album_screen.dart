@@ -9,6 +9,7 @@ import 'recommendation_service.dart';
 import 'source_registry.dart';
 import 'source_router.dart';
 import 'storage.dart';
+import 'tingyou_api.dart' show TingyouNetworkFailure;
 import 'playback_manager.dart';
 import 'player_screen.dart';
 import 'widgets.dart';
@@ -26,6 +27,7 @@ class _AlbumScreenState extends State<AlbumScreen> {
   List<AppChapter> _chapters = [];
   bool _loading = true;
   String? _error;
+  bool _showLastDirectory = false;
   bool _reversed = false;
   int _group = 0;
   final _scroll = ScrollController();
@@ -74,6 +76,7 @@ class _AlbumScreenState extends State<AlbumScreen> {
       setState(() {
         _loading = true;
         _error = null;
+        _showLastDirectory = false;
       });
     }
     try {
@@ -107,6 +110,13 @@ class _AlbumScreenState extends State<AlbumScreen> {
       });
     } catch (e) {
       if (!mounted || request != revision) return;
+      if (e is TingyouNetworkFailure && _chapters.isNotEmpty) {
+        setState(() {
+          _showLastDirectory = true;
+          _loading = false;
+        });
+        return;
+      }
       setState(() {
         // v2.2.5：不向用户透出英文 cancelled/DioException 原文。
         final text = e.toString();
@@ -359,6 +369,11 @@ class _AlbumScreenState extends State<AlbumScreen> {
                       ),
                   ],
                 ),
+                if (_showLastDirectory)
+                  const Padding(
+                    padding: EdgeInsets.all(8),
+                    child: Text('刷新失败，保留上次加载的目录。可下拉重试。'),
+                  ),
                 if (_loading)
                   const Padding(
                     padding: EdgeInsets.all(40),

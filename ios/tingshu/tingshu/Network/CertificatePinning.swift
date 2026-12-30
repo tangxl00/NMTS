@@ -8,6 +8,7 @@ enum PinnedDomainAllowlist {
     /// includeSubdomains = true（后缀域）
     static let suffixDomains: [String] = [
         "tingyou.fm",     // 听友 FM 旧域（保留兼容；v2.2.0 起 API 主域已迁至 tingyoufm.com）
+        "tingyouba.com", // 听友当前 API 域名
         "tingyoufm.com",  // v2.2.0 听友 FM 新 API 主域（/listening-api/）
         "tingyou8.vip",   // 听友 FM 运行时数据域（封面）
         "fdhtbz.cn",      // v2.2.0 听友 FM 新音频直链域（play 返回的 fmfm.fdhtbz.cn/stream/...）
