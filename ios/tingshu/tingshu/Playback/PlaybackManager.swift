@@ -1818,6 +1818,25 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
     }
 
     #if targetEnvironment(simulator)
+    /// 仅输出时钟、计数和固定状态。解析、媒体错误原文可能含有带签名的地址。
+    func startupBenchmarkSnapshot(since start: Int64) -> String {
+        let address = loaderLock.withLock { firstAddressAtMs.map { max(0, $0 - start) } }
+        let http = failureRecordLock.withLock {
+            let last = loaderFailureRecord ?? loaderMetaRecord ?? ""
+            return [200, 206, 401, 403, 404, 412, 429, 500, 502, 503, 504].first {
+                last.contains("HTTP \($0)")
+            }
+        }
+        let item = player.currentItem
+        let buffered = item?.loadedTimeRanges.first?.timeRangeValue.duration.seconds ?? 0
+        let bytes = proxyStreamDelegate?.totalForwardedBytes ?? 0
+        return "address_ms=\(address ?? -1) http=\(http ?? 0) bytes=\(bytes)" +
+            " loads=\(chapterLoadCountForTesting) switches=\(currentMirrorAttempts()) backups=\(remainingMirrorCandidates().count)" +
+            " refreshes=\(forbiddenSelfHealCountForTesting) ready=\(item?.status == .readyToPlay)" +
+            " requested=\(playbackRequested) waiting=\(player.timeControlStatus == .waitingToPlayAtSpecifiedRate)" +
+            " buffered_s=\(buffered) position_s=\(player.currentTime().seconds)"
+    }
+
     /// 每轮模拟器实测后关闭上一个音源的连接，避免继续缓冲影响下一轮。
     func stopStartupBenchmark() {
         pause()

@@ -89,10 +89,12 @@ final class ChapterStartupBenchmark: XCTestCase {
             let elapsed = start.duration(to: clock.now).components
             return elapsed.seconds * 1_000 + elapsed.attoseconds / 1_000_000_000_000_000
         }
+        var checkpoints: [Int64] = [1_000, 3_000, 6_000, 10_000, 20_000]
+        let baseline = pm.startupClockMsProvider()
         pm.playQueue(album: book, chapters: [chapter], startArrayPosition: 0)
         while true {
             if let message = pm.playbackError {
-                print("\(prefix) status=\(category(message)) waited_ms=\(waitMs())")
+                print("\(prefix) status=\(category(message)) waited_ms=\(waitMs()) \(pm.startupBenchmarkSnapshot(since: baseline))")
                 return nil
             }
             if let ms = pm.lastStartupMs, (0...25_000).contains(ms) {
@@ -107,8 +109,12 @@ final class ChapterStartupBenchmark: XCTestCase {
                 return ms
             }
             guard clock.now < deadline else {
-                print("\(prefix) status=timeout waited_ms=\(waitMs())")
+                print("\(prefix) status=timeout waited_ms=\(waitMs()) \(pm.startupBenchmarkSnapshot(since: baseline))")
                 return nil
+            }
+            if let threshold = checkpoints.first, waitMs() >= threshold {
+                checkpoints.removeFirst()
+                print("\(prefix) status=pending waited_ms=\(waitMs()) \(pm.startupBenchmarkSnapshot(since: baseline))")
             }
             try await Task.sleep(for: .milliseconds(50))
         }
