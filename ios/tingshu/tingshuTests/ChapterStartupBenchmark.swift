@@ -44,7 +44,8 @@ final class ChapterStartupBenchmark: XCTestCase {
                 guard let chapter = chapters[book.source] else { continue }
                 try Task.checkCancellation()
                 let prefix = "STARTUP_BENCH stage=sample round=\(round) source=\(book.source)"
-                if let ms = try await sample(book, chapter: chapter, repository: repository, prefix: prefix) {
+                if let ms = try await sample(book, chapter: chapter, repository: repository, prefix: prefix,
+                                             checkSeek: round == 4 && book.source == SourceRegistry.BILI) {
                     samples[book.source] = ms
                 } else {
                     // 本次调用失败后停止该源，不追加测试层重试。
@@ -72,7 +73,7 @@ final class ChapterStartupBenchmark: XCTestCase {
     #if targetEnvironment(simulator)
     @MainActor
     private func sample(_ book: Album, chapter: Chapter, repository: PlaybackRepository,
-                        prefix: String) async throws -> Int64? {
+                        prefix: String, checkSeek: Bool) async throws -> Int64? {
         let key = PlayUri.build(src: book.source, albumId: book.albumId, chapterIdx: chapter.index)
         guard ChapterAudioCache.shared.cachedFileURL(forKey: key) == nil else {
             print("\(prefix) status=already_cached")
@@ -109,6 +110,7 @@ final class ChapterStartupBenchmark: XCTestCase {
                 if book.source == SourceRegistry.BILI {
                     print("\(prefix) status=started_media \(pm.startupBenchmarkSnapshot(since: baseline))")
                 }
+                if checkSeek { try await verifySeek(pm) }
                 return ms
             }
             guard clock.now < deadline else {
@@ -121,6 +123,28 @@ final class ChapterStartupBenchmark: XCTestCase {
             }
             try await Task.sleep(for: .milliseconds(50))
         }
+    }
+
+    /// After the final paired measurement, verify that an uncached seek well
+    /// beyond the opening buffer plays at the requested part of the chapter.
+    @MainActor private func verifySeek(_ pm: PlaybackManager) async throws {
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: .seconds(12))
+        let start = pm.startupClockMsProvider()
+        pm.seek(to: 60_000)
+        var first: Double?
+        while clock.now < deadline && pm.playbackError == nil {
+            if let position = pm.benchmarkPlayingPosition, (58...64).contains(position) {
+                if let first, position > first + 0.1 {
+                    print("STARTUP_BENCH stage=seek status=playing target_s=60 ms=\(pm.startupClockMsProvider() - start) \(pm.startupBenchmarkSnapshot(since: start))")
+                    return
+                }
+                if first == nil { first = position }
+            }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        print("STARTUP_BENCH stage=seek status=failed \(pm.startupBenchmarkSnapshot(since: start))")
+        XCTFail("Playback did not advance near the seek target")
     }
 
     private func category(_ message: String) -> String {

@@ -26,10 +26,14 @@ final class BiliChapterStream: Sendable {
     var benchmarkResponse: String { media.snapshot }
     #endif
 
-    static func open(url: URL, session: URLSession,
+    static func open(url: URL, session: URLSession, fromBeginning: Bool,
+                     onFirstData: @escaping @Sendable () -> Void,
                      onFailure: @escaping @Sendable (UUID, Int?) -> Void) async throws -> BiliChapterStream? {
-        let reader = BiliChapterReader(source: session)
-        let (prefix, length) = try await read(0..<65536, url: url, session: reader, timeout: 4)
+        let reader = BiliChapterReader(source: session, onFirstData: onFirstData)
+        // Two five-second fragments at 192 kb/s plus initialization fit in
+        // 256 KiB. On a resume only fetch the index before seeking.
+        let limit: Int64 = fromBeginning ? 256 * 1024 : 64 * 1024
+        let (prefix, length) = try await read(0..<limit, url: url, session: reader, timeout: 4)
         guard let index = BiliSegmentIndex(prefix: prefix, totalLength: length) else { return nil }
         try Task.checkCancellation()
         let media = Media(index: index, prefix: prefix, length: length, url: url, session: reader)

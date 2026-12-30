@@ -774,6 +774,7 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
     @ObservationIgnored private var segmentSetup: Task<BiliChapterStream?, Error>?
     @ObservationIgnored private var activeChapterStream: BiliChapterStream?
     @ObservationIgnored private var segmentFallback = false
+    @ObservationIgnored private var segmentDataGeneration: UInt64?
 
     // MARK: - Bug 2 播放历史落库 + 增强 5.3 下一章预取
 
@@ -1823,7 +1824,8 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
 
     func handleFirstDataDeadline(uri: String, generation: UInt64, forwardedBytes: Int64) {
         // AVFoundation 的 0-1 探测只返回两个字节，不能据此认为已在缓冲音频。
-        guard forwardedBytes <= 2, playbackRequested, isChapterLoading, playbackError == nil,
+        guard forwardedBytes <= 2, segmentDataGeneration != generation,
+              playbackRequested, isChapterLoading, playbackError == nil,
               currentAlbum?.source == SourceRegistry.BILI, isCurrentPlaybackLoad(generation),
               isCurrentChapterOwnerKey(uri), currentMirrorAttempts() == 0,
               let started = chapterStartupStartedAtMs,
@@ -1882,6 +1884,12 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
     }
 
     #if targetEnvironment(simulator)
+    var benchmarkPlayingPosition: Double? {
+        guard player.timeControlStatus == .playing, player.currentItem?.status == .readyToPlay else { return nil }
+        let seconds = player.currentTime().seconds
+        return seconds.isFinite ? seconds : nil
+    }
+
     /// 仅输出时钟、计数和固定状态。解析、媒体错误原文可能含有带签名的地址。
     func startupBenchmarkSnapshot(since start: Int64) -> String {
         let address = loaderLock.withLock { firstAddressAtMs.map { max(0, $0 - start) } }
@@ -2265,8 +2273,15 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
         guard !segmentFallback, let session = proxySession else { return false }
         if segmentSetup == nil {
             armFirstDataDeadline(uri: ownerKey, generation: generation)
+            let fromBeginning = max(currentPositionMs, launchStartPosMs) == 0
             segmentSetup = Task { [weak self] in
-                try await BiliChapterStream.open(url: url, session: session) { [weak self] id, status in
+                try await BiliChapterStream.open(url: url, session: session, fromBeginning: fromBeginning,
+                    onFirstData: { [weak self] in
+                        Task { @MainActor [weak self] in
+                            guard let self, self.isCurrentPlaybackLoad(generation), !self.segmentFallback else { return }
+                            self.segmentDataGeneration = generation
+                        }
+                    }) { [weak self] id, status in
                     Task { @MainActor [weak self] in
                         guard let self, self.activeChapterStream?.id == id else { return }
                         if let status {
@@ -2310,6 +2325,7 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
             }
             #endif
             segmentFallback = true
+            segmentDataGeneration = nil
             return false
         }
     }

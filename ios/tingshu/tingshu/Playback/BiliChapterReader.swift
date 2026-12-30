@@ -6,8 +6,8 @@ final class BiliChapterReader: Sendable {
     private let session: URLSession
     private let delegate: Delegate
 
-    init(source: URLSession) {
-        let receiver = Delegate(policy: source.delegate as? URLSessionTaskDelegate)
+    init(source: URLSession, onFirstData: @escaping @Sendable () -> Void) {
+        let receiver = Delegate(policy: source.delegate as? URLSessionTaskDelegate, onFirstData: onFirstData)
         delegate = receiver
         let configuration = source.configuration
         configuration.timeoutIntervalForResource = 12
@@ -56,7 +56,13 @@ final class BiliChapterReader: Sendable {
         private var stopped = false
         private var reads: [Int: Read] = [:]
 
-        init(policy: URLSessionTaskDelegate?) { self.policy = policy }
+        // Only touched on the serial delegate queue. Suppress the initial
+        // no-data deadline as soon as a slow but healthy probe starts flowing.
+        private var onFirstData: (@Sendable () -> Void)?
+        init(policy: URLSessionTaskDelegate?, onFirstData: @escaping @Sendable () -> Void) {
+            self.policy = policy
+            self.onFirstData = onFirstData
+        }
 
         func start(_ id: UUID, session: URLSession, request: URLRequest, range: Range<Int64>, reply: Reply) {
             let task: URLSessionDataTask? = lock.withLock {
@@ -152,6 +158,10 @@ final class BiliChapterReader: Sendable {
                 return
             }
             read.body.append(data)
+            if read.body.count > 2 {
+                onFirstData?()
+                onFirstData = nil
+            }
         }
 
         func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
