@@ -51,7 +51,7 @@ jobs:
             return {tag: r.tag_name, page: r.html_url, draft: r.draft, prerelease: r.prerelease, file, link, state, size, digest};
           }
           const latest = await read('GitHub latest', api + 'latest', 10000);
-          assert.match(latest.tag, /^vd+.d+.d+$/);
+          assert.match(latest.tag, /^v[0-9]+[.][0-9]+[.][0-9]+$/);
           assert.equal(latest.page, web + 'tag/' + latest.tag);
           assert.equal(latest.draft, false);
           assert.equal(latest.prerelease, false);
