@@ -43,6 +43,11 @@ final class Build281PlaybackTests: XCTestCase {
         XCTAssertEqual(pm.currentPositionMs, 45_000)
         let backup = pm.chapterLoadGenerationForTesting
         XCTAssertNotEqual(backup, original)
+        pm.handleChapterLoadFailure(ownerKey: key, statusCode: 403, sourceHost: "bilivideo.com",
+                                    generation: original)
+        XCTAssertEqual(pm.prepareCachedServe(forKey: key), Self.mirrors[0], "旧主线不能清除备用地址")
+        XCTAssertEqual(pm.forbiddenSelfHealCountForTesting, 0)
+        XCTAssertEqual(pm.chapterLoadGenerationForTesting, backup)
         pm.handleFirstDataDeadline(uri: key, generation: backup, forwardedBytes: 0)
         XCTAssertEqual(pm.mirrorAttemptsForTesting, 1)
         pm.retryCurrentChapter()
@@ -75,6 +80,22 @@ final class Build281PlaybackTests: XCTestCase {
             now = PlaybackManager.chapterStartupTimeoutMs
             deadline(0)
         }
+    }
+
+    func testInfoOnlyProbeHandlesSplitHeaderWithoutReadingTheChapter() {
+        var probe = PlaybackManager.InfoProbe()
+        probe.append(Data([0, 0, 0, 32, 0x66]))
+        XCTAssertFalse(probe.complete)
+        XCTAssertNil(probe.mime)
+        probe.append(Data("typisom".utf8))
+        XCTAssertTrue(probe.complete)
+        XCTAssertEqual(probe.mime, "audio/mp4")
+        probe.append(Data(repeating: 0, count: 1024))
+        XCTAssertEqual(probe.bytes.count, 8)
+        var other = PlaybackManager.InfoProbe()
+        other.append(Data("not mp4!".utf8))
+        XCTAssertTrue(other.complete)
+        XCTAssertNil(other.mime)
     }
 
     func testStartupMediansExcludeCachesAndKeepLastFivePerSource() {

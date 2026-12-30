@@ -6,7 +6,13 @@ on:
     paths:
       - '.github/workflows/ios-chapter-startup.yml'
       - 'ios/tingshu/tingshuTests/ChapterStartupBenchmark.swift'
+      - 'ios/tingshu/tingshu/Playback/PlaybackManager.swift'
+      - 'ios/tingshu/tingshu/Services/BiliAdapter.swift'
   workflow_dispatch:
+
+concurrency:
+  group: chapter-startup-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read

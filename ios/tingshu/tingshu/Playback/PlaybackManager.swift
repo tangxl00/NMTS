@@ -77,13 +77,15 @@ private final class ProxyStreamSessionDelegate: NSObject, URLSessionDataDelegate
     /// 与 failureRecorder 的分工：failureRecorder 回传人话诊断原文（给用户截图看），
     /// 本 recorder 回传机器可判的判据（交给 PlaybackManager 决定「清缓存 / 自愈」）。
     /// 带 ownerKey 是为**不串章**：切章后旧条目的迟到 403 不得清掉新章的缓存。
-    private let denialRecorder: (@Sendable (Int, String?, String) -> Void)?
+    private let denialRecorder: (@Sendable (Int, String?, String, UInt64) -> Void)?
     /// build 58：taskIdentifier → 该请求所属的章节占位 URI（attach 时记录）。
-    private var taskOwners: [Int: String] = [:]
+    private var taskOwners: [Int: (key: String, generation: UInt64)] = [:]
+    private var activeGeneration: UInt64 = 0
+    private var infoProbes: [Int: PlaybackManager.InfoProbe] = [:]
 
     init(failureRecorder: (@Sendable (String) -> Void)? = nil,
          metaRecorder: (@Sendable (String) -> Void)? = nil,
-         denialRecorder: (@Sendable (Int, String?, String) -> Void)? = nil) {
+         denialRecorder: (@Sendable (Int, String?, String, UInt64) -> Void)? = nil) {
         self.failureRecorder = failureRecorder
         self.metaRecorder = metaRecorder
         self.denialRecorder = denialRecorder
@@ -93,13 +95,13 @@ private final class ProxyStreamSessionDelegate: NSObject, URLSessionDataDelegate
     // MARK: 生命周期（PlaybackManager.proxyMedia 驱动）
 
     func attach(_ loadingRequest: AVAssetResourceLoadingRequest, to task: URLSessionTask,
-                ownerKey: String) {
+                ownerKey: String, generation: UInt64) {
         lock.lock()
         defer { lock.unlock() }
         loadingRequests[task.taskIdentifier] = loadingRequest
         // build 58 · 修复 2/4：记下该请求属于哪一章的占位 URI——取流被拒时按此
         // 定位要清掉的缓存条目 / 要不要走 403 自愈（切章后旧请求的迟到拒绝不串章）。
-        taskOwners[task.taskIdentifier] = ownerKey
+        taskOwners[task.taskIdentifier] = (ownerKey, generation)
         // build 46 · B站真机 -12847 根因修复：attach 时保存本 loadingRequest 的
         // Range 头——重定向后 URLSession 构造的新请求不保证保留自定义头；
         // Range 丢失时 CDN 返回 200 全量数据，respond 给期望偏移的 dataRequest
@@ -207,11 +209,12 @@ private final class ProxyStreamSessionDelegate: NSObject, URLSessionDataDelegate
         return loadingRequests[task.taskIdentifier]
     }
 
-    /// build 58 · 修复 2/4：该请求所属的章节占位 URI（未登记时为空串）。
-    private func ownerKey(for task: URLSessionTask) -> String {
+    // 同一章节换线时 URI 不变，必须按装载轮次隔离迟到的响应和字节计数。
+    private func activeOwner(for task: URLSessionTask) -> (key: String, generation: UInt64)? {
         lock.lock()
         defer { lock.unlock() }
-        return taskOwners[task.taskIdentifier] ?? ""
+        guard let owner = taskOwners[task.taskIdentifier], owner.generation == activeGeneration else { return nil }
+        return owner
     }
 
     private func finish(task: URLSessionTask) {
@@ -223,6 +226,7 @@ private final class ProxyStreamSessionDelegate: NSObject, URLSessionDataDelegate
         taskSkipLogged.remove(task.taskIdentifier)
         // build 58：所属章节 key 与其它按任务记账同道清理（防串任务）
         taskOwners.removeValue(forKey: task.taskIdentifier)
+        infoProbes.removeValue(forKey: task.taskIdentifier)
         // build 47 · 嗅探兜底：任务结束未嗅探到也不再挂起（防串任务）
         taskSniffPending.remove(task.taskIdentifier)
         let cont = continuations.removeValue(forKey: task.taskIdentifier)
@@ -236,7 +240,8 @@ private final class ProxyStreamSessionDelegate: NSObject, URLSessionDataDelegate
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask,
                     didReceive response: URLResponse,
                     completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
-        guard let request = request(for: dataTask) else {
+        guard let request = request(for: dataTask), !request.isCancelled, !request.isFinished,
+              let owner = activeOwner(for: dataTask) else {
             completionHandler(.cancel)
             return
         }
@@ -254,7 +259,7 @@ private final class ProxyStreamSessionDelegate: NSObject, URLSessionDataDelegate
             //（修复 2）并在 B站 403 时只自愈一次（修复 4）。必须在 finishLoading
             // **之前**发出：finishLoading 会触发 AVFoundation 的 .failed 回调，
             // 若届时缓存还在，.failed 分支拿到的仍是同一条过期直链的上下文。
-            denialRecorder?(http.statusCode, http.url?.host, ownerKey(for: dataTask))
+            denialRecorder?(http.statusCode, http.url?.host, owner.key, owner.generation)
             request.finishLoading(with: URLError(.badServerResponse, userInfo: [
                 NSLocalizedDescriptionKey: "音频服务器拒绝访问（HTTP \(http.statusCode)），请稍后重试",
             ]))
@@ -321,11 +326,27 @@ private final class ProxyStreamSessionDelegate: NSObject, URLSessionDataDelegate
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
         guard let request = request(for: dataTask) else { return }
-        guard !request.isCancelled else {
+        guard !request.isCancelled, !request.isFinished, activeOwner(for: dataTask) != nil else {
             dataTask.cancel() // AVFoundation 已放弃本请求（seek/切章）：止流
             return
         }
-        guard let dr = request.dataRequest else { return }
+        guard let dr = request.dataRequest else {
+            // 无扩展名的纯信息响应可能将 ftyp 分散到多个回调，只需文件头。
+            guard let info = request.contentInformationRequest, info.contentLength > 0,
+                  sniffPending(dataTask), streamOffset(for: dataTask) == 0 else { return }
+            let probe = lock.withLock {
+                infoProbes[dataTask.taskIdentifier, default: .init()].append(data)
+                return infoProbes[dataTask.taskIdentifier]
+            }
+            guard let probe, probe.complete else { return }
+            if let mime = probe.mime {
+                info.contentType = UTType(mimeType: mime)?.identifier ?? UTType.audio.identifier
+            }
+            clearSniffPending(dataTask)
+            request.finishLoading()
+            dataTask.cancel()
+            return
+        }
         // build 47 · Content-Type 嗅探兜底：响应期无路径线索的 B站
         // octet-stream 流，首个覆盖流内偏移 4..<8 的块按 ftyp 盒判 fMP4 →
         // audio/mp4，改写结果回填 contentInformationRequest（finishLoading 前
@@ -361,7 +382,7 @@ private final class ProxyStreamSessionDelegate: NSObject, URLSessionDataDelegate
             payload = payload.subdata(in: skip..<payload.count)
         }
         advanceStreamOffset(for: dataTask, by: Int64(data.count))
-        addForwardedBytes(Int64(payload.count))
+        addForwardedBytes(Int64(payload.count), for: dataTask)
         dr.respond(with: payload)
     }
 
@@ -370,9 +391,9 @@ private final class ProxyStreamSessionDelegate: NSObject, URLSessionDataDelegate
     // PlaybackManager.streamStallVerdict，单测直调）
 
     /// 累加本会话净转发字节（didReceive data 转发点调用）。
-    private func addForwardedBytes(_ delta: Int64) {
+    private func addForwardedBytes(_ delta: Int64, for task: URLSessionTask) {
         lock.lock()
-        forwardedBytesTotal += delta
+        if taskOwners[task.taskIdentifier]?.generation == activeGeneration { forwardedBytesTotal += delta }
         lock.unlock()
     }
 
@@ -384,8 +405,9 @@ private final class ProxyStreamSessionDelegate: NSObject, URLSessionDataDelegate
     }
 
     /// 条目重建起点归零（镜像重试 / 切章 / 重试共用）。
-    func resetForwardedBytes() {
+    func resetForwardedBytes(for generation: UInt64) {
         lock.lock()
+        activeGeneration = generation
         forwardedBytesTotal = 0
         lock.unlock()
     }
@@ -393,6 +415,7 @@ private final class ProxyStreamSessionDelegate: NSObject, URLSessionDataDelegate
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         guard let request = request(for: task) else { return }
         defer { finish(task: task) }
+        guard !request.isFinished, activeOwner(for: task) != nil else { return }
         if request.isCancelled { return } // loadingRequest 侧取消：静默（build 32 同口径）
         if let urlError = error as? URLError, urlError.code == .cancelled { return } // 外层 Task 取消连带止流：静默
         if let error {
@@ -1066,13 +1089,13 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
             metaRecorder: { [weak self] message in
                 self?.recordLoaderMeta(message)
             },
-            denialRecorder: { [weak self] status, host, ownerKey in
+            denialRecorder: { [weak self] status, host, ownerKey, generation in
                 // build 58 · 修复 2/4：取流被拒（非 2xx）→ 清该章缓存；B站 403
                 // 另走一次性自愈。闭包跑在代理 session 的 delegate 队列（后台线程），
                 // handleChapterLoadFailure 内部只碰锁与状态 + 自愈经
                 // rebuildForMirrorRetry() 自带「非主线程切主队列」的线程适配。
                 self?.handleChapterLoadFailure(ownerKey: ownerKey,
-                                               statusCode: status, sourceHost: host)
+                                               statusCode: status, sourceHost: host, generation: generation)
             })
         self.proxyStreamDelegate = proxyDelegate
         self.proxySession = URLSession(configuration: proxyConfig,
@@ -1377,7 +1400,7 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
         // build 48 · 需求 4：watchdog 超时形态采样归零（新条目从 0 计）；
         // 镜像链默认随新条目失效（切章/用户重试），仅镜像重试自身
         // （keepMirrorChain=true）保留剩余候选与已切次数，链不中断。
-        proxyStreamDelegate?.resetForwardedBytes()
+        proxyStreamDelegate?.resetForwardedBytes(for: loadGeneration)
         watchdogByteBaseline = 0
         watchdogExtensions = 0
         if !keepMirrorChain || chapterStartupStartedAtMs == nil {
@@ -1523,7 +1546,8 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
                 // 只在**当前条目**失败时清（切章拆旧条目的迟到 .failed 不清，
                 // 与镜像重试同口径）。
                 if item === self?.player.currentItem {
-                    self?.handleChapterLoadFailure(ownerKey: uri, statusCode: nil, sourceHost: nil)
+                    self?.handleChapterLoadFailure(ownerKey: uri, statusCode: nil, sourceHost: nil,
+                                                   generation: loadGeneration)
                 }
                 var networkMirrorNote: String? = nil
                 // build 53 · A3（复检：条件④用例全是文本扫描、非行为级）：
@@ -1746,6 +1770,11 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
 
     private func switchStalledMirror(uri: String, reason: String) -> Bool {
         guard let next = takeNextMirrorCandidate() else { return false }
+        // 下一个地址写进同一 URI 前，先使原加载器和它的迟到响应失效。
+        loaderLock.withLock {
+            activeResourceLoaderID = nil
+            chapterLoadGeneration &+= 1
+        }
         let host = URL(string: next)?.host ?? "?"
         recordLoaderMeta("watchdog · \(reason)，自动切换镜像第 \(currentMirrorAttempts()) 次 → \(host)")
         storeResolved(key: uri, url: next, mirrors: remainingMirrorCandidates(),
@@ -2180,6 +2209,16 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
         return data.subdata(in: start..<(start + 4)) == Data("ftyp".utf8) ? "audio/mp4" : nil
     }
 
+    struct InfoProbe {
+        private(set) var bytes = Data()
+        var complete: Bool { bytes.count == 8 }
+        var mime: String? { PlaybackManager.sniffedBiliMp4Mime(data: bytes, streamOffset: 0) }
+
+        mutating func append(_ chunk: Data) {
+            bytes.append(contentsOf: chunk.prefix(8 - bytes.count))
+        }
+    }
+
     // MARK: - build 48 · 需求 4：watchdog 超时形态判定（纯静态，单测直调）
 
     /// watchdog 观察窗内视为「有实质进度」的最小转发增量——低于该值说明
@@ -2276,7 +2315,7 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
         }
         Self.applyBiliCdnHeaders(to: &req, url: url)
         let task = proxySession.dataTask(with: req)
-        proxyStreamDelegate.attach(request, to: task, ownerKey: ownerKey)
+        proxyStreamDelegate.attach(request, to: task, ownerKey: ownerKey, generation: generation)
         // 挂起至网络任务完成；外层 loader Task 被取消（切章/停止播放）时连带取消网络任务。
         // resume 放进 operation 块：确保取消 handler 先于网络启动装好（resume 在 handler
         // 挂载前调用会有取消竞态），且 dataTask 不 resume 不发请求。
@@ -2764,12 +2803,19 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
     /// 为什么必须清：用户锁屏长听后切章失败，界面上有「重试」；若缓存不清，
     /// `retryCurrentChapter()` → `loadCurrentChapter()` → resourceLoader 命中同一条
     /// 已失效直链 → 再 403 → 永远重试不过去（用户唯一能做的只有杀进程重进）。
-    func handleChapterLoadFailure(ownerKey: String, statusCode: Int?, sourceHost: String?) {
+    func handleChapterLoadFailure(ownerKey: String, statusCode: Int?, sourceHost: String?,
+                                  generation: UInt64? = nil) {
         guard !ownerKey.isEmpty else { return }
+        loaderLock.lock()
+        if let generation, generation != chapterLoadGeneration || chapterStartupTerminated {
+            loaderLock.unlock()
+            return
+        }
         invalidateResolvedUrl(forKey: ownerKey)
+        loaderLock.unlock()
         // 修复 4：B站 403 = 过期信号 → 一次性自愈（清缓存已在上面完成）。
         if let statusCode, statusCode == 403, isBiliOwnerKey(ownerKey) {
-            requestForbiddenSelfHeal(ownerKey: ownerKey, sourceHost: sourceHost)
+            requestForbiddenSelfHeal(ownerKey: ownerKey, sourceHost: sourceHost, generation: generation)
         }
     }
 
@@ -2816,9 +2862,10 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
     /// 主线程状态）与「清链 + 重载」必须在**同一主线程时点原子完成**，否则守卫与
     /// 重载之间仍可被一次切章插队——那正是本缺陷的形态。故判定与执行收在同一个
     /// 闭包里，整体投递到主线程（与 `rebuildForMirrorRetry()` 同一套主线程适配）。
-    func requestForbiddenSelfHeal(ownerKey: String, sourceHost: String?) {
+    func requestForbiddenSelfHeal(ownerKey: String, sourceHost: String?, generation: UInt64? = nil) {
         let heal: () -> Void = { [weak self] in
             guard let self, !self.isStartupTerminated() else { return }
+            if let generation, !self.isCurrentPlaybackLoad(generation) { return }
             // ① 防风暴：本轮该 key 已自愈过 → 终局，不再重复请求 playurl。
             self.resolveLock.lock()
             let alreadyHealed = self.forbiddenSelfHealKeys.contains(ownerKey)
