@@ -14,7 +14,7 @@ from urllib.parse import urljoin, urlsplit
 
 BILI = 'B 站'
 TINGYOU = '听友'
-BVID = 'BV1FAqgBQE2Q'
+BVID = 'BV1xt4y1D7yA'
 ALBUM = 1774038097
 BILI_API = 'https://api.bilibili.com/x/'
 TINGYOU_API = 'https://tingyouba.com/listening-api/'
