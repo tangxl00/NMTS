@@ -82,6 +82,16 @@ final class Build281PlaybackTests: XCTestCase {
         }
     }
 
+    func testBoundedProbeAndSeekStopAtTheirEndButOpenRangeKeepsStreaming() {
+        let remaining = PlaybackManager.remainingRangeBytes
+        XCTAssertEqual(remaining(0, 2, 0, false), 2)
+        XCTAssertEqual(remaining(0, 2, 1, false), 1)
+        XCTAssertEqual(remaining(700, 8, 703, false), 5)
+        XCTAssertEqual(remaining(700, 8, 708, false), 0)
+        XCTAssertEqual(remaining(700, 8, 709, false), 0)
+        XCTAssertNil(remaining(700, 8, 709, true))
+    }
+
     func testInfoOnlyProbeHandlesSplitHeaderWithoutReadingTheChapter() {
         var probe = PlaybackManager.InfoProbe()
         probe.append(Data([0, 0, 0, 32, 0x66]))

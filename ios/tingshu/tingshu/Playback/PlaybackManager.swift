@@ -63,6 +63,10 @@ private final class ProxyStreamSessionDelegate: NSObject, URLSessionDataDelegate
     /// 与「数据缓慢到达（延长观察）」两种形态。条目重建时由
     /// PlaybackManager 重置。与 loadingRequests 等共用一把 lock。
     private var forwardedBytesTotal: Int64 = 0
+    #if targetEnvironment(simulator)
+    private var responseStatus = 0
+    var benchmarkHTTPStatus: Int { lock.withLock { responseStatus } }
+    #endif
     /// build 45 · 反馈 1a（错误透传）：取流层失败原文回传（阶段 play + 原始错误），
     /// 由 statusObserver .failed 拼进 playbackError——替代被 AVFoundation 吞成
     /// 裸「Cannot Open」的黑盒。仅记录，不影响 finishLoading 语义。
@@ -250,6 +254,11 @@ private final class ProxyStreamSessionDelegate: NSObject, URLSessionDataDelegate
             completionHandler(.cancel)
             return
         }
+        #if targetEnvironment(simulator)
+        lock.withLock {
+            if owner.generation == activeGeneration { responseStatus = http.statusCode }
+        }
+        #endif
         guard (200...299).contains(http.statusCode) else {
             // build 45 · 反馈 1a（错误透传）：HTTP 4xx/5xx 原文回传——设备侧
             // 「Cannot Open」的头号嫌疑层（直链被 CDN 拒绝），必须让用户截图
@@ -382,8 +391,19 @@ private final class ProxyStreamSessionDelegate: NSObject, URLSessionDataDelegate
             payload = payload.subdata(in: skip..<payload.count)
         }
         advanceStreamOffset(for: dataTask, by: Int64(data.count))
-        addForwardedBytes(Int64(payload.count), for: dataTask)
-        dr.respond(with: payload)
+        // CDN 可能忽略有限 Range 并返回完整文件。只计实际交付的字节，
+        // 满足探测请求立即放行，避免加载多余数据或把它误判为起播进展。
+        let remaining = PlaybackManager.remainingRangeBytes(offset: want, length: dr.requestedLength,
+            current: dr.currentOffset, toEnd: dr.requestsAllDataToEndOfResource)
+        if let remaining, payload.count > remaining { payload = Data(payload.prefix(remaining)) }
+        if !payload.isEmpty {
+            addForwardedBytes(Int64(payload.count), for: dataTask)
+            dr.respond(with: payload)
+        }
+        if let remaining, payload.count == remaining {
+            if !request.isCancelled && !request.isFinished { request.finishLoading() }
+            dataTask.cancel()
+        }
     }
 
     // MARK: build 48 · 需求 4 —— watchdog 转发字节采样（锁保护，供
@@ -409,6 +429,9 @@ private final class ProxyStreamSessionDelegate: NSObject, URLSessionDataDelegate
         lock.lock()
         activeGeneration = generation
         forwardedBytesTotal = 0
+        #if targetEnvironment(simulator)
+        responseStatus = 0
+        #endif
         lock.unlock()
     }
 
@@ -1821,12 +1844,7 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
     /// 仅输出时钟、计数和固定状态。解析、媒体错误原文可能含有带签名的地址。
     func startupBenchmarkSnapshot(since start: Int64) -> String {
         let address = loaderLock.withLock { firstAddressAtMs.map { max(0, $0 - start) } }
-        let http = failureRecordLock.withLock {
-            let last = loaderFailureRecord ?? loaderMetaRecord ?? ""
-            return [200, 206, 401, 403, 404, 412, 429, 500, 502, 503, 504].first {
-                last.contains("HTTP \($0)")
-            }
-        }
+        let http = proxyStreamDelegate?.benchmarkHTTPStatus
         let item = player.currentItem
         let buffered = item?.loadedTimeRanges.first?.timeRangeValue.duration.seconds ?? 0
         let bytes = proxyStreamDelegate?.totalForwardedBytes ?? 0
@@ -2226,6 +2244,13 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
         let start = Int(4 - streamOffset)
         guard data.count >= start + 4 else { return nil }
         return data.subdata(in: start..<(start + 4)) == Data("ftyp".utf8) ? "audio/mp4" : nil
+    }
+
+    /// currentOffset 指向下一待交付字节；开放区间必须继续流式读取到 EOF。
+    static func remainingRangeBytes(offset: Int64, length: Int, current: Int64, toEnd: Bool) -> Int? {
+        guard !toEnd else { return nil }
+        let delivered = max(offset, current) - offset
+        return max(0, length - Int(delivered))
     }
 
     struct InfoProbe {
