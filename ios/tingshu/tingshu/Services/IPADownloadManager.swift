@@ -102,6 +102,39 @@ actor IPAFileTransfer {
     typealias Progress = @MainActor @Sendable (Int, Int) -> Void
     private var writing = Set<URL>()
 
+    // Sharing an IPA does not mean it was installed. Check the running bundle
+    // on launch, within the same actor that owns downloads and their folders.
+    func cleanupInstalled(version: String, build: String?, directory: URL? = nil) {
+        let fm = FileManager.default
+        guard version.range(of: #"^[0-9]{1,5}(?:\.[0-9]{1,5}){1,2}\z"#, options: .regularExpression) != nil,
+              let base = directory ?? fm.urls(for: .cachesDirectory, in: .userDomainMask).first else { return }
+        let root = base.appendingPathComponent("IPAUpdates", isDirectory: true)
+        func children(_ dir: URL) -> [URL] {
+            guard let attrs = try? dir.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]),
+                  attrs.isDirectory == true, attrs.isSymbolicLink == false else { return [] }
+            return (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
+        }
+        for folder in children(root) {
+            guard !writing.contains(folder),
+                  folder.lastPathComponent.range(of: #"^[0-9a-f]{64}\z"#, options: .regularExpression) != nil else { continue }
+            for file in children(folder) {
+                let name = file.lastPathComponent
+                // download.part has no version. Never infer one from its directory.
+                guard name.range(of: #"^TingYou-unsigned-[0-9]{1,5}(?:\.[0-9]{1,5}){1,2}(?:-[0-9]+)?\.ipa\z"#,
+                                 options: .regularExpression) != nil,
+                      let package = UpdateInfo.parseIPAVersion(name),
+                      let attrs = try? file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
+                      attrs.isRegularFile == true, attrs.isSymbolicLink == false else { continue }
+                let order = UpdateInfo.compare(package.version, version)
+                if order > 0 { continue }
+                if order == 0, let raw = package.build {
+                    guard let target = Int(raw), let installed = Int(build ?? ""), target <= installed else { continue }
+                }
+                try? fm.removeItem(at: file)
+            }
+        }
+    }
+
     enum Failure: LocalizedError, Equatable {
         case invalid, busy, integrity, unavailable, range, transient
 

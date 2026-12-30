@@ -5,11 +5,11 @@
 class AppMeta {
   AppMeta._();
 
-  static const String name = '听书';
-  static const String version = '2.7.8';
+  static const String name = '朝夕听书';
+  static const String version = '2.7.9';
 
   /// 副标题 / 一句话介绍
-  static const String tagline = '免登录、无广告、专注收听的 B 站有声小说播放器';
+  static const String tagline = '免登录、无广告、专注收听的有声书播放器';
 
   /// 开源仓库
   static const String repoUrl = 'https://github.com/tangxl00/tingshu';

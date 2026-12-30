@@ -67,11 +67,26 @@ actor PublicRSS {
             _ = try await tracks(source, sample.id, refresh: true)
             return [sample.album]
         }
-        let query = keyword.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return list.filter {
-            (category == "recommend" || $0.category == category) &&
-            (query.isEmpty || $0.title.lowercased().contains(query) || $0.teller.lowercased().contains(query))
-        }.map(\.album)
+        let words = keyword.lowercased().split(whereSeparator: { $0.isWhitespace }).map(String.init)
+        let query = words.joined()
+        var exact = [Album]()
+        var matches = [Album]()
+        for book in list where category == "recommend" || book.category == category {
+            if query.isEmpty {
+                // 保留旧书架与按名检索，停止推荐有断集的专辑。
+                if source == SourceRegistry.XM_RSS && book.id == 39391561 { continue }
+                matches.append(book.album)
+                continue
+            }
+            let title = book.title.lowercased().filter { !$0.isWhitespace }
+            let teller = book.teller.lowercased().filter { !$0.isWhitespace }
+            if title == query || teller == query {
+                exact.append(book.album)
+            } else if words.allSatisfy({ title.contains($0) || teller.contains($0) }) {
+                matches.append(book.album)
+            }
+        }
+        return exact + matches
     }
 
     func tracks(_ source: String, _ id: Int64, refresh: Bool = false) async throws -> [Track] {

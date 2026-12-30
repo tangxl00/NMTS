@@ -26,6 +26,15 @@ class RssBook {
   final AppAlbum album;
   final String category;
   final bool reverse;
+  late final String titleKey = compact(album.title);
+  late final String tellerKey = compact(album.teller ?? '');
+  static final spaces = RegExp(r'\s+');
+  static String compact(String text) =>
+      text.toLowerCase().replaceAll(spaces, '');
+
+  // 旧书架仍可打开有断集的专辑，浏览列表不再主动推荐。
+  bool get incomplete =>
+      album.source == SourceRegistry.xmRss && album.albumId == 39391561;
 
   Uri get feed => switch (album.source) {
     SourceRegistry.xmRss => Uri.https(
@@ -52,12 +61,20 @@ class PublicRss {
   final _cache = <String, ({DateTime time, List<RssTrack> tracks})>{};
   final _pending = <String, Future<List<RssTrack>>>{};
 
+  int _revision = -1;
+  final _remoteBooks = <String, List<RssBook>>{};
+
   Future<List<RssBook>> _books(String source) async {
     RemoteSources.check(source);
     if (RemoteSources.revision.value == 0) return _catalog;
     final list = RemoteSources.row(source)?['books'] as List?;
     if (list == null) throw SourceUnavailable();
-    return list
+    final revision = RemoteSources.revision.value;
+    if (_revision != revision) {
+      _revision = revision;
+      _remoteBooks.clear();
+    }
+    return _remoteBooks[source] ??= list
         .map((b) => RssBook({...b as Map<String, dynamic>, 'source': source}))
         .toList();
   }
@@ -81,16 +98,27 @@ class PublicRss {
       await tracks(sample.album, refresh: true);
       return [sample.album];
     }
-    final q = keyword.trim().toLowerCase();
-    return books
-        .where((b) => category == 'recommend' || b.category == category)
-        .map((b) => b.album)
-        .where(
-          (a) =>
-              a.title.toLowerCase().contains(q) ||
-              (a.teller ?? '').toLowerCase().contains(q),
-        )
+    final words = keyword
+        .toLowerCase()
+        .split(RssBook.spaces)
+        .where((w) => w.isNotEmpty)
         .toList();
+    final query = words.join();
+    final exact = <AppAlbum>[];
+    final matches = <AppAlbum>[];
+    for (final b in books) {
+      if (category != 'recommend' && b.category != category) continue;
+      if (query.isEmpty) {
+        if (!b.incomplete) matches.add(b.album);
+      } else if (b.titleKey == query || b.tellerKey == query) {
+        exact.add(b.album);
+      } else if (words.every(
+        (word) => b.titleKey.contains(word) || b.tellerKey.contains(word),
+      )) {
+        matches.add(b.album);
+      }
+    }
+    return [...exact, ...matches];
   }
 
   Future<List<RssTrack>> tracks(AppAlbum album, {bool refresh = false}) async {

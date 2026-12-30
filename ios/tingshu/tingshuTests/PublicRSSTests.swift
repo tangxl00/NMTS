@@ -4,7 +4,7 @@ import XCTest
 final class PublicRSSTests: XCTestCase {
     func testBundledCatalogAndOldIdentifiers() async throws {
         let rss = PublicRSS()
-        for (src, name, count) in [("xm_rss", "喜马拉雅", 35), ("lizhi_rss", "荔枝", 11)] {
+        for (src, name, count) in [("xm_rss", "喜马拉雅", 971), ("lizhi_rss", "荔枝", 29)] {
             XCTAssertEqual(SourceRegistry.displayName(src: src), name)
             XCTAssertFalse(SourceRegistry.gatedSources.contains(src))
             XCTAssertTrue(SourceRegistry.isKnown(src: src))
@@ -15,6 +15,14 @@ final class PublicRSSTests: XCTestCase {
             XCTAssertTrue(result.contains(first))
             let byTeller = try await rss.browse(src, keyword: try XCTUnwrap(first.teller))
             XCTAssertTrue(byTeller.contains(first))
+            let mixed = try await rss.browse(src, keyword: first.title + "　 " + (first.teller ?? ""))
+            XCTAssertTrue(mixed.contains(first))
+            if src == "xm_rss" {
+                XCTAssertFalse(all.contains { $0.albumId == 39391561 })
+                let saved = try await rss.book(src, 39391561)
+                let matches = try await rss.browse(src, keyword: "每晚 一个 历史故事")
+                XCTAssertEqual(matches.first?.albumId, saved.id)
+            }
             let detail = try await rss.book(src, first.albumId)
             XCTAssertEqual(detail.album, first)
             XCTAssertEqual(detail.feed?.host, src == "xm_rss" ? "www.ximalaya.com" : "rss.lizhi.fm")

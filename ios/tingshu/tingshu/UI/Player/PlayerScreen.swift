@@ -92,18 +92,19 @@ struct PlayerScreen: View {
                     //（此前 .failed 完全静默，点章失败用户无感知）
                     if let playbackError = pm?.playbackError {
                         VStack(spacing: 6) {
-                            Text(playbackError)
+                            Text("第 \((pm?.currentChapterIdx ?? 0) + 1) 章播放失败 · \(playbackError)")
                                 .font(.caption)
                                 .foregroundStyle(.red)
                                 .multilineTextAlignment(.center)
-                            Button {
-                                pm?.retryCurrentChapter()
-                            } label: {
-                                Text("重试")
-                                    .font(.caption.bold())
-                                    .padding(.horizontal, 16)
-                                    .padding(.vertical, 4)
+                            HStack {
+                                Button { pm?.retryCurrentChapter() } label: {
+                                    Text("重试")
+                                }
+                                if let pm, pm.currentChapterIdx + 1 < pm.currentChapters.count {
+                                    Button("跳过本章") { pm.nextChapter() }
+                                }
                             }
+                            .font(.caption.bold())
                             .buttonStyle(.bordered)
                         }
                         .padding(.horizontal, 24)
@@ -311,6 +312,6 @@ struct PlayerScreen: View {
     /// build 21 · 反馈 1：ShareLink 的分享文案。
     private var shareText: String {
         let title = pm?.currentAlbumTitle ?? ""
-        return title.isEmpty ? "推荐一个听书 App" : "我在听《\(title)》，推荐给你"
+        return title.isEmpty ? "推荐使用朝夕听书" : "我在朝夕听书听《\(title)》，推荐给你"
     }
 }

@@ -94,7 +94,7 @@ jobs:
           "$bt/apksigner" verify --verbose "$apk"
           "$bt/aapt" dump badging "$apk" > "$RUNNER_TEMP/package.txt"
           grep -F "package: name='dev.pages.tingyou.preview'" "$RUNNER_TEMP/package.txt"
-          grep -F "application-label:'听书预览'" "$RUNNER_TEMP/package.txt"
+          grep -F "application-label:'朝夕听书预览'" "$RUNNER_TEMP/package.txt"
           mkdir -p ../artifacts
           cp "$apk" ../artifacts/tingshu-preview.apk
           (cd ../artifacts && sha256sum tingshu-preview.apk > SHA256SUMS)
@@ -123,7 +123,7 @@ jobs:
           bt=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
           "$bt/aapt" dump badging "$apk" > "$RUNNER_TEMP/package.txt"
           grep -F "package: name='dev.pages.tingyou'" "$RUNNER_TEMP/package.txt"
-          grep -F "application-label:'听书'" "$RUNNER_TEMP/package.txt"
+          grep -F "application-label:'朝夕听书'" "$RUNNER_TEMP/package.txt"
           version=$(awk '/^version:/{print $2; exit}' pubspec.yaml)
           grep -F "versionName='${version%+*}'" "$RUNNER_TEMP/package.txt"
           # Flutter 3.38 --split-per-abi adds 2 * 1000 to the arm64-v8a build number.
@@ -195,7 +195,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
-          name: 听书 ${{ github.ref_name }}
+          name: 朝夕听书 ${{ github.ref_name }}
           generate_release_notes: true
           files: artifacts/tingyou-android-release.apk
         env:

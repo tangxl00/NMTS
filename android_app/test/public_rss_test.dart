@@ -104,12 +104,22 @@ void main() {
       expect(SourceRegistry.gatedSources, isNot(contains(source)));
       final list = await router.discoverCategory(source, 'recommend');
       expect(list.hasMore, isFalse);
-      expect(list.items, hasLength(source == 'xm_rss' ? 35 : 11));
+      expect(list.items, hasLength(source == 'xm_rss' ? 971 : 29));
       expect(
         (await router.discoverCategory(source, 'recommend', page: 2)).items,
         isEmpty,
       );
       final a = list.items.first;
+      final mixed = await router.search(source, '${a.title}　 ${a.teller}');
+      expect(mixed.map((e) => e.key), contains(a.key));
+      if (source == 'xm_rss') {
+        expect(list.items.map((e) => e.albumId), isNot(contains(39391561)));
+        expect((await rss.book(source, 39391561)).album.title, '每晚一个历史故事');
+        expect(
+          (await rss.browse(source, keyword: '每晚 一个 历史故事')).first.albumId,
+          39391561,
+        );
+      }
       expect(
         (await router.search(source, a.teller!)).map((e) => e.key),
         contains(a.key),
@@ -155,8 +165,14 @@ void main() {
     test('完整订阅样本的章节数、序号及标识一致', () async {
       final rss = PublicRss();
       var total = 0;
-      for (final src in ['xm_rss', 'lizhi_rss']) {
-        for (final album in await rss.browse(src)) {
+      // 旧版离线 XML 样本仅包含最初 46 张专辑。
+      final config = jsonDecode(
+        File('../tingyou-update-proxy/sources-v1.json').readAsStringSync(),
+      );
+      for (final row in config['sources']) {
+        final String src = row['id'];
+        for (final entry in row['books'] ?? []) {
+          final album = (await rss.book(src, entry['id'])).album;
           final b = await rss.book(src, album.albumId);
           final bytes = await File(
             '$fixtures/sources-feed${src[0]}${album.albumId}',

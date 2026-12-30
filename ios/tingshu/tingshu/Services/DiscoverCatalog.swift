@@ -124,8 +124,12 @@ enum DiscoverCatalog {
             ]
         case SourceRegistry.XM_RSS, SourceRegistry.LIZHI_RSS:
             var categories = [DiscoverCategory(id: "recommend", name: "全部")]
-            categories.append(DiscoverCategory(id: "novel", name: src == SourceRegistry.XM_RSS ? "小说" : "文学"))
+            categories.append(DiscoverCategory(id: "novel", name: src == SourceRegistry.XM_RSS ? "小说故事" : "文学"))
+            if src == SourceRegistry.XM_RSS {
+                categories.append(DiscoverCategory(id: "reading", name: "文学朗读"))
+            }
             categories += [DiscoverCategory(id: "history", name: "历史评书"),
+                           DiscoverCategory(id: "books", name: "读书分享"),
                            DiscoverCategory(id: "kids", name: "儿童")]
             return [DiscoverGroup(id: "catalog", name: "分类", categories: categories)]
         case SourceRegistry.CHILDREN:

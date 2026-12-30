@@ -29,6 +29,33 @@ class ApkDownloadTest {
     private val interrupted = Reply(200, apk.copyOf(4096), length = apk.size)
     private val suffix = Reply(206, apk.copyOfRange(4096, apk.size), "bytes 4096-65539/65540")
 
+    @Test fun installedUpdateCleanupIsScopedAndKeepsPendingVersions() {
+        val dir = tmp.newFolder("updates")
+        fun key(version: String) = "$version-65540-$digest"
+        val installed = key("2.9.3")
+        val pending = key("2.10.0")
+        val remove = listOf(
+            "$installed-tingyou-update-2.9.3.apk", "$installed.part.apk",
+            "$installed.full.part.apk", "2.8.9-null-null-tingyou-update.apk",
+            "2.9.2-65540-null-tingyou-android-release.apk"
+        )
+        val keep = listOf(
+            "$pending-tingyou-update-2.10.0.apk", "$pending.part.apk",
+            "$installed-tingyou-update-2.10.0.apk", "$installed-foreign.apk",
+            "episode.mp3", "2.9.3-not-an-update.apk"
+        )
+        val folder = dir.resolve("$installed-tingyou-update.apk").apply { mkdir() }
+        val outside = tmp.newFile("$installed.part.apk")
+        (remove + keep).forEach { dir.resolve(it).writeText("data") }
+        ApkDownload.cleanupInstalled(dir, "unknown")
+        ApkDownload.cleanupInstalled(dir, "2.7.8")
+        assertTrue((remove + keep).all { dir.resolve(it).isFile })
+        repeat(2) { ApkDownload.cleanupInstalled(dir, "2.9.3") }
+        assertTrue(remove.none { dir.resolve(it).exists() })
+        assertTrue(keep.all { dir.resolve(it).isFile })
+        assertTrue(folder.isDirectory && outside.isFile)
+    }
+
     private data class Reply(
         val status: Int,
         val body: ByteArray,

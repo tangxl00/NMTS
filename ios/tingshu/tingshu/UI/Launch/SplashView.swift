@@ -83,8 +83,8 @@ struct SplashView: View {
                 Circle()
                     .fill(Color.accentColor)
                     .frame(width: 20, height: 20)
-                Text("听书")
-                    .font(.system(size: 7, weight: .bold))
+                Image(systemName: "headphones")
+                    .font(.system(size: 11, weight: .bold))
                     .foregroundStyle(.background)
             }
             .rotationEffect(.degrees(progress * 1440))
@@ -99,7 +99,7 @@ struct SplashView: View {
                 }
             }
         default:
-            // 流光渐变：渐变色带随 tick 缓慢流转，中心显示「听书」。
+            // 流光渐变：渐变色带随 tick 缓慢流转，中心显示「朝夕听书」。
             RoundedRectangle(cornerRadius: 8)
                 .fill(
                     LinearGradient(
@@ -111,7 +111,7 @@ struct SplashView: View {
                 )
                 .frame(width: 84, height: 44)
                 .overlay(
-                    Text("听书")
+                    Text("朝夕听书")
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(.primary)
                 )
@@ -129,7 +129,7 @@ struct SplashView: View {
                         .frame(height: 56)
                         .accessibilityIdentifier("splash_logo")
 
-                    Text("听书")
+                    Text("朝夕听书")
                         .font(.system(size: 26, weight: .semibold))
                         .foregroundStyle(.primary)
                 }

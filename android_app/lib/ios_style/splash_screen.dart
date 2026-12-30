@@ -207,7 +207,7 @@ class _LaunchSplashState extends State<LaunchSplash> {
           ),
         );
       default:
-        // 流光渐变：渐变色带随 tick 缓慢流转，中心显示「听书」。
+        // 流光渐变：渐变色带随 tick 缓慢流转，中心显示「朝夕听书」。
         return SizedBox(
           height: 56,
           child: Container(
@@ -225,7 +225,7 @@ class _LaunchSplashState extends State<LaunchSplash> {
               ),
             ),
             child: Text(
-              '听书',
+              '朝夕听书',
               style: TextStyle(color: color, fontSize: 14),
             ),
           ),
@@ -246,7 +246,7 @@ class _LaunchSplashState extends State<LaunchSplash> {
             _splashArt(progress),
             const SizedBox(height: 16),
             Text(
-              '听书',
+              '朝夕听书',
               style: Theme.of(context).textTheme.headlineSmall,
             ),
             const SizedBox(height: 24),
