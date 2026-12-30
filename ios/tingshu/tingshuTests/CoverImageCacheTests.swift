@@ -7,6 +7,20 @@ import XCTest
 /// - P2-3：防盗链图源（guoguo.org.cn 等）的封面请求必须带 Referer。
 ///   白名单逻辑本身的 fail-closed 断言复用 RetryAndPinningTests 的 allowlist 骨架。
 final class CoverImageCacheTests: XCTestCase {
+    func testLizhiCoverUsesAppIdentityOnlyForOfficialHost() throws {
+        let url = try XCTUnwrap(URL(string: "https://cdn.lizhi.fm/podcast_cover/example.jpg"))
+        for source: String? in [nil, SourceRegistry.LIZHI_RSS, "gw_books"] {
+            let request = CoverImageCache.makeRequest(for: url, source: source)
+            XCTAssertEqual(request.value(forHTTPHeaderField: "User-Agent"), "TingYou/\(UpdateInfo.currentVersion)")
+            XCTAssertEqual(request.url, url)
+        }
+        for host in ["fdfs.xmcdn.com", "cdn.lizhi.fm.example.org"] {
+            let other = try XCTUnwrap(URL(string: "https://\(host)/cover.jpg"))
+            let request = CoverImageCache.makeRequest(for: other, source: SourceRegistry.LIZHI_RSS)
+            XCTAssertNil(request.value(forHTTPHeaderField: "User-Agent"))
+        }
+    }
+
 
     // MARK: - P2-1 会话挂载校验
 

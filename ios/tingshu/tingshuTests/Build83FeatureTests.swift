@@ -145,10 +145,10 @@ final class Build83FeatureTests: XCTestCase {
 
     func testBuildNumber() throws {
         let plist = try Self.source("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>2.7.8</string>"))
-        XCTAssertTrue(plist.contains("<string>141</string>"))
+        XCTAssertTrue(plist.contains("<string>2.7.9</string>"))
+        XCTAssertTrue(plist.contains("<string>142</string>"))
         let pubspec = try Self.source("../../android_app/pubspec.yaml")
-        XCTAssertTrue(pubspec.contains("version: 2.7.8+90"))
+        XCTAssertTrue(pubspec.contains("version: 2.7.9+91"))
     }
 
     // MARK: - Helpers

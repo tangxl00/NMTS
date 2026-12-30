@@ -22,6 +22,30 @@ final class IPADownloadManagerTests: XCTestCase {
         }
     }
 
+    func testCleanupRetainsPendingBuildsAndUnrelatedFiles() async throws {
+        let fm = FileManager.default
+        let root = directory.appendingPathComponent("IPAUpdates", isDirectory: true)
+        let folder = root.appendingPathComponent(String(repeating: "a", count: 64), isDirectory: true)
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        let old = folder.appendingPathComponent("TingYou-unsigned-2.8.9-100.ipa")
+        let current = folder.appendingPathComponent("TingYou-unsigned-2.9.0-101.ipa")
+        let keep = ["TingYou-unsigned-2.9.0-102.ipa", "TingYou-unsigned-2.10.0-103.ipa",
+                    "TingYou-unsigned-2.8.8-100-other.ipa", "download.part", "book.mp3"]
+            .map { folder.appendingPathComponent($0) } + [root.appendingPathComponent(old.lastPathComponent)]
+        for url in keep + [old, current] { try Data([42]).write(to: url) }
+        let transfer = IPAFileTransfer()
+        await transfer.cleanupInstalled(version: "unknown", build: "101", directory: directory)
+        XCTAssertTrue(fm.fileExists(atPath: old.path))
+        await transfer.cleanupInstalled(version: "2.9.0", build: nil, directory: directory)
+        XCTAssertFalse(fm.fileExists(atPath: old.path))
+        XCTAssertTrue(fm.fileExists(atPath: current.path))
+        for _ in 0..<2 {
+            await transfer.cleanupInstalled(version: "2.9.0", build: "101", directory: directory)
+        }
+        XCTAssertFalse(fm.fileExists(atPath: current.path))
+        for url in keep { XCTAssertTrue(fm.fileExists(atPath: url.path), url.lastPathComponent) }
+    }
+
     private enum Answer: Sendable {
         case response(Int, String?, Data)
         case timeout

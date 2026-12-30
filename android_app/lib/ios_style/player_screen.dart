@@ -140,15 +140,26 @@ class _PlayerScreenState extends State<PlayerScreen> {
                         ),
                         if (pm.playbackError != null) ...[
                           Text(
-                            pm.playbackError!,
+                            '第 ${pm.currentChapterIdx + 1} 章播放失败 · ${pm.playbackError!}',
                             style: TextStyle(color: colors.error),
                             maxLines: 3,
                             overflow: TextOverflow.ellipsis,
                           ),
-                          TextButton(
-                            key: const ValueKey('player_retry'),
-                            onPressed: pm.retryCurrentChapter,
-                            child: const Text('重试'),
+                          Wrap(
+                            alignment: WrapAlignment.center,
+                            children: [
+                              TextButton(
+                                key: const ValueKey('player_retry'),
+                                onPressed: pm.retryCurrentChapter,
+                                child: const Text('重试'),
+                              ),
+                              if (pm.currentChapterIdx + 1 < pm.currentChapters.length)
+                                TextButton(
+                                  key: const ValueKey('player_skip_failed'),
+                                  onPressed: pm.nextChapter,
+                                  child: const Text('跳过本章'),
+                                ),
+                            ],
                           ),
                         ] else if (pm.isChapterLoading)
                           const LinearProgressIndicator(),

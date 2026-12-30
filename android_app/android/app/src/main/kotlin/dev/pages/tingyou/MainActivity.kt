@@ -384,6 +384,15 @@ class MainActivity : AudioServiceActivity() {
 
         // 下载、续传和签名校验均在后台执行。只向系统安装器共享已验证的私有文件。
         val updateDir = File(cacheDir, "downloads/updates")
+        val app = applicationContext
+        ApkVerifier.worker.execute {
+            // Only the installed app version confirms that the installer succeeded.
+            runCatching {
+                @Suppress("DEPRECATION")
+                val installed = app.packageManager.getPackageInfo(app.packageName, 0).versionName
+                if (installed != null) ApkDownload.cleanupInstalled(updateDir, installed)
+            }
+        }
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             "tingyou/apk_installer",

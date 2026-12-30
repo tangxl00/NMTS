@@ -161,14 +161,17 @@ class DiscoverCatalog {
     // v2.2.4：旧 qingting 保留仅供存量书架路由；可选入口切到 wuyuQingting。
     SourceRegistry.xmRss: [
       DiscoverCategory('recommend', '全部'),
-      DiscoverCategory('novel', '小说'),
+      DiscoverCategory('novel', '小说故事'),
+      DiscoverCategory('reading', '文学朗读'),
       DiscoverCategory('history', '历史评书'),
+      DiscoverCategory('books', '读书分享'),
       DiscoverCategory('kids', '儿童'),
     ],
     SourceRegistry.lizhiRss: [
       DiscoverCategory('recommend', '全部'),
       DiscoverCategory('novel', '文学'),
       DiscoverCategory('history', '历史评书'),
+      DiscoverCategory('books', '读书分享'),
       DiscoverCategory('kids', '儿童'),
     ],
     SourceRegistry.qingting: [

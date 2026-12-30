@@ -14,7 +14,7 @@ enum FeedbackService {
         }
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "unknown"
         let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "unknown"
-        let payload = "【听书 iOS \(version)(\(build))】\n\(content)"
+        let payload = "【朝夕听书 iOS \(version)(\(build))】\n\(content)"
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/x-www-form-urlencoded; charset=utf-8",
@@ -39,7 +39,7 @@ enum FeedbackService {
         }
         let boundary = "----tingyou-feedback-\(UUID().uuidString)"
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "unknown"
-        let text = "【听书 iOS \(version)】\n" + caption
+        let text = "【朝夕听书 iOS \(version)】\n" + caption
         var body = Data()
         func appendField(_ name: String, _ value: String) {
             body.append("--\(boundary)\r\n".data(using: .utf8)!)

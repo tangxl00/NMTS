@@ -60,6 +60,24 @@ internal class ApkDownload(
         }
         private val zipHeader = byteArrayOf(0x50, 0x4b, 3, 4)
         private val range = Regex("""bytes ([0-9]+)-([0-9]+)/([0-9]+)""")
+        private val versionPattern = Regex("""[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}""")
+        private val cacheName = Regex(
+            """($versionPattern)-(?:null|[1-9][0-9]{0,8})-(?:null|[0-9a-f]{64})""" +
+                """(?:(?:\.full)?\.part\.apk|-tingyou-(?:update(?:-\1)?|android-release)\.apk)"""
+        )
+
+        /** Run on the same worker as download/install. Never remove a pending newer APK. */
+        fun cleanupInstalled(dir: File, installed: String) {
+            if (!versionPattern.matches(installed) || !dir.isDirectory) return
+            val current = installed.split('.').map(String::toInt)
+            for (file in dir.listFiles().orEmpty()) {
+                val version = cacheName.matchEntire(file.name)?.groupValues?.get(1) ?: continue
+                val parts = version.split('.').map(String::toInt)
+                val first = parts.indices.firstOrNull { parts[it] != current[it] }
+                if (first != null && parts[first] > current[first]) continue
+                if (file.isFile) file.delete()
+            }
+        }
 
         fun sha256(file: File): String {
             val hash = MessageDigest.getInstance("SHA-256")

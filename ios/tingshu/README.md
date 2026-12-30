@@ -1,4 +1,4 @@
-# 听书 iOS（v1.4.4 · com.tingyou.app.ios）
+# 朝夕听书 iOS（com.tingyou.app.ios）
 
 iOS 原生 SwiftUI 移植版，与安卓 v1.3.3（com.tingyou.app）功能对齐。沙箱内仅完成源码编写，编译与测试由 GitHub Actions macOS runner 执行。
 

@@ -37,7 +37,7 @@ android {
             applicationIdSuffix = ".preview"
             versionNameSuffix = "-preview"
         }
-        manifestPlaceholders["appLabel"] = if (preview) "听书预览" else "听书"
+        manifestPlaceholders["appLabel"] = if (preview) "朝夕听书预览" else "朝夕听书"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
