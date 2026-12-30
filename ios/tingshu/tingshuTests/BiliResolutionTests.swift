@@ -45,19 +45,6 @@ final class BiliResolutionTests: XCTestCase {
         }
     }
 
-    func testSpeechTierAndHighestQualityChooseDifferentAvailableTracks() {
-        let tracks: [(Int64, String?)] = [(302_000, "flac"), (192_000, "mp4a.40.2"),
-            (130_000, "mp4a.40.2"), (66_000, "mp4a.40.2"), (0, nil), (32_000, "mp4a.40.2")]
-        func pick(_ choices: ArraySlice<(Int64, String?)>, quality: Bool = false) -> Int64? {
-            choices.map { BiliAdapter.audioRank(bandwidth: $0.0, codec: $0.1, preferQuality: quality) }
-                .max(by: { $0 < $1 })?.1
-        }
-        XCTAssertEqual(pick(tracks[...]), 66_000)
-        XCTAssertEqual(pick(tracks[...], quality: true), 302_000)
-        XCTAssertEqual(pick(tracks[...2]), 130_000)
-        XCTAssertEqual(pick(tracks[...1]), 302_000)
-    }
-
     func testNavReuseIsPerAPIAndHitsDoNotRefreshTTL() async throws {
         let clock = Clock()
         let ttl = BiliSearchApi.WBI_KEY_TTL_MS

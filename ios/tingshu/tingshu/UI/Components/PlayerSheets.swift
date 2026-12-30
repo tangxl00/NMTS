@@ -127,7 +127,6 @@ struct PlayerSettingsSheet: View {
     @AppStorage("auto_rewind") private var rewind = true
     @AppStorage("rewind_seconds") private var back = 0
     @AppStorage("seek_step") private var step = 15
-    @AppStorage(BiliAdapter.preferQualityKey) private var biliHighestQuality = false
     /// 当前书片头跳过秒数（build 25）
     let introSec: Int
     /// 当前书片尾跳过秒数（build 25）
@@ -155,14 +154,6 @@ struct PlayerSettingsSheet: View {
                     Picker("快进和后退", selection: $step) {
                         ForEach([5,10,15,30,60], id: \.self) { Text("\($0) 秒").tag($0) }
                     }
-                }
-                Section("B 站音质") {
-                    Picker("音轨选择", selection: $biliHighestQuality) {
-                        Text("起播优先").tag(false)
-                        Text("最高音质").tag(true)
-                    }
-                    Text("起播优先会选择数据量较小的人声音轨。更改对下次获取新播放地址的章节生效，已缓存章节不变。")
-                        .font(.caption).foregroundStyle(.secondary)
                 }
                 if let pm = container?.playbackManager {
                     Section("点章起播用时") {

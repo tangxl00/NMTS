@@ -487,7 +487,7 @@ private final class ProxyStreamSessionDelegate: NSObject, URLSessionDataDelegate
         // 错位 → AVFoundation -12847「media format is not supported」（真机
         // Cannot Open 的底层错误）。直连节点（无 302）不受影响——与「部分稿件
         // 能播、部分不能」的真机现象吻合。
-        if let range = rangeHeader(for: task),
+        if let range = rangeHeader(for: task) ?? task.originalRequest?.value(forHTTPHeaderField: "Range"),
            req.value(forHTTPHeaderField: "Range") != range {
             req.setValue(range, forHTTPHeaderField: "Range")
         }
@@ -771,6 +771,9 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
     /// 闭包捕获 self，只能在 super.init() 之后构造（Swift 两阶段初始化），
     /// session 挂 delegate 故同批次赋值；init 尾部即完成，运行时非空。
     private var proxySession: URLSession!
+    @ObservationIgnored private var segmentSetup: Task<BiliChapterStream?, Error>?
+    @ObservationIgnored private var activeChapterStream: BiliChapterStream?
+    @ObservationIgnored private var segmentFallback = false
 
     // MARK: - Bug 2 播放历史落库 + 增强 5.3 下一章预取
 
@@ -1371,7 +1374,8 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
     }
 
     private func loadCurrentChapter(startPosMs: Int64 = 0, autoPlay: Bool = true,
-                                    keepMirrorChain: Bool = false, silentWrite: Bool = false) {
+                                    keepMirrorChain: Bool = false, silentWrite: Bool = false,
+                                    segmentStream: BiliChapterStream? = nil) {
         guard !autoPlay || !playbackBlocked else { return }
         guard currentChapterIdx < currentChapters.count else { return }
         playbackRequested = autoPlay
@@ -1390,6 +1394,9 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
         activeResourceLoaderID = nil
         acceptedResolveGeneration = nil
         loaderLock.unlock()
+        stopChapterStream()
+        activeChapterStream = segmentStream
+        if !keepMirrorChain { segmentFallback = false }
         // 上一轮的后台请求不再与新点的章节争抢网络或请求间隔。
         prefetchTask?.cancel()
         deferredPrefetch = currentAlbum?.source == SourceRegistry.BILI ? loadGeneration : nil
@@ -1502,18 +1509,20 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
         guard let url = URL(string: uri) else { return }
         // 预缓存命中直接走本地文件，不经过占位 URI / resourceLoader——
         // 换章时无需重新解析签名直链，也无 CDN 抖动窗口。
-        let cachedFile = ChapterAudioCache.shared.cachedFileURL(forKey: uri)
+        let cachedFile = segmentStream == nil ? ChapterAudioCache.shared.cachedFileURL(forKey: uri) : nil
         if !keepMirrorChain {
             startupCacheHit = cachedFile != nil || resolvedPlayUrl(forKey: uri) != nil
         }
-        let asset = AVURLAsset(url: cachedFile ?? url)
-        if cachedFile == nil {
+        let asset = AVURLAsset(url: segmentStream?.url ?? cachedFile ?? url)
+        if cachedFile == nil && segmentStream == nil {
             loaderLock.lock()
             activeResourceLoaderID = ObjectIdentifier(asset.resourceLoader)
             loaderLock.unlock()
             asset.resourceLoader.setDelegate(self, queue: .global(qos: .userInitiated))
         }
         let item = AVPlayerItem(asset: asset)
+        let segmented = segmentStream != nil
+        if segmented { item.preferredForwardBufferDuration = 6 }
         statusObserver = item.observe(\.status, options: [.new]) { [weak self] item, _ in
             guard self?.isCurrentPlaybackLoad(loadGeneration) == true,
                   item === self?.player.currentItem else { return }
@@ -1533,6 +1542,13 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
                 // 新条目就绪时按当前 speed 与播放态重放（暂停态不起播）。
                 self?.applyRate()
             } else if item.status == .failed {
+                if segmented {
+                    Task { @MainActor [weak self] in
+                        guard let self, self.isCurrentPlaybackLoad(loadGeneration) else { return }
+                        self.fallbackFromSegments()
+                    }
+                    return
+                }
                 // v2.1.7 · 付费章节优先：loader catch 已识别 PaidError 并置人话提示，
                 // 此处直接消费专用槽返回，不让 AVPlayer 的 -11800 诊断（含通用
                 // 「B站取证」标签）覆盖。清理看门狗与 loading 中间态后退出。
@@ -1680,7 +1696,7 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
         updateNowPlaying()
         // Bug 2：起播/切章立即落一次历史（记录新章节起点；build 25：含片头跳过后的位置）
         // build 54：静默定位装载不写（silentWrite），避免把 updatedAt 顶成「现在」
-        if !silentWrite { recordHistory(force: true, positionMs: startMs) }
+        if !silentWrite && !segmented { recordHistory(force: true, positionMs: startMs) }
         // B站的预取与当前章共用请求节流，等播放时钟启动后再预取。
         if deferredPrefetch == nil { scheduleNextChapterPrefetch() }
         // build 45 · CI 第一轮（反馈 2b）：取流看门狗——20s 未就绪且未报错，
@@ -1737,6 +1753,10 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
            startupClockMsProvider() - started >= Self.chapterStartupTimeoutMs {
             finishStartupWatchdog(uri: uri, message:
                 "加载超时，请重试 [诊断] B站取流超时 · 起播总等待已达 \(Self.chapterStartupTimeoutMs / 1000) 秒（含镜像切换和缓慢来流）")
+            return
+        }
+        if activeChapterStream != nil {
+            fallbackFromSegments()
             return
         }
         let verdict = Self.streamStallVerdict(previousBytes: watchdogByteBaseline,
@@ -1841,6 +1861,7 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
 
     private func discardCurrentItem() {
         statusObserver = nil
+        stopChapterStream()
         loaderLock.lock()
         chapterStartupTerminated = true
         chapterLoadGeneration &+= 1
@@ -1860,7 +1881,8 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
         let item = player.currentItem
         let buffered = item?.loadedTimeRanges.first?.timeRangeValue.duration.seconds ?? 0
         let bytes = proxyStreamDelegate?.totalForwardedBytes ?? 0
-        return "address_ms=\(address ?? -1) \(response) bytes=\(bytes)" +
+        let media = activeChapterStream?.benchmarkResponse ?? "segmented=false \(response) bytes=\(bytes)"
+        return "address_ms=\(address ?? -1) \(media)" +
             " loads=\(chapterLoadCountForTesting) switches=\(currentMirrorAttempts()) backups=\(remainingMirrorCandidates().count)" +
             " refreshes=\(forbiddenSelfHealCountForTesting) ready=\(item?.status == .readyToPlay)" +
             " requested=\(playbackRequested) waiting=\(player.timeControlStatus == .waitingToPlayAtSpecifiedRate)" +
@@ -2194,6 +2216,11 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
         loaderTaskSeq += 1
         loaderLock.unlock()
         let task = Task { [weak self] in
+            if let self, self.isBiliOwnerKey(ownerKey),
+               await self.trySegmentedPlayback(box, url: redirectURL, ownerKey: ownerKey, generation: generation) {
+                self.removeLoaderTask(seq)
+                return
+            }
             await self?.proxyMedia(box: box, url: redirectURL, ownerKey: ownerKey, generation: generation)
             self?.removeLoaderTask(seq)
         }
@@ -2201,6 +2228,66 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
         loaderTasks[seq] = task
         loaderLock.unlock()
         return true
+    }
+
+    private func stopChapterStream() {
+        segmentSetup?.cancel()
+        segmentSetup = nil
+        activeChapterStream?.stop()
+        activeChapterStream = nil
+    }
+
+    private func fallbackFromSegments() {
+        guard activeChapterStream != nil, !segmentFallback else { return }
+        segmentFallback = true
+        rebuildForMirrorRetry()
+    }
+
+    /// Share the header request across AVFoundation probes. Only the currently
+    /// selected load may replace the placeholder item or act on a CDN failure.
+    @MainActor private func trySegmentedPlayback(_ box: LoadingRequestBox, url: URL,
+                                               ownerKey: String, generation: UInt64) async -> Bool {
+        guard isCurrentPlaybackLoad(generation), !box.request.isCancelled else { return true }
+        guard !segmentFallback, let session = proxySession else { return false }
+        if segmentSetup == nil {
+            armFirstDataDeadline(uri: ownerKey, generation: generation)
+            segmentSetup = Task { [weak self] in
+                try await BiliChapterStream.open(url: url, session: session) { [weak self] id, status in
+                    Task { @MainActor [weak self] in
+                        guard let self, self.activeChapterStream?.id == id else { return }
+                        if let status {
+                            self.handleChapterLoadFailure(ownerKey: ownerKey, statusCode: status, sourceHost: url.host)
+                        }
+                        if self.activeChapterStream?.id == id { self.fallbackFromSegments() }
+                    }
+                }
+            }
+        }
+        guard let setup = segmentSetup else { return false }
+        let result = await setup.result
+        guard isCurrentPlaybackLoad(generation), !box.request.isCancelled, !Task.isCancelled else { return true }
+        switch result {
+        case .success(let stream?):
+            let resume = Self.mirrorRebuildStartMs(suppressed: historyWriteSuppressed,
+                livePositionMs: currentPositionMs, launchStartPosMs: launchStartPosMs)
+            loadCurrentChapter(startPosMs: resume, autoPlay: playbackRequested, keepMirrorChain: true,
+                               silentWrite: historyWriteSuppressed, segmentStream: stream)
+            if !box.request.isCancelled && !box.request.isFinished {
+                box.request.finishLoading(with: URLError(.cancelled))
+            }
+            return true
+        case .failure(let error as BiliChapterStream.Rejected):
+            recordLoaderFailure("play · HTTP \(error.status)")
+            handleChapterLoadFailure(ownerKey: ownerKey, statusCode: error.status,
+                                     sourceHost: url.host, generation: generation)
+            if !box.request.isCancelled && !box.request.isFinished {
+                box.request.finishLoading(with: URLError(.badServerResponse))
+            }
+            return true
+        default:
+            segmentFallback = true
+            return false
+        }
     }
 
     /// v1.4.3 · P0（取证 A）：代理取流——用 proxySession（Referer/UA + 证书固定）
@@ -3150,6 +3237,7 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
     }
 
     deinit {
+        stopChapterStream()
         playbackWatchdog?.cancel()
         analysis?.cancel()
         if let obs = startupObserver { player.removeTimeObserver(obs) }

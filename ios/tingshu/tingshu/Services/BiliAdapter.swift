@@ -125,9 +125,7 @@ actor BiliAdapter {
     struct StreamKey: Hashable, Sendable {
         let bvid: String
         let cid: Int64
-        var preferQuality = false
     }
-    static let preferQualityKey = "bili_prefer_highest_audio_quality"
     /// 仅合并并发的 Range/信息请求。直链的有效期和镜像链仍由播放器管理。
     private let streamRequests = BiliResolutionPool<StreamKey, [String]>()
     /// build 44 · 反馈 3（B站 Cannot Open）：分P列表进程内缓存（bvid → pages）。
@@ -286,9 +284,8 @@ actor BiliAdapter {
     /// 完全一致（同一循环结构），仅成功返回值从单 URL 变为链。
     func audioStreamUrlCandidates(bvid: String, cid: Int64) async -> Result<[String], Error> {
         do {
-            let key = StreamKey(bvid: bvid, cid: cid, preferQuality: UserDefaults.standard.bool(forKey: Self.preferQualityKey))
-            let urls = try await streamRequests.value(for: key) {
-                try await self.fetchStreamCandidates(bvid: bvid, cid: cid, preferQuality: key.preferQuality).get()
+            let urls = try await streamRequests.value(for: StreamKey(bvid: bvid, cid: cid)) {
+                try await self.fetchStreamCandidates(bvid: bvid, cid: cid).get()
             }
             return .success(urls)
         } catch {
@@ -296,7 +293,7 @@ actor BiliAdapter {
         }
     }
 
-    private func fetchStreamCandidates(bvid: String, cid: Int64, preferQuality: Bool) async -> Result<[String], Error> {
+    private func fetchStreamCandidates(bvid: String, cid: Int64) async -> Result<[String], Error> {
         do {
             try await warmup()
             var lastError: Error = URLError(.badServerResponse,
@@ -321,7 +318,7 @@ actor BiliAdapter {
                         throw URLError(.badServerResponse,
                                        userInfo: [NSLocalizedDescriptionKey: biliApiError(code: code, message: message)])
                     }
-                    guard let candidates = try? extractPlayableUrlCandidates(json, preferQuality: preferQuality) else {
+                    guard let candidates = try? extractPlayableUrlCandidates(json) else {
                         // abts：无可用音轨同样视为可重试失败（避免上层静默拿到空地址）
                         lastError = URLError(.badServerResponse,
                                              userInfo: [NSLocalizedDescriptionKey: paidOrUnavailableMessage])
@@ -344,12 +341,12 @@ actor BiliAdapter {
 
     /// 从 playurl 响应抽取可播直链候选链（build 48 · 需求 4：单 URL →
     /// 主选 + backup 全链，供 watchdog 镜像重试）：flac / dolby（含
-    /// dolby.audio[]）/ dash.audio[] 合并后按收听偏好选同一轨的完整链
+    /// dolby.audio[]）/ dash.audio[] 合并后按码率降序选最优轨的完整链
     ///（abts _hasPlayableUrl 的可播判定口径）。
     /// build 47：合并后过 codec 过滤——EC-3（Dolby Digital Plus，dolby.audio 轨
     /// 的编码）AVFoundation 不支持直接解（与真机 -12847「media format is not
     /// supported」同族），按 codecs 字段排除，绝不能喂给 AVPlayer。
-    private func extractPlayableUrlCandidates(_ json: [String: Any], preferQuality: Bool) throws -> [String] {
+    private func extractPlayableUrlCandidates(_ json: [String: Any]) throws -> [String] {
         guard let data = json["data"] as? [String: Any] else {
             throw URLError(.badServerResponse,
                            userInfo: [NSLocalizedDescriptionKey: paidOrUnavailableMessage])
@@ -376,7 +373,7 @@ actor BiliAdapter {
             throw URLError(.badServerResponse,
                            userInfo: [NSLocalizedDescriptionKey: paidOrUnavailableMessage])
         }
-        return try selectStreamUrlCandidates(tracks, preferQuality: preferQuality)
+        return try selectStreamUrlCandidates(tracks)
     }
 
     /// build 47：音轨 codec 可播判定——EC-3（Dolby Digital Plus，写法
@@ -440,23 +437,24 @@ actor BiliAdapter {
     /// isAllowedStreamUrl 过滤 + 顺序去重，主选恒在首位）。真机取证《择日飞升》：
     /// 主选镜像 upos-sz-estgcos 206 video/mp4 但 20s 零字节到达（缓冲挂起），
     /// backup 镜像（upos-sz-mirror* 等）是同一路径的其它节点，切换即绕开坏节点。
-    /// 起播优先选平台已有的普通 AAC 人声音轨，缺少合适档位时回退到原有最高码率。
+    /// 选轨语义与既有 selectStreamUrl 一致：按码率降序取首个含白名单直链的轨。
     /// 纯实例方法（依赖 isAllowedStreamUrl 白名单口径），单测经
     /// audioStreamUrlCandidates 的 JSON 抽取层覆盖；列表本身恒非空（空则抛错）。
-    private func selectStreamUrlCandidates(_ audio: [[String: Any]], preferQuality: Bool) throws -> [String] {
+    private func selectStreamUrlCandidates(_ audio: [[String: Any]]) throws -> [String] {
         var best: [String]?
-        var bestRank: (Int, Int64) = (-1, -1)
+        var bestBandwidth: Int64 = -1
         for track in audio {
+            // flac/dolby 对象可能缺 bandwidth 字段——按 0 处理保证首个可播直链可用
+            //（dash.audio 正常都带 bandwidth，不影响「按码率降序选最优」的既有语义）
             let bw = track["bandwidth"] as? Int64 ?? 0
-            let rank = Self.audioRank(bandwidth: bw, codec: track["codecs"] as? String, preferQuality: preferQuality)
-            if rank <= bestRank { continue }
+            if bw <= bestBandwidth { continue }
             let candidates = [
                 track["baseUrl"] as? String,
                 track["base_url"] as? String,
             ].compactMap { $0 } + backupUrls(from: track)
             let allowed = candidates.filter { isAllowedStreamUrl($0) }
             if !allowed.isEmpty {
-                bestRank = rank
+                bestBandwidth = bw
                 best = deduplicatedUrls(allowed)
             }
         }
@@ -465,18 +463,7 @@ actor BiliAdapter {
                            userInfo: [NSLocalizedDescriptionKey:
                             "B站音轨直链域名均不在白名单或无可用音轨，拒绝播放（App 不提供绕过）"])
         }
-        #if targetEnvironment(simulator)
-        if ProcessInfo.processInfo.environment["MEASURE_CHAPTER_STARTUP"] == "1" {
-            print("STARTUP_BENCH stage=audio bitrate=\(bestRank.1) speech_tier=\(bestRank.0) highest=\(preferQuality)")
-        }
-        #endif
         return result
-    }
-
-    static func audioRank(bandwidth: Int64, codec: String?, preferQuality: Bool) -> (Int, Int64) {
-        guard !preferQuality, codec?.lowercased().hasPrefix("mp4a.40.") == true,
-              (48_000...144_000).contains(bandwidth) else { return (0, bandwidth) }
-        return (bandwidth <= 96_000 ? 2 : 1, bandwidth)
     }
 
     /// build 48 · 需求 4：候选链顺序去重（baseUrl 与 backup 偶有重复镜像）。
