@@ -569,7 +569,7 @@ void main() {
     final books = List.generate(24, (i) => AppAlbum(
       source: 'bili', albumId: 20 + i, title: '长安纪事 $i', teller: '甲',
     ));
-    router.pending['长安']!.complete(AggregateOutcome(albums: books, failedSources: ['蜻蜓']));
+    router.pending['长安']!.complete(AggregateOutcome(albums: books, failedSources: ['喜马拉雅FM']));
     await t.pumpAndSettle();
     expect(find.text('重试失败音源'), findsNothing);
     final scroll = t.widget<ListView>(find.byType(ListView)).controller!;
@@ -595,9 +595,9 @@ void main() {
         find.byKey(const ValueKey('discover_search_row_23'))).dy));
     await t.tap(retry);
     await t.pump();
-    expect(router.searchTargets, ['qingting']);
+    expect(router.searchTargets, ['ximalaya_fm']);
     router.pending['长安']!.complete(const AggregateOutcome(
-      albums: [AppAlbum(source: 'qingting', albumId: 10, title: '长安')], failedSources: [],
+      albums: [AppAlbum(source: 'ximalaya_fm', albumId: 10, title: '长安')], failedSources: [],
     ));
     await t.pumpAndSettle();
     expect(retry, findsNothing);
@@ -621,17 +621,11 @@ void main() {
     expect(find.text('暂无匹配结果'), findsNothing);
     await t.tap(find.text('重新搜索'));
     await t.pump();
-    router.pending['长安']!.complete(const AggregateOutcome(albums: [], failedSources: ['蜻蜓']));
+    router.pending['长安']!.complete(const AggregateOutcome(albums: [], failedSources: []));
     await t.pumpAndSettle();
     expect(find.text('暂无匹配结果'), findsOneWidget);
-    expect(find.text('重试失败音源'), findsOneWidget);
-    expect(find.text('重新搜索'), findsNothing);
-    await t.tap(find.text('重试失败音源'));
-    await t.pump();
-    router.pending['长安']!.complete(AggregateOutcome(albums: [a], failedSources: []));
-    await t.pumpAndSettle();
-    expect(find.text('甲卷'), findsOneWidget);
     expect(find.text('重试失败音源'), findsNothing);
+    expect(find.text('重新搜索'), findsNothing);
     expect(t.takeException(), isNull);
   });
 

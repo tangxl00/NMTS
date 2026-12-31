@@ -14,17 +14,15 @@ class _ProbeRouter extends Fake implements SourceRouter {
   int probes = 0;
 
   @override
-  Future<void> probeTingyou() {
-    probes++;
-    return initialProbe.future;
-  }
-
-  @override
   Future<({List<AppAlbum> items, bool hasMore})> discoverCategory(
     String source,
     String categoryId, {
     int page = 1,
-  }) async => (items: <AppAlbum>[], hasMore: false);
+  }) async {
+    probes++;
+    await initialProbe.future;
+    return (items: <AppAlbum>[], hasMore: false);
+  }
 }
 
 void main() {

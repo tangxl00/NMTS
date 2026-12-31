@@ -162,7 +162,7 @@ void main() {
     await tracker.flush();
     expect(sent, isEmpty);
 
-    tracker.recordSourcePlay('bili');
+    tracker.recordSourcePlay('ximalaya_fm');
     tracker.recordSourcePlay('privateTitle');
     tracker.recordPlayFailure('privateError');
     tracker.recordNetworkFailure(source: 'cloud', reason: 'privateUrl');
@@ -174,7 +174,7 @@ void main() {
     expect(request.headers['X-Private-Device-Alias'], derived);
     expect(request.headers.containsKey('X-Device-Id'), isFalse);
     expect(request.headers.containsKey('X-Device-Alias'), isFalse);
-    expect(request.data['sourcePlays'], {'bili': 1, 'other': 1});
+    expect(request.data['sourcePlays'], {'ximalaya_fm': 1, 'other': 1});
     expect(request.data['networkFailures'], 1);
     expect(jsonEncode(request.data), isNot(contains('private')));
     await tracker.reset();
