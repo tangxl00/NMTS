@@ -27,6 +27,7 @@ concurrency:
 # 这样 tag 发布不再被模拟器偶发失败卡住；失败仍可见于 Actions UI 与 test 日志。
 # 两个 job 均加 actions/cache 缓存 Homebrew 下载与 DerivedData，冷编译改增量编译。
 jobs:
+  # macOS runner 资源紧张时排队超过 15 分钟会被取消；build 先产出 IPA，test 串行其后。
   build:
     name: Build & Package (macOS)
     runs-on: macos-15
