@@ -467,3 +467,28 @@ test('no ID skips telemetry and custom fields never become dimensions', async t 
   assert.equal(usage.days['2026-12-31'].networkFailureSources.other, 1);
   assert.doesNotMatch(JSON.stringify(f.stored(usageFile)), /privateLabel|arbitraryLabel|sampleTitle|suppliedDevice/);
 });
+
+test('xmly session endpoint: cloud-injected cookie behind bearer auth', async () => {
+  delete require.cache[require.resolve('../index.js')];
+  delete process.env.XMLY_COOKIE;
+  delete process.env.XMLY_SESSION_TOKEN;
+  const { main } = require('../index.js');
+  // 未配置凭据：明确回空，客户端降级为仅免费内容。
+  let resp = await main({ path: '/xmly-session', headers: {} });
+  assert.equal(resp.statusCode, 200);
+  assert.deepEqual(JSON.parse(resp.body), { cookie: '' });
+  assert.ok(!('Access-Control-Allow-Origin' in resp.headers));
+  // 配置凭据后：缺失或错误的 Bearer 一律 401；正确令牌才下发。
+  process.env.XMLY_COOKIE = 'fixture-cookie';
+  process.env.XMLY_SESSION_TOKEN = 'fixture-token';
+  resp = await main({ path: '/xmly-session' });
+  assert.equal(resp.statusCode, 401);
+  resp = await main({ path: '/xmly-session', headers: { authorization: 'Bearer wrong' } });
+  assert.equal(resp.statusCode, 401);
+  resp = await main({ path: '/xmly-session', headers: { Authorization: 'Bearer fixture-token' } });
+  assert.equal(resp.statusCode, 200);
+  assert.deepEqual(JSON.parse(resp.body), { cookie: 'fixture-cookie' });
+  assert.equal(resp.headers['Cache-Control'], 'no-store');
+  delete process.env.XMLY_COOKIE;
+  delete process.env.XMLY_SESSION_TOKEN;
+});

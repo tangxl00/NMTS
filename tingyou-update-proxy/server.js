@@ -82,6 +82,23 @@ exports.createProxyServer = function createProxyServer({
       return res.end();
     }
 
+    if (req.method === 'GET' && (url === '/xmly-session' || url === '/xmly-session/')) {
+      // v2.8.3：喜马拉雅登录态下发。仅透传鉴权头，其余请求头不进入凭据端点。
+      try {
+        const resp = await main({
+          path: '/xmly-session',
+          headers: { authorization: req.headers.authorization || '' },
+        });
+        return send(res, resp);
+      } catch (e) {
+        return send(res, {
+          statusCode: 503,
+          headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+          body: JSON.stringify({ error: 'Service Unavailable' })
+        });
+      }
+    }
+
     if (req.method === 'GET' && (url === '/latest' || url === '/' || url === '/ytysxs-index' || url === '/ytysxs-index/')) {
       try {
         // v2.4.4：透传匿名设备标识给 index.main，仅 /latest 会用于去重统计。

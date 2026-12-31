@@ -17,20 +17,20 @@ class SourceRegistry {
   /// v2.3.8：儿童独立音源（听友FM 儿童故事 + 儿童 双关键词聚合）。
   static const String children = 'children';
   static const String tingyouQingting = 'tingyou_qingting';
+  /// 喜马拉雅 FM 直连接口音源（云端下发 Cookie，VIP 集走支付域取流）。
+  static const String ximalayaFm = 'ximalaya_fm';
 
   /// 听友FM网站（tingyouWeb）已从搜索聚合移除；常量/适配器/路由保留供儿童源与存量书架。
-  static const List<String> searchSources = [
-    tingyou, bili, ytysxs, children, qingting, xmRss, lizhiRss
-  ];
+  // v2.8.3（牛马听书）：仅接入喜马拉雅FM 一个音源；旧源适配器保留供存量书架，
+  // 不再出现在搜索/发现/音源管理列表。
+  static const List<String> searchSources = [ximalayaFm];
 
   /// v2.1.3：发现页可选音源唯一真源（用户要求「加入音源后，要在发现页可以
   /// 进行音源的选择」，写在代码里长期执行）。接入新音源时只改这一处 +
   /// DiscoverCatalog 补分类，双端下拉自动可选；禁止在 discover_screen.dart 的
   /// _browseSources 里逐源手写 if（蜻蜓FM v2.0.13 接入时漏掉下拉项的教训）。
   /// 与 iOS SourceRegistry.discoverSources 必须逐项一致（守卫测试校验）。
-  static const List<String> discoverSources = [
-    bili, tingyou, ytysxs, children, qingting, xmRss, lizhiRss
-  ];
+  static const List<String> discoverSources = [ximalayaFm];
 
   /// v2.2.6：需授权码才显示的音源（唔语蜻蜓FM）。
   static const Set<String> gatedSources = {wuyuQingting};
@@ -80,6 +80,8 @@ class SourceRegistry {
         return '儿童';
       case tingyouQingting:
         return '蜻蜓';
+      case ximalayaFm:
+        return '喜马拉雅FM';
       case importSource:
         return '导入';
       default:
@@ -159,6 +161,17 @@ class DiscoverCatalog {
     ],
     // v2.0.13 · 蜻蜓FM 站点原始分类（m.qtfm.cn 首页 SSR recSecList 实测 8 个）
     // v2.2.4：旧 qingting 保留仅供存量书架路由；可选入口切到 wuyuQingting。
+    // 喜马拉雅FM：分类走关键词搜索（与 iOS XimalayaAdapter.categories 对齐）。
+    SourceRegistry.ximalayaFm: [
+      DiscoverCategory('novel', '有声小说', keyword: '有声小说'),
+      DiscoverCategory('pingshu', '评书', keyword: '评书'),
+      DiscoverCategory('kids', '儿童故事', keyword: '儿童故事'),
+      DiscoverCategory('history', '历史', keyword: '历史'),
+      DiscoverCategory('mystery', '悬疑', keyword: '悬疑'),
+      DiscoverCategory('radio', '广播剧', keyword: '广播剧'),
+      DiscoverCategory('talk', '相声', keyword: '相声'),
+      DiscoverCategory('english', '英语', keyword: '英语'),
+    ],
     SourceRegistry.xmRss: [
       DiscoverCategory('recommend', '全部'),
       DiscoverCategory('novel', '小说故事'),

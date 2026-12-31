@@ -12,18 +12,28 @@ class SourceUnavailable implements Exception {
 class RemoteSources {
   static const host = '1519991450-0vywqjh2s7.ap-guangzhou.tencentscf.com';
   static const _key = 'sourceCatalogV1';
-  static const _native = {'tingyou', 'bili', 'ytysxs', 'children', 'qingting'};
+  static const _native = {
+    'tingyou',
+    'bili',
+    'ytysxs',
+    'children',
+    'qingting',
+    'ximalaya_fm'
+  };
   static const _providers = {'xm_rss', 'lizhi_rss'};
   static final revision = ValueNotifier<int>(0);
   static Map<String, Map<String, dynamic>> _rows = {};
   static Map<String, dynamic>? row(String id) => _rows[id];
 
   static void check(String id) {
-    if (revision.value > 0 &&
-        (_native.contains(id) ||
+    if (revision.value == 0) return;
+    final r = row(id);
+    // 旧版清单未收录的新源先放行，联网刷新到新清单后按其 enabled 管控。
+    if (r == null && id == 'ximalaya_fm') return;
+    if ((_native.contains(id) ||
             _providers.contains(id) ||
             id.startsWith('gw_')) &&
-        row(id)?['enabled'] != true) {
+        r?['enabled'] != true) {
       throw SourceUnavailable();
     }
   }
@@ -38,6 +48,12 @@ class RemoteSources {
       final diff = (_rows[a]![order] as int).compareTo(_rows[b]![order] as int);
       return diff == 0 ? a.compareTo(b) : diff;
     });
+    // 旧版远端清单尚未收录 ximalaya_fm：按本机清单补到末尾，避免升级后被旧清单隐藏。
+    if (!_rows.containsKey('ximalaya_fm') &&
+        fallback.contains('ximalaya_fm') &&
+        !ids.contains('ximalaya_fm')) {
+      ids.add('ximalaya_fm');
+    }
     return ids;
   }
 

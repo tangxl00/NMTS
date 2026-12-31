@@ -91,32 +91,24 @@ final class AggregateSearchTests: XCTestCase {
     /// 关掉 B 站后，其余六源参与聚合。
     func testAggregatesOnlyEnabledSourcesInFixedOrder() async {
         let store = makeStore()
-        store.setEnabled(SourceRegistry.BILI, false) // 关B站
+        // v2.8.3（牛马听书）：searchSources 仅喜马拉雅FM；旧源开关操作保留无害。
 
         let searcher = FakeSearcher()
         searcher.results = [
-            SourceRegistry.TINGYOU: [album(1, "听友书", src: SourceRegistry.TINGYOU)],
-            SourceRegistry.BILI: [album(2, "B站书", src: SourceRegistry.BILI)],
-            SourceRegistry.YTYSXS: [album(3, "悦听书", src: SourceRegistry.YTYSXS)],
-            SourceRegistry.CHILDREN: [album(7, "儿童书", src: SourceRegistry.CHILDREN)],
-            SourceRegistry.QINGTING: [album(9, "蜻蜓书", src: SourceRegistry.QINGTING)],
-            SourceRegistry.XM_RSS: [album(10, "喜马拉雅书", src: SourceRegistry.XM_RSS)],
-            SourceRegistry.LIZHI_RSS: [album(11, "荔枝书", src: SourceRegistry.LIZHI_RSS)],
+            SourceRegistry.XIMALAYA_FM: [album(12, "喜马拉雅FM书", src: SourceRegistry.XIMALAYA_FM)],
         ]
 
         let outcome = await AggregateSearcher(searcher: searcher, enabledStore: store)
             .search(keyword: "书")
 
-        let expected: [String] = [SourceRegistry.TINGYOU, SourceRegistry.YTYSXS,
-                                  SourceRegistry.CHILDREN,
-                                  SourceRegistry.QINGTING, SourceRegistry.XM_RSS, SourceRegistry.LIZHI_RSS]
+        let expected: [String] = [SourceRegistry.XIMALAYA_FM]
         XCTAssertEqual(Set(searcher.searchedSources), Set(expected),
-                       "听友网站已从搜索聚合移除；关闭的源不参与搜索，参与集合仍 = 启用集")
-        XCTAssertEqual(searcher.searchedSources.count, 6, "每个启用源恰好搜索一次")
+                       "参与集合 = searchSources 启用集；清单外旧源不参与")
+        XCTAssertEqual(searcher.searchedSources.count, 1, "每个启用源恰好搜索一次")
         XCTAssertEqual(outcome.searchedSources, expected,
                        "outcome.searchedSources 仍为固定序（结果组装以固定序进行）")
-        XCTAssertEqual(outcome.albums.map(\.title), ["听友书", "悦听书", "儿童书", "蜻蜓书", "喜马拉雅书", "荔枝书"],
-                       "关闭源的结果不出现")
+        XCTAssertEqual(outcome.albums.map(\.title), ["喜马拉雅FM书"],
+                       "结果按固定序拼接")
         XCTAssertTrue(outcome.failedSourceNames.isEmpty)
         XCTAssertFalse(outcome.allFailed)
     }
@@ -130,9 +122,7 @@ final class AggregateSearchTests: XCTestCase {
         let searcher = FakeSearcher()
         searcher.delayNanos = 200_000_000
         searcher.results = [
-            SourceRegistry.TINGYOU: [album(1, "听友书", src: SourceRegistry.TINGYOU)],
-            SourceRegistry.BILI: [album(2, "B站书", src: SourceRegistry.BILI)],
-            SourceRegistry.YTYSXS: [album(3, "悦听书", src: SourceRegistry.YTYSXS)],
+            SourceRegistry.XIMALAYA_FM: [album(12, "喜马拉雅FM书", src: SourceRegistry.XIMALAYA_FM)],
         ]
 
         let start = Date()
@@ -140,7 +130,7 @@ final class AggregateSearchTests: XCTestCase {
             .search(keyword: "书")
         let elapsed = Date().timeIntervalSince(start)
 
-        XCTAssertEqual(outcome.albums.map(\.title), ["听友书", "B站书", "悦听书"],
+        XCTAssertEqual(outcome.albums.map(\.title), ["喜马拉雅FM书"],
                        "并行化后结果仍按 searchSources 固定序拼接")
         XCTAssertEqual(outcome.searchedSources, SourceEnabledStore.searchSources)
         XCTAssertLessThan(elapsed, 0.55,
@@ -153,19 +143,17 @@ final class AggregateSearchTests: XCTestCase {
         let store = makeStore()
         let searcher = FakeSearcher()
         searcher.results = [
-            SourceRegistry.TINGYOU: [album(1, "a", src: SourceRegistry.TINGYOU)],
-            SourceRegistry.BILI: [album(2, "b", src: SourceRegistry.BILI)],
-            SourceRegistry.YTYSXS: [album(3, "c", src: SourceRegistry.YTYSXS)],
+            SourceRegistry.XIMALAYA_FM: [album(1, "a", src: SourceRegistry.XIMALAYA_FM)],
         ]
 
         let before = await AggregateSearcher(searcher: searcher, enabledStore: store).search(keyword: "k")
-        XCTAssertEqual(before.albums.count, 3)
+        XCTAssertEqual(before.albums.count, 1)
 
-        store.setEnabled(SourceRegistry.BILI, false)
+        store.setEnabled(SourceRegistry.XIMALAYA_FM, false)
         searcher.resetSearchLog()
         let after = await AggregateSearcher(searcher: searcher, enabledStore: store).search(keyword: "k")
-        XCTAssertEqual(after.albums.count, 2, "关B站后其结果消失")
-        XCTAssertEqual(after.albums.map(\.title), ["a", "c"])
+        XCTAssertEqual(after.albums.count, 0, "关闭唯一音源后结果清空")
+        XCTAssertEqual(after.albums.map(\.title), [])
     }
 
     /// 单源失败不拖垮整体：失败源名如实透出。
@@ -173,15 +161,15 @@ final class AggregateSearchTests: XCTestCase {
     func testFailedSourceSurfacedNotFatal() async {
         let store = makeStore()
         let searcher = FakeSearcher()
-        searcher.results = [SourceRegistry.TINGYOU: [album(1, "听友书", src: SourceRegistry.TINGYOU)]]
-        searcher.failures[SourceRegistry.BILI] = URLError(.badServerResponse)
+        // v2.8.3（牛马听书）：单源版语义——唯一源失败时失败名透出且 allFailed。
+        searcher.failures[SourceRegistry.XIMALAYA_FM] = URLError(.badServerResponse)
 
         let outcome = await AggregateSearcher(searcher: searcher, enabledStore: store)
             .search(keyword: "书")
 
-        XCTAssertEqual(outcome.albums.map(\.title), ["听友书"], "单源失败不影响其余源聚合")
-        XCTAssertEqual(outcome.failedSourceNames, ["B站"], "失败源显示名如实透出")
-        XCTAssertFalse(outcome.allFailed, "部分成功不算整体失败")
+        XCTAssertEqual(outcome.albums.map(\.title), [], "唯一源失败后无结果")
+        XCTAssertEqual(outcome.failedSourceNames, ["喜马拉雅FM"], "失败源显示名如实透出")
+        XCTAssertTrue(outcome.allFailed, "全部参与的源失败 → allFailed")
     }
 
     /// build 38 · 反馈 1：ting59（59听书网）下架——Ting59AntibotException 类型随
@@ -194,37 +182,22 @@ final class AggregateSearchTests: XCTestCase {
     /// 听友FM网站已从搜索聚合移除——关 B站后剩听友 + 悦听 + 儿童 + 蜻蜓，四者都失败才 allFailed。
     func testAllFailedOnlyWhenEverySourceFailed() async {
         let store = makeStore()
-        store.setEnabled(SourceRegistry.BILI, false)   // 关 B站
         let searcher = FakeSearcher()
-        searcher.failures[SourceRegistry.TINGYOU] = URLError(.timedOut)
-        searcher.failures[SourceRegistry.YTYSXS] = URLError(.timedOut)
-        searcher.failures[SourceRegistry.CHILDREN] = URLError(.timedOut)
-        searcher.failures[SourceRegistry.QINGTING] = URLError(.timedOut)
-        searcher.failures[SourceRegistry.XM_RSS] = URLError(.timedOut)
-        searcher.failures[SourceRegistry.LIZHI_RSS] = URLError(.timedOut)
+        searcher.failures[SourceRegistry.XIMALAYA_FM] = URLError(.timedOut)
 
         let outcome = await AggregateSearcher(searcher: searcher, enabledStore: store)
             .search(keyword: "k")
         XCTAssertTrue(outcome.allFailed, "全部参与的源失败 → allFailed")
-        XCTAssertEqual(Set(outcome.failedSourceNames),
-                       Set(["听友", "悦听", "蜻蜓", "儿童", "喜马拉雅", "荔枝"]))
+        XCTAssertEqual(Set(outcome.failedSourceNames), Set(["喜马拉雅FM"]))
     }
 
-    /// searchSources 固定清单：七源（听友 / B站 / 悦听 / 儿童 / 蜻蜓 / 喜马拉雅 / 荔枝）；
-    /// 听友FM网站已从搜索聚合移除（常量/适配器/路由保留供儿童源与存量书架）；
+    /// v2.8.3（牛马听书）：searchSources 固定清单仅喜马拉雅FM；旧源常量/适配器保留。
     func testSearchSourcesFixedOrderExcludesImport() {
-        XCTAssertEqual(SourceEnabledStore.searchSources, [
-            SourceRegistry.TINGYOU,
-            SourceRegistry.BILI,
-            SourceRegistry.YTYSXS,
-            SourceRegistry.CHILDREN,
-            SourceRegistry.QINGTING,
-            SourceRegistry.XM_RSS, SourceRegistry.LIZHI_RSS,
-        ])
+        XCTAssertEqual(SourceEnabledStore.searchSources, [SourceRegistry.XIMALAYA_FM])
         XCTAssertFalse(SourceEnabledStore.searchSources.contains(SourceRegistry.WUYU_QINGTING),
-                       "v2.3.9 唔语蜻蜓源已从清单移除（常量/适配器保留）")
-        XCTAssertTrue(SourceEnabledStore.searchSources.contains(SourceRegistry.QINGTING),
-                      "v2.4.1 旧蜻蜓音源恢复，参与搜索聚合")
+                       "唔语蜻蜓源不参与搜索")
+        XCTAssertFalse(SourceEnabledStore.searchSources.contains(SourceRegistry.QINGTING),
+                       "旧蜻蜓源已移出搜索清单")
         XCTAssertFalse(SourceEnabledStore.searchSources.contains("yitingshu"),
                        "易听书已下架（v2.0.1），不得参与搜索聚合")
         XCTAssertFalse(SourceEnabledStore.searchSources.contains(SourceRegistry.IMPORT),

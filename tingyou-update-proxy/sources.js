@@ -3,7 +3,7 @@
 const baseline = require('./sources-v1.json');
 const branch = 'proxy-stats';
 const endpoint = 'https://api.github.com/repos/tangxl00/tingshu/contents/config/sources-v1.json';
-const native = new Set(['tingyou','bili','ytysxs','children','qingting']);
+const native = new Set(['tingyou','bili','ytysxs','children','qingting','ximalaya_fm']);
 const providers = new Map([
   ['xm_rss', { cover:'fdfs.xmcdn.com', audio:'jt.ximalaya.com', feed:id=>'https://www.ximalaya.com/album/'+id+'.xml' }],
   ['lizhi_rss', { cover:'cdn.lizhi.fm', audio:'cdn.lizhi.fm', feed:id=>'https://rss.lizhi.fm/rss/'+id+'.xml' }]

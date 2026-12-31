@@ -1,7 +1,7 @@
 import XCTest
 @testable import tingshu
 
-/// v2.0.7 守卫：软件名固定「朝夕听书」、双端建议反馈同源、工程名统一但
+/// v2.0.7 守卫：软件名固定「牛马听书」、双端建议反馈同源、工程名统一但
 /// bundle id 与 IPA 资产名保持原样，确保覆盖升级与检查更新不受影响。
 final class FeedbackFeatureTests: XCTestCase {
 
@@ -26,14 +26,14 @@ final class FeedbackFeatureTests: XCTestCase {
 
     func testZhaoxiDisplayNameOnBothPlatforms() throws {
         let yml = try Self.source("project.yml")
-        XCTAssertTrue(yml.contains("CFBundleDisplayName: 朝夕听书"),
-                      "XcodeGen 配置必须固定显示名为朝夕听书")
+        XCTAssertTrue(yml.contains("CFBundleDisplayName: 牛马听书"),
+                      "XcodeGen 配置必须固定显示名为牛马听书")
         let plist = try Self.source("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>朝夕听书</string>"), "iOS 显示名必须固定为朝夕听书")
+        XCTAssertTrue(plist.contains("<string>牛马听书</string>"), "iOS 显示名必须固定为牛马听书")
         let manifest = try Self.source("../../android_app/android/app/src/main/AndroidManifest.xml")
         let gradle = try Self.source("../../android_app/android/app/build.gradle.kts")
         XCTAssertTrue(manifest.contains("android:label=\"${appLabel}\""))
-        XCTAssertTrue(gradle.contains("manifestPlaceholders[\"appLabel\"] = if (preview) \"朝夕听书预览\" else \"朝夕听书\""))
+        XCTAssertTrue(gradle.contains("manifestPlaceholders[\"appLabel\"] = if (preview) \"牛马听书预览\" else \"牛马听书\""))
     }
 
     func testProjectRenamedButBundleAndIPAAssetStable() throws {

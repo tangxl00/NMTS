@@ -84,7 +84,7 @@ Future<void> bootstrap() async {
       builder: () => IosAudioHandler(PlaybackManager.instance),
       config: const AudioServiceConfig(
         androidNotificationChannelId: 'dev.pages.tingyou.channel.audio',
-        androidNotificationChannelName: '朝夕听书',
+        androidNotificationChannelName: '牛马听书',
         androidNotificationChannelDescription: '播放有声小说',
         androidNotificationIcon: 'mipmap/ic_launcher',
         androidNotificationOngoing: false,
@@ -178,7 +178,7 @@ class _TingYouAppState extends State<TingYouApp> {
           final update = AppUpdate.policy.requiredUpdate.value;
           return MaterialApp(
             key: ValueKey(update != null),
-            title: '朝夕听书',
+            title: '牛马听书',
             debugShowCheckedModeBanner: false,
             theme: ThemeData(
               useMaterial3: true,

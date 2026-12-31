@@ -16,15 +16,16 @@ final class Build108FeatureTests: XCTestCase {
         let ios = try Self.source("tingshu/Services/SourceRegistry.swift")
         XCTAssertTrue(ios.contains("static let CHILDREN = \"children\""))
         XCTAssertTrue(ios.contains("case CHILDREN: return \"儿童\""))
-        XCTAssertTrue(ios.contains("CHILDREN, QINGTING, XM_RSS, LIZHI_RSS]"))
+        XCTAssertTrue(ios.contains("static let discoverSources: [String] = [XIMALAYA_FM]"),
+                      "v2.8.3（牛马听书）：发现页清单仅喜马拉雅FM")
         let store = try Self.source("tingshu/Data/DataStore.swift")
-        XCTAssertTrue(store.contains("SourceRegistry.CHILDREN,"))
-        XCTAssertTrue(SourceEnabledStore.searchSources.contains(SourceRegistry.CHILDREN))
+        XCTAssertTrue(store.contains("SourceRegistry.XIMALAYA_FM,"))
+        XCTAssertTrue(SourceEnabledStore.searchSources.contains(SourceRegistry.XIMALAYA_FM))
 
         let android = try Self.source("../../android_app/lib/ios_style/source_registry.dart")
         XCTAssertTrue(android.contains("static const String children = 'children'"))
         XCTAssertTrue(android.contains("case children:"))
-        XCTAssertTrue(android.contains("children, qingting"))
+        XCTAssertTrue(android.contains("static const List<String> searchSources = [ximalayaFm];"))
     }
 
     func testAdapterUsesPaginatedChildrenEndpointOnBothPlatforms() throws {
@@ -72,7 +73,8 @@ final class Build108FeatureTests: XCTestCase {
     }
 
     func testDiscoverAndSourceManageShowChildren() throws {
-        XCTAssertTrue(DiscoverCatalog.sourceOptions.contains { $0.id == SourceRegistry.CHILDREN })
+        XCTAssertFalse(DiscoverCatalog.sourceOptions.contains { $0.id == SourceRegistry.CHILDREN },
+                       "v2.8.3 单源收敛：儿童源不在发现页下拉（分类/适配器保留）")
         let cats = DiscoverCatalog.categories(for: SourceRegistry.CHILDREN)
         let expected: [(String, String)] = [
             ("recommend", "推荐"),
@@ -101,12 +103,14 @@ final class Build108FeatureTests: XCTestCase {
         }
 
         let iosManage = try Self.source("tingshu/UI/Mine/SourceManageScreen.swift")
-        XCTAssertTrue(iosManage.contains("Row(id: SourceRegistry.CHILDREN, name: \"儿童\""))
+        XCTAssertFalse(iosManage.contains("Row(id: SourceRegistry.CHILDREN, name: \"儿童\""),
+                       "v2.8.3 单源收敛：儿童源不在音源管理默认清单")
         let androidReg = try Self.source("../../android_app/lib/ios_style/source_registry.dart")
         let androidCats = try Self.source("../../android_app/lib/ios_style/source_registry.dart")
         XCTAssertTrue(androidCats.contains("DiscoverCategory('yingyu', '少儿英语')"))
         XCTAssertTrue(androidCats.contains("DiscoverCategory('huiben', '绘本')"))
         let androidManage = try Self.source("../../android_app/lib/ios_style/source_manage_screen.dart")
-        XCTAssertTrue(androidManage.contains("id: SourceRegistry.children, name: '儿童'"))
+        XCTAssertFalse(androidManage.contains("id: SourceRegistry.children, name: '儿童'"),
+                       "v2.8.3 单源收敛：儿童源不在音源管理默认清单")
     }
 }

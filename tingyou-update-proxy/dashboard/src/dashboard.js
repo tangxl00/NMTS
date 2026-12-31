@@ -1,6 +1,7 @@
 const labels = new Map(Object.entries({
   tingyou: '听友', tingyou_web: '听友网页版', bili: 'B站', ytysxs: '悦听',
   qingting: '蜻蜓', wuyu_qingting: '蜻蜓', xm_rss: '喜马拉雅', lizhi_rss: '荔枝',
+  ximalaya_fm: '喜马拉雅FM',
   tingyou_qingting: '听友 · 蜻蜓',
   import: '导入', children: '儿童', PAID: '付费限制', NETWORK: '网络错误',
   PLAYBACK: '播放异常', cloud: '更新服务', github: 'GitHub', proxy: '备用线路',

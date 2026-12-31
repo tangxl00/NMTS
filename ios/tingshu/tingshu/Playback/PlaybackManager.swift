@@ -2174,6 +2174,20 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
                     self?.playbackError = notice
                 }
                 box.request.finishLoading(with: URLError(.cancelled))
+            } catch let paid as XimalayaAdapter.PaidError {
+                guard self?.isCurrentPlaybackLoad(loadGeneration) == true else {
+                    box.request.finishLoading(with: URLError(.cancelled))
+                    self?.removeLoaderTask(seq)
+                    return
+                }
+                // 喜马拉雅付费/VIP 取流提示同样不交给 AVPlayer，避免被改写成 -11800。
+                let notice = paid.localizedDescription
+                self?.recordPaidError(notice)
+                Task { @MainActor [weak self] in
+                    guard self?.isCurrentPlaybackLoad(loadGeneration) == true else { return }
+                    self?.playbackError = notice
+                }
+                box.request.finishLoading(with: URLError(.cancelled))
             } catch let gw as GatewayError {
                 guard self?.isCurrentPlaybackLoad(loadGeneration) == true else {
                     box.request.finishLoading(with: URLError(.cancelled))
@@ -2545,6 +2559,9 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
     /// xmcdn 直链已全组合 403/404，带 Referer+cookie 的"正确"请求同样被拒，
     /// 站点自身网页播放器裸用同一 URL，非 App 可修，如实告知换源）。
     static func describePlaybackError(_ error: Error, source: String) -> String {
+        if let paid = error as? XimalayaAdapter.PaidError {
+            return paid.localizedDescription
+        }
         // v2.2.7：网关授权错误透传——无授权码/授权码过期直接显示人话，
         // 不再被吞成笼统「播放失败」（用户需要知道去「建议反馈」重新粘贴授权码）。
         if let gw = error as? GatewayError {
@@ -3134,7 +3151,9 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
 
     /// build 58 · 修复 1：缓存条目是否已超出时效（纯静态，生产与用例共用）。
     static func isCacheEntryExpired(_ entry: ResolvedPlayUrlEntry, nowMs: Int64) -> Bool {
-        guard ProxiedCdnHosts.needsProxy(URL(string: entry.url)?.host ?? "") else { return false }
+        let host = URL(string: entry.url)?.host ?? ""
+        // 喜马拉雅签名地址（*.xmcdn.com）带 timestamp/token，与 B 站代理域同样限 10 分钟。
+        guard ProxiedCdnHosts.needsProxy(host) || host.hasSuffix(".xmcdn.com") else { return false }
         return nowMs - entry.resolvedAtMs > biliSignedUrlCacheTTLMs
     }
 
@@ -3223,6 +3242,8 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
 
     /// 启动追更只预取可用的免费章节，不影响播放状态。
     func cacheUpdate(_ album: Album, chapter: Chapter) async {
+        // 喜马拉雅FM 含 VIP/付费内容：不缓存、不落盘。
+        guard album.source != SourceRegistry.XIMALAYA_FM else { return }
         let key = PlayUri.build(src: album.source, albumId: album.albumId, chapterIdx: chapter.index)
         guard ChapterAudioCache.shared.cachedFileURL(forKey: key) == nil,
               let repository = playbackRepository,
@@ -3244,6 +3265,8 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
               let range = Self.prefetchRange(currentIndex: currentChapterIdx,
                                              totalCount: currentChapters.count,
                                              aheadCount: ahead) else { return }
+        // 喜马拉雅FM 含 VIP/付费内容：不预取、不落盘，避免缓存整个付费章节。
+        if album.source == SourceRegistry.XIMALAYA_FM { return }
         let snapshot = currentChapters
         prefetchTask = Task { [weak self] in
             guard let self else { return }

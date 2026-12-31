@@ -155,14 +155,9 @@ final class SourceManageModel {
             Row(id: id, name: SourceRegistry.displayName(src: id), note: defaults.first { $0.id == id }?.note)
         }
     }
+    // v2.8.3（牛马听书）：仅保留喜马拉雅FM；导入为本地功能入口。
     private let defaults: [Row] = [
-        Row(id: SourceRegistry.BILI, name: "B站", note: nil),
-        Row(id: SourceRegistry.TINGYOU, name: "听友", note: nil),
-        Row(id: SourceRegistry.YTYSXS, name: "悦听", note: nil),
-        Row(id: SourceRegistry.CHILDREN, name: "儿童", note: nil),
-        Row(id: SourceRegistry.QINGTING, name: "蜻蜓", note: "无VIP破解"),
-        Row(id: SourceRegistry.XM_RSS, name: "喜马拉雅", note: nil),
-        Row(id: SourceRegistry.LIZHI_RSS, name: "荔枝", note: nil),
+        Row(id: SourceRegistry.XIMALAYA_FM, name: "喜马拉雅FM", note: "VIP（云端登录态）"),
         Row(id: SourceRegistry.IMPORT, name: "导入", note: "不参与搜索与检测"),
     ]
 
@@ -252,6 +247,8 @@ final class SourceManageModel {
                         // v2.3.9：teller 分离源必须显式列出——此前落 default 直接 .failed，
                         // 导致音源检测恒显示「不可用」（Android 同链路走 discoverCategory）。
                         _ = try await router.discoverCategory(src: id, categoryId: "recommend", page: 1)
+                    case SourceRegistry.XIMALAYA_FM:
+                        _ = try await router.discoverCategory(src: id, categoryId: "novel", page: 1)
                     default:
                         return .failed
                     }

@@ -27,7 +27,7 @@ struct SplashView: View {
         ZStack {
             SilentLaunchArt(scene: variant, reduced: reduceMotion)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("朝夕听书")
+                .accessibilityLabel("牛马听书")
                 .accessibilityIdentifier("splash_logo")
         }
         .ignoresSafeArea()

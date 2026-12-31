@@ -23,14 +23,9 @@ class _SourceManageScreenState extends State<SourceManageScreen> {
   final Map<String, int> _latency = {};
   bool _rejected = false;
 
+  // v2.8.3（牛马听书）：仅保留喜马拉雅FM；导入为本地功能入口。
   static const _rows = <({String id, String name, String? note})>[
-    (id: SourceRegistry.bili, name: 'B站', note: null),
-    (id: SourceRegistry.tingyou, name: '听友', note: null),
-    (id: SourceRegistry.ytysxs, name: '悦听', note: null),
-    (id: SourceRegistry.children, name: '儿童', note: null),
-    (id: SourceRegistry.qingting, name: '蜻蜓', note: '无VIP破解'),
-    (id: SourceRegistry.xmRss, name: '喜马拉雅', note: null),
-    (id: SourceRegistry.lizhiRss, name: '荔枝', note: null),
+    (id: SourceRegistry.ximalayaFm, name: '喜马拉雅FM', note: 'VIP（云端登录态）'),
     (
       id: SourceRegistry.importSource,
       name: '导入',
@@ -126,6 +121,8 @@ class _SourceManageScreenState extends State<SourceManageScreen> {
         return '521'; // v2.0.13：站点分类 JSON 探测（小说）
       case SourceRegistry.tingyouQingting:
         return 'recommend'; // v2.3.9：teller 分离源显式列出，避免后续分类扩展时错配
+      case SourceRegistry.ximalayaFm:
+        return 'novel'; // 喜马拉雅FM：分类关键词搜索探测
       default:
         return 'recommend';
     }

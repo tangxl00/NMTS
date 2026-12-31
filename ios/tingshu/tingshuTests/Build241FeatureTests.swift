@@ -12,7 +12,7 @@ final class Build241FeatureTests: XCTestCase {
 
     func testTellerXimalayaEntrancesRemovedBothPlatforms() throws {
         let iosReg = try Self.source("tingshu/Services/SourceRegistry.swift")
-        XCTAssertTrue(iosReg.contains("static let discoverSources: [String] = [BILI, TINGYOU, YTYSXS, CHILDREN, QINGTING, XM_RSS, LIZHI_RSS]"))
+        XCTAssertTrue(iosReg.contains("static let discoverSources: [String] = [XIMALAYA_FM]"))
         XCTAssertFalse(iosReg.contains("TINGYOU_XIMALAYA, QINGTING]"))
 
         let store = try Self.source("tingshu/Data/DataStore.swift")

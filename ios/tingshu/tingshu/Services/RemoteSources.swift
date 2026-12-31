@@ -24,17 +24,29 @@ final class RemoteSources: @unchecked Sendable {
         let sources: [Source]
         func row(_ id: String) -> Source? { sources.first { $0.id == id } }
         func ordered(discover: Bool) -> [String] {
-            sources.filter(\.enabled).sorted {
+            var ids = sources.filter(\.enabled).sorted {
                 let a = discover ? $0.discoverOrder : $0.searchOrder
                 let b = discover ? $1.discoverOrder : $1.searchOrder
                 return a == b ? $0.id < $1.id : a < b
             }.map(\.id)
+            // 旧版远端清单尚未收录 ximalaya_fm：按本机清单补到末尾，避免升级后被旧清单隐藏。
+            if !sources.contains(where: { $0.id == SourceRegistry.XIMALAYA_FM }),
+               SourceRegistry.discoverSources.contains(SourceRegistry.XIMALAYA_FM),
+               !ids.contains(SourceRegistry.XIMALAYA_FM) {
+                ids.append(SourceRegistry.XIMALAYA_FM)
+            }
+            return ids
         }
     }
 
     static func check(_ id: String) throws {
         if let catalog = shared.current, SourceRegistry.discoverSources.contains(id) || id.hasPrefix("gw_") {
-            guard catalog.row(id)?.enabled == true else { throw URLError(.unsupportedURL) }
+            if let row = catalog.row(id) {
+                guard row.enabled else { throw URLError(.unsupportedURL) }
+            } else if id != SourceRegistry.XIMALAYA_FM {
+                // 旧版清单未收录：仅放行本机新增的 ximalaya_fm，其它未知源仍拒绝。
+                throw URLError(.unsupportedURL)
+            }
         }
     }
 
@@ -66,7 +78,7 @@ final class RemoteSources: @unchecked Sendable {
             guard !row.name.isEmpty, row.name.count <= 20, (0...999).contains(row.searchOrder),
                   (0...999).contains(row.discoverOrder) else { throw error }
             if row.driver == "native" {
-                guard ["tingyou","bili","ytysxs","children","qingting"].contains(row.id),
+                guard ["tingyou","bili","ytysxs","children","qingting","ximalaya_fm"].contains(row.id),
                       row.books == nil, row.categories == nil, row.provider == nil else { throw error }
                 continue
             }

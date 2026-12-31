@@ -15,10 +15,8 @@ final class Build50FeatureTests: XCTestCase {
     /// 易听书已下架，不得回归；旧 qingting 仅存量书架兼容，不进入可选清单。
     func testDiscoverCatalogMatchesPcThreeSourceBaseline() {
         XCTAssertEqual(DiscoverCatalog.sourceOptions.map(\.id),
-                       [SourceRegistry.BILI, SourceRegistry.TINGYOU,
-                        SourceRegistry.YTYSXS, SourceRegistry.CHILDREN,
-                        SourceRegistry.QINGTING, SourceRegistry.XM_RSS, SourceRegistry.LIZHI_RSS],
-                       "发现页下拉须为七源（teller 喜马入口已移除，存量路由保留）")
+                       [SourceRegistry.XIMALAYA_FM],
+                       "v2.8.3（牛马听书）：发现页下拉仅喜马拉雅FM")
         XCTAssertFalse(DiscoverCatalog.sourceOptions.contains { $0.id == "yitingshu" },
                        "易听书已下架，不得出现在发现页音源清单")
         XCTAssertTrue(DiscoverCatalog.categories(for: "yitingshu").isEmpty,

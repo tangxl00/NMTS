@@ -150,6 +150,11 @@ final class PlaybackRepository: Sendable {
             // v2.3.7：chapterIdx 0-based → 上游 1-based；直链实时取不缓存。teller 分离源复用同源链路。
             return try await TingyouWebAdapter.playUrl(
                 albumId: albumId, chapterIdx: chapterIdx + 1)
+        case SourceRegistry.XIMALAYA_FM:
+            // 优先用调用方传入的 chapterId（= trackId）；未传时按 chapterIdx 回查章节。
+            let trackId = try await XimalayaAdapter.trackId(
+                albumId: albumId, chapterIdx: chapterIdx, chapterId: chapterId)
+            return try await XimalayaAdapter.playUrl(chapterId: trackId)
         default:
             throw URLError(.unsupportedURL)
         }

@@ -20,14 +20,9 @@ struct DiscoverGroup: Sendable, Identifiable, Equatable {
 
 enum DiscoverCatalog {
     /// 发现页可选音源（含不支持源——UI 如实标注，不硬造数据）
+    /// v2.8.3（牛马听书）：仅保留喜马拉雅FM。
     static let sourceOptions: [(id: String, name: String)] = [
-        (SourceRegistry.BILI, "B站"),
-        (SourceRegistry.TINGYOU, "听友"),
-        (SourceRegistry.YTYSXS, "悦听"),
-        (SourceRegistry.CHILDREN, "儿童"),
-        (SourceRegistry.QINGTING, "蜻蜓"),
-        (SourceRegistry.XM_RSS, "喜马拉雅"),
-        (SourceRegistry.LIZHI_RSS, "荔枝"),
+        (SourceRegistry.XIMALAYA_FM, "喜马拉雅FM"),
     ]
 
     /// 不支持发现页的源（UI 显示提示而非空列表）
@@ -132,6 +127,10 @@ enum DiscoverCatalog {
                            DiscoverCategory(id: "books", name: "读书分享"),
                            DiscoverCategory(id: "kids", name: "儿童")]
             return [DiscoverGroup(id: "catalog", name: "分类", categories: categories)]
+        case SourceRegistry.XIMALAYA_FM:
+            return [DiscoverGroup(id: "catalog", name: "分类", categories: XimalayaAdapter.categories.map {
+                DiscoverCategory(id: $0.id, name: $0.name)
+            })]
         case SourceRegistry.CHILDREN:
             return [
                 DiscoverGroup(id: "recommend", name: "推荐", categories: [

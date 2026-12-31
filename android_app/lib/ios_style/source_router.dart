@@ -18,6 +18,7 @@ import 'tingyou_web_api.dart';
 import 'children_api.dart';
 import 'tingyou_teller_api.dart';
 import 'ytysxs_source.dart';
+import 'ximalaya_api.dart';
 
 /// v2.5.8 · B站「热门推荐」改为 3 个大IP混排，与 iOS BiliHotIPs 同构。
 /// 冷启动 / 每次切到 B站音源调用 rotate() 换一组；同组翻页稳定，避免串书单。
@@ -107,6 +108,7 @@ class SourceRouter {
     TingyouWebApi? tingyouWeb,
     ChildrenApi? children,
     TingyouTellerApi? tingyouQingting,
+    XimalayaApi? ximalaya,
     WuyuGateway? gateway,
     List<ImportedBook> Function()? importedBooks,
   })  : _tingyou = tingyou ?? TingYouApi(),
@@ -120,6 +122,7 @@ class SourceRouter {
         _children = children ?? ChildrenApi(),
         _tingyouQingting = tingyouQingting ?? TingyouTellerApi(
           source: SourceRegistry.tingyouQingting, keyword: '蜻蜓', tellerToken: '蜻蜓'),
+        _ximalaya = ximalaya ?? XimalayaApi(),
         _gateway = gateway ?? WuyuGateway(),
         _importedBooks = importedBooks;
 
@@ -132,6 +135,7 @@ class SourceRouter {
   final TingyouWebApi _tingyouWeb;
   final ChildrenApi _children;
   final TingyouTellerApi _tingyouQingting;
+  final XimalayaApi _ximalaya;
   final WuyuGateway _gateway;
   final List<ImportedBook> Function()? _importedBooks;
 
@@ -199,6 +203,8 @@ class SourceRouter {
         return (await _children.search()).items;
       case SourceRegistry.tingyouQingting:
         return (await _tingyouQingting.search()).items;
+      case SourceRegistry.ximalayaFm:
+        return _ximalaya.search(keyword);
       case SourceRegistry.importSource:
         final kw = keyword.trim().toLowerCase();
         return (_importedBooks?.call() ?? const <ImportedBook>[])
@@ -294,6 +300,8 @@ class SourceRouter {
         return _children.detail(album.albumId);
       case SourceRegistry.tingyouQingting:
         return _tingyouQingting.detail(album.albumId);
+      case SourceRegistry.ximalayaFm:
+        return _ximalaya.albumDetail(album.albumId);
       case SourceRegistry.importSource:
         final books = _importedBooks?.call() ?? const <ImportedBook>[];
         for (final b in books) {
@@ -369,6 +377,8 @@ class SourceRouter {
               title: '${e.value['title'] ?? ''}',
               durationSec: (e.value['duration'] as num?)?.toInt(),
             )).toList();
+      case SourceRegistry.ximalayaFm:
+        return _ximalaya.chapters(album.albumId, forceRefresh: forceRefresh);
       case SourceRegistry.importSource:
         final books = _importedBooks?.call() ?? const <ImportedBook>[];
         for (final b in books) {
@@ -463,6 +473,10 @@ class SourceRouter {
         final r = await _tingyouQingting.categoryBooks(categoryId, page: page,
           typeMap: TingyouTellerApi.qingtingTypes, maxPages: 1);
         return (items: r.items, hasMore: r.hasMore);
+      case SourceRegistry.ximalayaFm:
+        final cat = DiscoverCatalog.find(source, categoryId);
+        final items = await _ximalaya.search(cat?.keyword ?? categoryId, page: page);
+        return (items: items, hasMore: items.length >= 20);
       case final id when id.startsWith('gw_'):
       case SourceRegistry.xmRss:
       case SourceRegistry.lizhiRss:
@@ -552,6 +566,8 @@ class SourceRouter {
       case SourceRegistry.xmRss:
       case SourceRegistry.lizhiRss:
         return ResolvedAudio(url: await _rss.playUrl(album, chapter));
+      case SourceRegistry.ximalayaFm:
+        return _ximalaya.playUrl(chapter.chapterId);
       case SourceRegistry.importSource:
         final uri = chapter.uri;
         if (uri == null || uri.isEmpty) throw ApiException('导入章节没有地址');

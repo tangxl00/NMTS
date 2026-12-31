@@ -100,7 +100,8 @@ void main() {
     );
     final router = SourceRouter(rss: rss);
     for (final source in ['xm_rss', 'lizhi_rss']) {
-      expect(SourceRegistry.discoverSources, contains(source));
+      // v2.8.3 单源收敛：网关源不再进清单，但适配器/分页能力保留（Fake rss 验证）。
+      expect(SourceRegistry.discoverSources, isNot(contains(source)));
       expect(SourceRegistry.gatedSources, isNot(contains(source)));
       final list = await router.discoverCategory(source, 'recommend');
       expect(list.hasMore, isFalse);

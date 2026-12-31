@@ -81,6 +81,22 @@ jobs:
       - name: Generate project
         working-directory: ios/tingshu
         run: xcodegen generate
+      # v2.8.3：云端会话鉴权密钥（GitHub Secrets 构建期注入 Info.plist）。
+      # 密钥仅进安装包、不进仓库与日志；未配置时凭据端点鉴权降级（付费不可用，免费不受影响）。
+      - name: Inject cloud session key (from GitHub Secrets, optional)
+        if: success()
+        working-directory: ios/tingshu
+        env:
+          XMLY_SESSION_KEY: ${{ secrets.XMLY_SESSION_KEY }}
+        run: |
+          PLIST=tingshu/Info.plist
+          if [ -n "$XMLY_SESSION_KEY" ]; then
+            plutil -remove XMLYSessionKey "$PLIST" >/dev/null 2>&1 || true
+            plutil -insert XMLYSessionKey -string "$XMLY_SESSION_KEY" "$PLIST"
+            echo "XMLYSessionKey injected (length ${#XMLY_SESSION_KEY})"
+          else
+            echo "::warning::XMLY_SESSION_KEY secret not configured; cloud session auth disabled in this build."
+          fi
 
       - name: List schemes
         working-directory: ios/tingshu
@@ -409,7 +425,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
-          name: 朝夕听书 ${{ github.ref_name }}
+          name: 牛马听书 ${{ github.ref_name }}
           generate_release_notes: true
           files: ./artifact/*.ipa
         env:

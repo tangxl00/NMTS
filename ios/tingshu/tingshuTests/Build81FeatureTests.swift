@@ -14,8 +14,8 @@ final class Build81FeatureTests: XCTestCase {
 
     func testIOSDiscoverDerivesFromRegistry() throws {
         let reg = try Self.source("tingshu/Services/SourceRegistry.swift")
-        XCTAssertTrue(reg.contains("static let discoverSources: [String] = [BILI, TINGYOU, YTYSXS, CHILDREN, QINGTING, XM_RSS, LIZHI_RSS]"),
-                      "注册表须有发现页音源唯一真源，且为七源")
+        XCTAssertTrue(reg.contains("static let discoverSources: [String] = [XIMALAYA_FM]"),
+                      "注册表须有发现页音源唯一真源（v2.8.3 单源）")
         let src = try Self.source("tingshu/UI/Discover/DiscoverScreen.swift")
         XCTAssertTrue(src.contains("SourceRegistry.discoverSources.compactMap"),
                       "下拉须从注册表派生，禁止逐源手写 if 分支（蜻蜓FM 遗漏教训）")
@@ -27,8 +27,8 @@ final class Build81FeatureTests: XCTestCase {
         let reg = try Self.source("../../android_app/lib/ios_style/source_registry.dart")
         XCTAssertTrue(reg.contains("static const List<String> discoverSources = ["),
                       "安卓注册表须有发现页音源唯一真源")
-        XCTAssertTrue(reg.contains("static const List<String> discoverSources = [\n    bili, tingyou, ytysxs, children, qingting, xmRss, lizhiRss\n  ];"),
-                      "安卓发现页清单须为七源")
+        XCTAssertTrue(reg.contains("static const List<String> discoverSources = [ximalayaFm];"),
+                      "安卓发现页清单须为单源（喜马拉雅FM）")
         let src = try Self.source("../../android_app/lib/ios_style/discover_screen.dart")
         XCTAssertTrue(src.contains("SourceRegistry.discoverSources"),
                       "下拉须从注册表派生，禁止逐源手写 if 分支")

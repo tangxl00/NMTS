@@ -162,7 +162,8 @@ function emptyUsageDay() {
 // 不接收任意文本维度。未识别的分类统一合计。
 const categories = {
   sourcePlays: new Set(['tingyou', 'bili', 'import', 'ytysxs', 'qingting',
-    'wuyu_qingting', 'tingyou_web', 'children', 'tingyou_qingting', 'xm_rss', 'lizhi_rss']),
+    'wuyu_qingting', 'tingyou_web', 'children', 'tingyou_qingting', 'xm_rss', 'lizhi_rss',
+    'ximalaya_fm']),
   playFailures: new Set(['PAID', 'NETWORK', 'PLAYBACK']),
   networkFailureSources: new Set(['cloud', 'github', 'proxy', 'unknown']),
   networkFailureReasons: new Set(['timeout', 'network', 'http_403', 'http_4xx', 'http_5xx', 'parse'])
@@ -552,6 +553,41 @@ function jsonResponse(statusCode, payload, extraHeaders) {
   };
 }
 
+// v2.8.3：喜马拉雅登录态云端下发。凭据只存在于腾讯云凭据管理（SSM）并以
+// 环境变量引用注入本函数运行时；仓库、构建产物与日志均不包含明文。
+// 端点必须带 Authorization: Bearer <XMLY_SESSION_TOKEN>（与客户端构建期注入
+// 的 XMLY_SESSION_KEY 同值）。响应刻意不带 Access-Control-Allow-Origin，
+// 阻止任意网页脚本直接读取凭据。
+function privateJsonResponse(statusCode, payload) {
+  return {
+    statusCode,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff'
+    },
+    body: JSON.stringify(payload)
+  };
+}
+
+function bearerToken(event) {
+  const headers = (event && event.headers) || {};
+  const raw = String(headers.authorization || headers.Authorization || '');
+  return raw.startsWith('Bearer ') ? raw.slice(7).trim() : '';
+}
+
+function xmlySessionResponse(event) {
+  const cookie = (process.env.XMLY_COOKIE || '').trim();
+  // 未配置凭据时明确回空，客户端走"免费可播、付费提示失效"的降级路径。
+  if (!cookie) return privateJsonResponse(200, { cookie: '' });
+  const token = (process.env.XMLY_SESSION_TOKEN || '').trim();
+  const presented = bearerToken(event);
+  const authorized = Boolean(token) && presented.length === token.length &&
+    crypto.timingSafeEqual(Buffer.from(presented), Buffer.from(token));
+  if (!authorized) return privateJsonResponse(401, { error: '未授权' });
+  return privateJsonResponse(200, { cookie });
+}
+
 function requestPath(event) {
   if (event && typeof event.path === 'string') return event.path;
   if (event && event.requestContext && typeof event.requestContext.path === 'string') return event.requestContext.path;
@@ -611,6 +647,10 @@ exports.main = async function main(event) {
   if (path === '/ytysxs-index' || path === '/ytysxs-index/') {
     return handleYtysxsIndex();
   }
+  // v2.8.3：喜马拉雅登录态云端下发（鉴权端点，不计入调用量统计）。
+  if (path === '/xmly-session' || path === '/xmly-session/') {
+    return xmlySessionResponse(event);
+  }
 
   recordCall(event && event.deviceId, event && event.deviceAlias);
 
@@ -646,5 +686,6 @@ exports._recordCall = recordCall;
 exports._hashDevice = hashDevice;
 exports._handleStats = handleStats;
 exports._handleYtysxsIndex = handleYtysxsIndex;
+exports._xmlySessionResponse = xmlySessionResponse;
 exports._recordUsage = recordUsage;
 exports._currentUsage = currentUsage;

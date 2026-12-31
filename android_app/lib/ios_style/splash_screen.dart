@@ -117,7 +117,7 @@ class _LaunchSplashState extends State<LaunchSplash>
           : SystemUiOverlayStyle.dark,
       child: Semantics(
         key: const Key('splash_step'),
-        label: '朝夕听书',
+        label: '牛马听书',
         image: true,
         child: RepaintBoundary(
           child: CustomPaint(

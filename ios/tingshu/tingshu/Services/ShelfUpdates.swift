@@ -35,6 +35,7 @@ final class ShelfUpdates {
                         detailPath: book.detailPath, forceRefresh: true)
                 },
                 cache: { book, chapter in
+                    guard book.source != SourceRegistry.XIMALAYA_FM else { return }
                     await container.playbackManager.cacheUpdate(book, chapter: chapter)
                 },
                 changed: { ListeningLibrary.shared.revision += 1 }

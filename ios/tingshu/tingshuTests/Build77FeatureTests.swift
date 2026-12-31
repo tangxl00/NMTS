@@ -24,10 +24,10 @@ final class Build77FeatureTests: XCTestCase {
         XCTAssertTrue(SourceRegistry.isKnown(src: "qingting"))
         XCTAssertTrue(SourceRegistry.isKnown(src: "wuyu_qingting"))
         // v2.2.5：旧 qingting 仅存量书架兼容，面向用户的选择项是 wuyu_qingting。
-        XCTAssertTrue(SourceEnabledStore.searchSources.contains("qingting"),
-                      "旧蜻蜓音源已恢复，参与搜索聚合")
-        XCTAssertTrue(DiscoverCatalog.sourceOptions.map(\.id).contains("qingting"),
-                      "旧蜻蜓音源已恢复，进入发现页下拉")
+        XCTAssertFalse(SourceEnabledStore.searchSources.contains("qingting"),
+                       "v2.8.3 单源收敛：旧蜻蜓源不再参与搜索")
+        XCTAssertFalse(DiscoverCatalog.sourceOptions.map(\.id).contains("qingting"),
+                       "v2.8.3 单源收敛：旧蜻蜓源不在发现页下拉")
         XCTAssertFalse(SourceEnabledStore.searchSources.contains("wuyu_qingting"),
                        "v2.3.9 唔语蜻蜓源已移除，代码保留")
         XCTAssertFalse(DiscoverCatalog.sourceOptions.map(\.id).contains("wuyu_qingting"))

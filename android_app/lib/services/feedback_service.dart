@@ -11,7 +11,7 @@ class FeedbackService {
   static Future<void> sendPhoto(String text, List<int> imageBytes, {String fileName = 'feedback.jpg'}) async {
     final content = text.trim();
     if (content.isEmpty) return;
-    final payload = '【朝夕听书 Android ${AppMeta.version}】\n$content';
+    final payload = '【牛马听书 Android ${AppMeta.version}】\n$content';
     final file = MultipartFile.fromBytes(imageBytes, filename: fileName);
     final response = await Dio().post(
       'https://api.telegram.org/bot$_token/sendPhoto',
@@ -30,7 +30,7 @@ class FeedbackService {
   static Future<void> send(String text) async {
     final content = text.trim();
     if (content.isEmpty) return;
-    final payload = '【朝夕听书 Android ${AppMeta.version}】\n$content';
+    final payload = '【牛马听书 Android ${AppMeta.version}】\n$content';
     final response = await Dio().post(
       'https://api.telegram.org/bot$_token/sendMessage',
       data: {'chat_id': _chatId, 'text': payload},

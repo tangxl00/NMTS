@@ -66,6 +66,8 @@ actor SourceRouter {
             return try await ChildrenAdapter.search(page: 1).items
         case SourceRegistry.TINGYOU_QINGTING:
             return try await TingyouTellerAdapter.Qingting.search().items
+        case SourceRegistry.XIMALAYA_FM:
+            return try await XimalayaAdapter.search(keyword: keyword)
         default:
             throw URLError(.unsupportedURL)
         }
@@ -111,6 +113,11 @@ actor SourceRouter {
             return try await ChildrenAdapter.detail(albumId: albumId)
         case SourceRegistry.TINGYOU_QINGTING:
             return try await TingyouTellerAdapter.Qingting.detail(albumId: albumId)
+        case SourceRegistry.XIMALAYA_FM:
+            guard let album = try await XimalayaAdapter.albumDetail(albumId: albumId) else {
+                throw URLError(.badServerResponse)
+            }
+            return album
         default:
             throw URLError(.unsupportedURL)
         }
@@ -193,6 +200,8 @@ actor SourceRouter {
                 Chapter(chapterId: Int64(c.index), index: idx,
                         title: c.title ?? "", durationSec: c.duration)
             }
+        case SourceRegistry.XIMALAYA_FM:
+            return try await XimalayaAdapter.chapters(albumId: albumId, forceRefresh: forceRefresh)
         default:
             throw URLError(.unsupportedURL)
         }
@@ -277,6 +286,10 @@ actor SourceRouter {
         case SourceRegistry.TINGYOU_QINGTING:
             let r = try await TingyouTellerAdapter.Qingting.categoryBooks(categoryId: categoryId, page: page)
             return (r.items, r.hasMore)
+        case SourceRegistry.XIMALAYA_FM:
+            let kw = XimalayaAdapter.keyword(forCategory: categoryId)
+            let items = try await XimalayaAdapter.search(keyword: kw, page: page)
+            return (items, items.count >= 20)
         case let key where key == SourceRegistry.XM_RSS || key == SourceRegistry.LIZHI_RSS || key.hasPrefix("gw_"):
             guard page == 1 else { return ([], false) }
             return (try await PublicRSS.shared.browse(src, category: categoryId), false)

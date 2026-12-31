@@ -164,7 +164,7 @@ class ZhaoxiArt extends CustomPainter {
     for (int i = 0; i < 4; i++) {
       final a = ease(.21 + .055 * i, .52 + .06 * i);
       word(
-        '朝夕听书'[i],
+        '牛马听书'[i],
         (i - 1.5) * (size + 7),
         y + 13 * (1 - a),
         size,
@@ -617,7 +617,7 @@ class ZhaoxiArt extends CustomPainter {
     for (int i = 0; i < 4; i++) {
       final a = ease(.095 * i, .32 + .1 * i);
       word(
-        '朝夕听书'[i],
+        '牛马听书'[i],
         -35,
         -167 + i * 54 + 11 * (1 - a),
         48,

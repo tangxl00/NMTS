@@ -10,6 +10,7 @@ import '../services/usage_tracker.dart';
 import 'audio_cache.dart';
 import 'models.dart';
 import 'source_router.dart';
+import 'source_registry.dart';
 import 'tingyou_api.dart';
 import 'storage.dart';
 
@@ -490,6 +491,8 @@ class PlaybackManager extends ChangeNotifier {
     _prefetchTimer = Timer(const Duration(milliseconds: 300), () async {
       final album = _currentAlbum;
       if (album == null) return;
+      // 喜马拉雅FM 含 VIP/付费内容：不预取、不落盘，避免缓存整个付费章节。
+      if (album.source == SourceRegistry.ximalayaFm) return;
       // v2.4.2：上次播放失败时按弱网收缩预取窗口，减少无效请求。
       final failureHint = _playbackError != null
           ? weakNetworkFailureThreshold

@@ -20,6 +20,8 @@ class ShelfUpdates {
       SourceRegistry.visible([book.source]).isNotEmpty;
 
   Future<void> _cache(FavoriteRecord book, List<AppChapter> chapters) async {
+    // 喜马拉雅FM 含 VIP/付费内容：追更只更新章节计数，不下载音频。
+    if (book.source == SourceRegistry.ximalayaFm) return;
     for (final chapter in chapters) {
       if (!_eligible(book)) return;
       try {

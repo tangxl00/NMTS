@@ -83,7 +83,8 @@ final class UsageTracker {
     // 只接收应用预定义的分类，其他输入统一归类，不上传自定义文本。
     private static let sources: Set<String> = [
         "tingyou", "bili", "import", "ytysxs", "qingting",
-        "wuyu_qingting", "tingyou_web", "children", "tingyou_qingting", "xm_rss", "lizhi_rss"
+        "wuyu_qingting", "tingyou_web", "children", "tingyou_qingting", "xm_rss", "lizhi_rss",
+        "ximalaya_fm"
     ]
     private static let reasons: Set<String> = [
         "timeout", "network", "http_403", "http_4xx", "http_5xx", "parse"

@@ -20,6 +20,8 @@ enum SourceRegistry {
     static let CHILDREN = "children"
     /// v2.3.9：听友FM 按 teller 分离的蜻蜓FM音源。
     static let TINGYOU_QINGTING = "tingyou_qingting"
+    /// 喜马拉雅FM 直连接口音源（云端下发 Cookie，VIP 集走支付域取流）。
+    static let XIMALAYA_FM = "ximalaya_fm"
 
     /// v2.1.3：发现页可选音源唯一真源（用户要求「加入音源后，要在发现页可以
     /// 进行音源的选择」，并写在代码里长期执行）。
@@ -27,7 +29,8 @@ enum SourceRegistry {
     /// 禁止在 DiscoverScreen.browseSources 里逐源手写 if 分支（v2.0.13 蜻蜓
     /// FM 接入时漏掉下拉项，直到 v2.1.3 用户反馈才发现）。
     /// 与 Android SourceRegistry.discoverSources 必须逐项一致（守卫测试校验）。
-    static let discoverSources: [String] = [BILI, TINGYOU, YTYSXS, CHILDREN, QINGTING, XM_RSS, LIZHI_RSS]
+    /// v2.8.3（牛马听书）：仅接入喜马拉雅FM；旧源适配器保留供存量书架。
+    static let discoverSources: [String] = [XIMALAYA_FM]
 
     /// v2.2.6：需授权码才显示的音源（唔语蜻蜓FM）。
     static let gatedSources: Set<String> = [WUYU_QINGTING]
@@ -105,6 +108,7 @@ enum SourceRegistry {
         case TINGYOU_WEB: return "听友网站"
         case CHILDREN: return "儿童"
         case TINGYOU_QINGTING: return "蜻蜓"
+        case XIMALAYA_FM: return "喜马拉雅FM"
         default: return msrcSources[src]?.name ?? src
         }
     }
@@ -113,7 +117,7 @@ enum SourceRegistry {
         RemoteSources.shared.current?.row(src) != nil || src == TINGYOU || msrcSources[src] != nil || src == BILI || src == YTYSXS ||
             src == XM_RSS || src == LIZHI_RSS || src == QINGTING || src == WUYU_QINGTING ||
             src == TINGYOU_WEB || src == CHILDREN ||
-            src == TINGYOU_QINGTING
+            src == TINGYOU_QINGTING || src == XIMALAYA_FM
     }
 
     static func configOf(src: String) -> MsrcSourceConfig? { msrcSources[src] }

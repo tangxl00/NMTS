@@ -12,23 +12,23 @@ final class Build260FeatureTests: XCTestCase {
         return try String(contentsOf: root.appendingPathComponent(rel), encoding: .utf8)
     }
 
-    func testBiliIsFirstInDiscoverAndSourceManage() throws {
-        XCTAssertEqual(SourceRegistry.discoverSources.first, SourceRegistry.BILI,
-                       "发现页音源下拉须 B站第一")
-        XCTAssertEqual(DiscoverCatalog.sourceOptions.first?.id, SourceRegistry.BILI,
-                       "发现页胶囊清单须 B站第一")
+    func testXimalayaFmIsFirstInDiscoverAndSourceManage() throws {
+        XCTAssertEqual(SourceRegistry.discoverSources.first, SourceRegistry.XIMALAYA_FM,
+                       "v2.8.3（牛马听书）：发现页音源下拉仅喜马拉雅FM")
+        XCTAssertEqual(DiscoverCatalog.sourceOptions.first?.id, SourceRegistry.XIMALAYA_FM,
+                       "发现页胶囊清单仅喜马拉雅FM")
 
         let iosManage = try Self.source("tingshu/UI/Mine/SourceManageScreen.swift")
         XCTAssertTrue(iosManage.contains(
-            "let defaults: [Row] = [\n        Row(id: SourceRegistry.BILI"),
-            "iOS 音源管理须 B站第一")
+            "let defaults: [Row] = [\n        Row(id: SourceRegistry.XIMALAYA_FM"),
+            "iOS 音源管理须喜马拉雅FM第一")
 
         let andReg = try Self.source("../../android_app/lib/ios_style/source_registry.dart")
-        XCTAssertTrue(andReg.contains("static const List<String> discoverSources = [\n    bili,"),
-                      "Android 发现页音源清单须 B站第一")
+        XCTAssertTrue(andReg.contains("static const List<String> discoverSources = [ximalayaFm];"),
+                      "Android 发现页音源清单仅喜马拉雅FM")
         let andManage = try Self.source("../../android_app/lib/ios_style/source_manage_screen.dart")
-        XCTAssertTrue(andManage.contains("static const _rows = <({String id, String name, String? note})>[\n    (id: SourceRegistry.bili"),
-                      "Android 音源管理须 B站第一")
+        XCTAssertTrue(andManage.contains("static const _rows = <({String id, String name, String? note})>[\n    (id: SourceRegistry.ximalayaFm"),
+                      "Android 音源管理须喜马拉雅FM第一")
     }
 
     func testBiliHotMixRotatesAndStaysDistinct() {

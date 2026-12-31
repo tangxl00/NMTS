@@ -31,7 +31,7 @@ targets:
     info:
       path: tingshu/Info.plist
       properties:
-        CFBundleDisplayName: 朝夕听书
+        CFBundleDisplayName: 牛马听书
         CFBundleShortVersionString: "2.8.2"
         CFBundleVersion: "145"
         CFBundleIconName: AppIcon
