@@ -352,6 +352,7 @@ enum XimalayaAdapter {
             i = (i + 1) & 255
             j = (j + Int(s[i])) & 255
             s.swapAt(i, j)
+            // 拆出下标计算，避免复杂表达式触发 Swift 类型检查超时。
             let si = Int(s[i])
             let sj = Int(s[j])
             let k = (si + sj) & 255
