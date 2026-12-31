@@ -54,7 +54,20 @@ jobs:
         run: flutter pub get
 
       - name: Run Flutter tests
-        run: flutter test --reporter expanded
+        run: |
+          set -o pipefail
+          flutter test --reporter expanded 2>&1 | tee ../test-output.log
+
+      # 诊断辅助：把失败行写进 run 页面 Summary（匿名可读），避免日志 API 需要管理员权限。
+      - name: Extract CI failure summary
+        if: failure()
+        run: |
+          echo '## Android CI failure summary' >> "$GITHUB_STEP_SUMMARY"
+          if [ -f ../test-output.log ]; then
+            grep -aE "\[E\]|Expected:|Actual:|error:|Error:|Exception|Compilation|failed" ../test-output.log | tail -60 >> "$GITHUB_STEP_SUMMARY" || echo '(no matches in test log)' >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo '(failure happened before tests; no test log)' >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Restore release signing
         if: github.ref != 'refs/heads/feature/listening-upgrade'

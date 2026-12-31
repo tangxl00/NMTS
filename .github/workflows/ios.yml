@@ -117,6 +117,14 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             build 2>&1 | tee build.log
 
+      # 诊断辅助：把编译错误行写进 run 页面 Summary（匿名可读）。
+      - name: Extract compile errors (build)
+        if: failure()
+        working-directory: ios/tingshu
+        run: |
+          echo '## xcodebuild build errors' >> "$GITHUB_STEP_SUMMARY"
+          grep -aE "error:|fatal error" build.log | head -40 >> "$GITHUB_STEP_SUMMARY" || echo '(none)' >> "$GITHUB_STEP_SUMMARY"
+
       - name: Archive (unsigned .xcarchive)
         if: success()
         working-directory: ios/tingshu
@@ -221,7 +229,15 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Upload build logs
+            # 诊断辅助：把测试编译错误行写进 run 页面 Summary（匿名可读）。
+      - name: Extract compile errors (test)
+        if: failure()
+        working-directory: ios/tingshu
+        run: |
+          echo '## iOS test errors' >> "$GITHUB_STEP_SUMMARY"
+          grep -aE "error:|fatal error" test-attempt-*.log 2>/dev/null | head -40 >> "$GITHUB_STEP_SUMMARY" || echo '(none)' >> "$GITHUB_STEP_SUMMARY"
+
+- name: Upload build logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
