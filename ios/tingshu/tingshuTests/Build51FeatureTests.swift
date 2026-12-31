@@ -33,10 +33,10 @@ final class Build51FeatureTests: XCTestCase {
 
         let searcher = B51FakeSearcher()
         searcher.results = [
-            SourceRegistry.TINGYOU: [Self.album(1, "听友书", src: SourceRegistry.TINGYOU)],
+            SourceRegistry.XIMALAYA_FM: [Self.album(1, "喜马拉雅FM书", src: SourceRegistry.XIMALAYA_FM)],
         ]
-        // v2.0.1 易听书下架：B站模拟「挂住 30s」（弱网 / 站点慢响应）
-        searcher.delayBySource[SourceRegistry.BILI] = 30_000_000_000
+        // v2.8.3 单源：唯一启用源模拟「挂住 30s」（弱网 / 站点慢响应）
+        searcher.delayBySource[SourceRegistry.XIMALAYA_FM] = 30_000_000_000
 
         let start = Date()
         let outcome = await AggregateSearcher(searcher: searcher, enabledStore: store)
@@ -44,10 +44,10 @@ final class Build51FeatureTests: XCTestCase {
         let elapsed = Date().timeIntervalSince(start)
 
         XCTAssertLessThan(elapsed, 3.0, "单源 30s 挂起不得拖住整轮（护栏生效），实测 \(elapsed)s")
-        XCTAssertEqual(outcome.albums.map(\.title), ["听友书"],
-                       "v2.0.2 三源基准：B站挂起不拖轮，听友结果照常产出")
-        XCTAssertEqual(outcome.failedSourceNames, ["B站"], "超时源按失败源如实透出")
-        XCTAssertFalse(outcome.allFailed, "只有一源超时不算整体失败")
+        XCTAssertEqual(outcome.albums.map(\.title), [],
+                       "唯一源 30s 挂起被 600ms 护栏判失败")
+        XCTAssertEqual(outcome.failedSourceNames, ["喜马拉雅FM"], "超时源按失败源如实透出")
+        XCTAssertTrue(outcome.allFailed, "唯一源超时即全部失败")
     }
 
     /// 增量回填：慢源未返回时，快源结果必须已通过 onPartial 上屏（不再等全源收齐）
@@ -58,8 +58,9 @@ final class Build51FeatureTests: XCTestCase {
         let store = SourceEnabledStore(defaults: defaults)
 
         let searcher = B51FakeSearcher()
-        searcher.results = [SourceRegistry.TINGYOU: [Self.album(1, "听友书", src: SourceRegistry.TINGYOU)]]
-        searcher.delayBySource[SourceRegistry.BILI] = 30_000_000_000
+        searcher.results = [
+            SourceRegistry.XIMALAYA_FM: [Self.album(1, "喜马拉雅FM书", src: SourceRegistry.XIMALAYA_FM)],
+        ]
 
         // 收集所有 partial（MainActor 回调，用锁保护计数）
         final class Box: @unchecked Sendable {
@@ -79,8 +80,8 @@ final class Build51FeatureTests: XCTestCase {
         let snaps = box.snapshots
         box.lock.unlock()
         XCTAssertFalse(snaps.isEmpty, "必须有增量回调（逐源回填）")
-        XCTAssertTrue(snaps.contains { $0.count == 1 && $0.pending >= 1 },
-                      "首个回调应只有 1 条结果、仍有源未返回——证明是先上屏而非收齐后一次性给")
+        XCTAssertTrue(snaps.contains { $0.count == 1 && $0.pending == 0 },
+                      "单源返回后 onPartial 回填 1 条结果且无待返回源")
     }
 
     /// 单源超时的默认值是 3s（质检给出的护栏值），易听书 live 探测另设 2s

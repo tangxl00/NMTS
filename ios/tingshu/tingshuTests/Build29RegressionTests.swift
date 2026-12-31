@@ -11,9 +11,8 @@ final class Build29RegressionTests: XCTestCase {
 
     func testAggregateSearchSourcesIncludeLegacySources() {
         let sources = SourceEnabledStore.searchSources
-        XCTAssertTrue(sources.contains(SourceRegistry.TINGYOU), "听友 必须在搜索源列表中")
-        // v2.0.2 · 悦听（ytysxs）重新接入——应出现在搜索源列表
-        XCTAssertTrue(sources.contains("ytysxs"), "悦听已重新接入，须在搜索源列表中")
+        XCTAssertEqual(sources, [SourceRegistry.XIMALAYA_FM],
+                       "v2.8.3 单源收敛：仅喜马拉雅FM参与搜索聚合")
         // build 36 · 反馈 4：听吧（ting08）已下架——不得再出现在搜索源列表
         XCTAssertFalse(sources.contains("ting08"), "听吧已下架，不得残留在搜索源列表中")
         // build 37 · 反馈 1：听十五/书音FM 已下架——不得再出现在搜索源列表
@@ -23,7 +22,8 @@ final class Build29RegressionTests: XCTestCase {
 
     func testAggregateSearchSourcesIncludeNewSources() {
         let sources = SourceEnabledStore.searchSources
-        XCTAssertTrue(sources.contains(SourceRegistry.BILI), "B站 必须在搜索源列表中")
+        XCTAssertTrue(sources.contains(SourceRegistry.XIMALAYA_FM), "喜马拉雅FM 必须在搜索源列表中")
+        XCTAssertFalse(sources.contains(SourceRegistry.BILI), "旧 B站源已移出搜索清单（适配器保留）")
         // build 38 · 反馈 1：ting59（59听书网）下架——不得残留在搜索源列表中
         XCTAssertFalse(sources.contains("ting59"), "59听书网已下架，不得残留在搜索源列表中")
     }

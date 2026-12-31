@@ -230,56 +230,32 @@ final class SourceEnabledStoreGuardTests: XCTestCase {
         super.tearDown()
     }
 
-    /// 关到只剩一个搜索源后，关闭最后一个被拒绝（状态不变）。
-    /// 须关掉 B站、悦听、儿童、蜻蜓、喜马拉雅与荔枝才到「最后一个」边界（听友FM网站已移出清单）。
+    /// 单源收敛后：唯一启用源不可被关闭（状态不变）。
     func testLastEnabledSourceCannotBeDisabled() {
-        // 全新 suite：搜索清单默认全开（7 源）
-        XCTAssertTrue(store.setEnabledGuarded(SourceRegistry.BILI, false))
-        XCTAssertTrue(store.setEnabledGuarded(SourceRegistry.YTYSXS, false))
-        XCTAssertTrue(store.setEnabledGuarded(SourceRegistry.QINGTING, false))
-        XCTAssertTrue(store.setEnabledGuarded(SourceRegistry.XM_RSS, false))
-        XCTAssertTrue(store.setEnabledGuarded(SourceRegistry.LIZHI_RSS, false))
-        XCTAssertTrue(store.setEnabledGuarded(SourceRegistry.TINGYOU_WEB, false))
-        XCTAssertTrue(store.setEnabledGuarded(SourceRegistry.CHILDREN, false))
-        XCTAssertEqual(store.enabledSearchSources(), [SourceRegistry.TINGYOU])
-
+        XCTAssertEqual(store.enabledSearchSources(), [SourceRegistry.XIMALAYA_FM],
+                       "v2.8.3 单源：默认只启用喜马拉雅FM")
         // 关最后一个：拒绝
-        XCTAssertFalse(store.setEnabledGuarded(SourceRegistry.TINGYOU, false),
+        XCTAssertFalse(store.setEnabledGuarded(SourceRegistry.XIMALAYA_FM, false),
                        "关闭最后一个启用的搜索源必须被拒绝")
-        XCTAssertTrue(store.isEnabled(SourceRegistry.TINGYOU), "拒绝后状态不变（仍启用）")
+        XCTAssertTrue(store.isEnabled(SourceRegistry.XIMALAYA_FM), "拒绝后状态不变（仍启用）")
     }
 
-    /// 拒绝后重新打开其他源、再关上一个源：允许（保护只针对「最后一个」）。
+    /// 保护只针对当前搜索清单内的启用源：旧源开关不解除唯一源保护。
     func testClosingPreviousSourceAllowedAfterReEnable() {
-        store.setEnabledGuarded(SourceRegistry.BILI, false)
-        store.setEnabledGuarded(SourceRegistry.YTYSXS, false)
-        store.setEnabledGuarded(SourceRegistry.QINGTING, false)
-        store.setEnabledGuarded(SourceRegistry.XM_RSS, false)
-        store.setEnabledGuarded(SourceRegistry.LIZHI_RSS, false)
-        store.setEnabledGuarded(SourceRegistry.TINGYOU_WEB, false)
-        store.setEnabledGuarded(SourceRegistry.CHILDREN, false)
-        XCTAssertFalse(store.setEnabledGuarded(SourceRegistry.TINGYOU, false)) // 最后一个，拒绝
-
-        XCTAssertTrue(store.setEnabledGuarded(SourceRegistry.BILI, true), "重新启用B站允许")
-        XCTAssertTrue(store.setEnabledGuarded(SourceRegistry.TINGYOU, false), "有了其他启用源后，关闭听友允许")
-        XCTAssertEqual(store.enabledSearchSources(), [SourceRegistry.BILI])
+        XCTAssertFalse(store.setEnabledGuarded(SourceRegistry.XIMALAYA_FM, false)) // 唯一源，拒绝
+        XCTAssertTrue(store.setEnabledGuarded(SourceRegistry.BILI, true), "旧源开关允许写入")
+        XCTAssertFalse(store.setEnabledGuarded(SourceRegistry.XIMALAYA_FM, false),
+                       "旧源不在当前搜索清单，不解除唯一源保护")
+        XCTAssertEqual(store.enabledSearchSources(), [SourceRegistry.XIMALAYA_FM])
     }
 
     /// 导入源不受「至少一个」保护（不参与搜索聚合，可自由开关）。
     func testImportToggleNotGuarded() {
-        store.setEnabledGuarded(SourceRegistry.BILI, false)
-        store.setEnabledGuarded(SourceRegistry.YTYSXS, false)
-        store.setEnabledGuarded(SourceRegistry.QINGTING, false)
-        store.setEnabledGuarded(SourceRegistry.XM_RSS, false)
-        store.setEnabledGuarded(SourceRegistry.LIZHI_RSS, false)
-        store.setEnabledGuarded(SourceRegistry.TINGYOU_WEB, false)
-        store.setEnabledGuarded(SourceRegistry.CHILDREN, false)
-        // 搜索清单 7 源；关掉其余 6 个搜索源后只剩 tingyou，导入仍可自由关闭
         XCTAssertTrue(store.setEnabledGuarded(SourceRegistry.IMPORT, false),
                      "导入不受最后源保护")
         XCTAssertFalse(store.isEnabled(SourceRegistry.IMPORT))
         // 且导入的开关状态不影响 enabledSearchSources
-        XCTAssertEqual(store.enabledSearchSources(), [SourceRegistry.TINGYOU])
+        XCTAssertEqual(store.enabledSearchSources(), [SourceRegistry.XIMALAYA_FM])
     }
 
     /// toggleSource 翻转语义与定向守卫一致。

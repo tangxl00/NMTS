@@ -92,21 +92,18 @@ final class Build94FeatureTests: XCTestCase {
     // MARK: - 问题 4：音源管理备注
 
     func testQingtingManageNoteRemoved() throws {
+        // v2.8.3（牛马听书）：旧蜻蜓/唔语入口全部移出音源管理，仅保留喜马拉雅FM。
         let ios = try Self.source("tingshu/UI/Mine/SourceManageScreen.swift")
-        XCTAssertTrue(ios.contains(
-            "Row(id: SourceRegistry.QINGTING, name: \"蜻蜓\", note: \"无VIP破解\")"),
-                      "iOS 蜻蜓 备注须标注无VIP破解")
-        XCTAssertFalse(ios.contains("Row(id: SourceRegistry.WUYU_QINGTING"),
-                      "唔语解析蜻蜓 已从音源管理移除")
+        XCTAssertFalse(ios.contains("Row(id: SourceRegistry.QINGTING"))
+        XCTAssertFalse(ios.contains("Row(id: SourceRegistry.WUYU_QINGTING"))
         XCTAssertFalse(ios.contains("唔语链路"))
+        XCTAssertTrue(ios.contains("Row(id: SourceRegistry.XIMALAYA_FM, name: \"喜马拉雅FM\""))
 
         let android = try Self.source("../../android_app/lib/ios_style/source_manage_screen.dart")
-        XCTAssertTrue(android.contains(
-            "id: SourceRegistry.qingting, name: '蜻蜓', note: '无VIP破解'"),
-                      "Android 蜻蜓 备注须标注无VIP破解")
-        XCTAssertFalse(android.contains("(id: SourceRegistry.wuyuQingting"),
-                      "唔语解析蜻蜓 已从音源管理移除")
+        XCTAssertFalse(android.contains("id: SourceRegistry.qingting"))
+        XCTAssertFalse(android.contains("(id: SourceRegistry.wuyuQingting"))
         XCTAssertFalse(android.contains("唔语链路"))
+        XCTAssertTrue(android.contains("(id: SourceRegistry.ximalayaFm, name: '喜马拉雅FM'"))
     }
 
     // MARK: - 版本

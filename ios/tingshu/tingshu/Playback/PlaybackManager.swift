@@ -3151,9 +3151,13 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
 
     /// build 58 · 修复 1：缓存条目是否已超出时效（纯静态，生产与用例共用）。
     static func isCacheEntryExpired(_ entry: ResolvedPlayUrlEntry, nowMs: Int64) -> Bool {
-        let host = URL(string: entry.url)?.host ?? ""
-        // 喜马拉雅签名地址（*.xmcdn.com）带 timestamp/token，与 B 站代理域同样限 10 分钟。
-        guard ProxiedCdnHosts.needsProxy(host) || host.hasSuffix(".xmcdn.com") else { return false }
+        let url = URL(string: entry.url)
+        let host = url?.host ?? ""
+        let query = url?.query ?? ""
+        // 喜马拉雅付费签名地址（*.xmcdn.com + buy_key/token 参数）与 B 站代理域同样限 10 分钟；
+        // 普通 xmcdn 直链（如听友 redirect）无签名时效，不得套用 TTL。
+        let isSignedXimalaya = host.hasSuffix(".xmcdn.com") && query.contains("buy_key=")
+        guard ProxiedCdnHosts.needsProxy(host) || isSignedXimalaya else { return false }
         return nowMs - entry.resolvedAtMs > biliSignedUrlCacheTTLMs
     }
 

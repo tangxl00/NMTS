@@ -43,11 +43,12 @@ final class Build93FeatureTests: XCTestCase {
 
         let androidReg = try Self.source("../../android_app/lib/ios_style/source_registry.dart")
         XCTAssertTrue(androidReg.contains("static const String tingyouQingting = 'tingyou_qingting'"))
-        XCTAssertFalse(androidReg.contains(
-            "tingyou, bili, ytysxs, tingyouWeb, children, qingting"),
-            "听友网站已从 Android 搜索聚合移除")
         XCTAssertTrue(androidReg.contains(
-            "tingyou, bili, ytysxs, children, qingting"))
+            "static const List<String> searchSources = [ximalayaFm];"),
+            "v2.8.3 单源收敛：Android 搜索清单仅喜马拉雅FM")
+        XCTAssertFalse(androidReg.contains(
+            "tingyou, bili, ytysxs, children, qingting"),
+            "旧多源搜索清单已移除")
         let androidAdapter = try Self.source("../../android_app/lib/ios_style/tingyou_teller_api.dart")
         XCTAssertTrue(androidAdapter.contains("tellerFilter: tellerToken, sourceOverride: source"))
         let androidRouter = try Self.source("../../android_app/lib/ios_style/source_router.dart")
@@ -68,13 +69,17 @@ final class Build93FeatureTests: XCTestCase {
         let ios = try Self.source("tingshu/UI/Mine/SourceManageScreen.swift")
         XCTAssertFalse(ios.contains("Row(id: SourceRegistry.WUYU_QINGTING"),
                        "唔语解析蜻蜓已从音源管理移除，代码保留在仓库")
-        XCTAssertTrue(ios.contains("Row(id: SourceRegistry.QINGTING"),
-                      "旧 qingting 已恢复为唯一蜻蜓入口")
+        XCTAssertFalse(ios.contains("Row(id: SourceRegistry.QINGTING"),
+                       "v2.8.3 单源收敛：旧蜻蜓入口移出音源管理")
+        XCTAssertTrue(ios.contains("Row(id: SourceRegistry.XIMALAYA_FM, name: \"喜马拉雅FM\""),
+                      "音源管理仅保留喜马拉雅FM")
         let android = try Self.source("../../android_app/lib/ios_style/source_manage_screen.dart")
         XCTAssertFalse(android.contains("(id: SourceRegistry.wuyuQingting"),
                        "唔语解析蜻蜓已从音源管理移除，代码保留在仓库")
-        XCTAssertTrue(android.contains("(id: SourceRegistry.qingting,"),
-                      "旧 qingting 已恢复为唯一蜻蜓入口")
+        XCTAssertFalse(android.contains("(id: SourceRegistry.qingting,"),
+                       "v2.8.3 单源收敛：旧蜻蜓入口移出音源管理")
+        XCTAssertTrue(android.contains("(id: SourceRegistry.ximalayaFm, name: '喜马拉雅FM'"),
+                      "音源管理仅保留喜马拉雅FM")
     }
 
     func testAllowlistAdmitsXimalayaHosts() {
