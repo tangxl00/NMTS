@@ -352,7 +352,10 @@ enum XimalayaAdapter {
             i = (i + 1) & 255
             j = (j + Int(s[i])) & 255
             s.swapAt(i, j)
-            out[n] = data[n] ^ s[(Int(s[i]) + Int(s[j])) & 255]
+            let si = Int(s[i])
+            let sj = Int(s[j])
+            let k = (si + sj) & 255
+            out[n] = data[n] ^ s[k]
         }
         return out
     }

@@ -69,7 +69,9 @@ class XimalayaSession {
           responseType: ResponseType.json,
         ),
       );
-      final raw = '${_asMap(res.data)['cookie'] ?? ''}';
+      final body = res.data;
+      final map = body is Map ? body : const <dynamic, dynamic>{};
+      final raw = '${map['cookie'] ?? ''}';
       if (res.statusCode == 200 && looksValid(raw)) {
         await _save(raw);
         return raw;
