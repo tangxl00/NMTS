@@ -356,7 +356,7 @@ enum XimalayaAdapter {
             let si = Int(s[i])
             let sj = Int(s[j])
             let k = (si + sj) & 255
-            out[n] = data[n] ^ s[k]
+            out[n] = data[n] ^ UInt8(s[k] & 255)
         }
         return out
     }

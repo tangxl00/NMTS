@@ -244,6 +244,8 @@ jobs:
     name: Test (macOS)
     runs-on: macos-15
     timeout-minutes: 40
+    # macOS runner 紧张时并行两个 job 会有一个排队超过 15 分钟被取消；串行保证先产出 IPA。
+    needs: build
     # 模拟器测试偶发 flaky，不再作为发布门禁：本 job 失败不影响 workflow 成功，
     # release 仅 needs build。失败仍会在 Actions UI 与 test 日志中可见。
     continue-on-error: true
