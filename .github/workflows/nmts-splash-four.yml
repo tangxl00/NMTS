@@ -1,0 +1,31 @@
+name: NMTS four splash motion previews
+on:
+  push:
+    branches: ['design/splash-four-v1']
+    paths: ['tools/design/**', '.github/workflows/nmts-splash-four.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  preview:
+    if: github.repository == 'tangxl00/NMTS'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Prepare renderer on GitHub
+        run: |
+          python -m pip install Pillow==11.3.0 CairoSVG==2.7.1
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq fonts-noto-cjk
+      - name: Render and verify four silent animations
+        run: python tools/design/render_splash_four.py
+      - name: Publish remote previews
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python tools/design/publish_splash_four.py
