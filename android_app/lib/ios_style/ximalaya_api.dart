@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -392,7 +393,43 @@ class XimalayaApi {
 
   // ---------- 播放地址 ----------
 
-  Future<ResolvedAudio> playUrl(int trackId) async {
+  /// 全局串行链：所有取流请求排队执行，同一时刻最多 1 个请求打到喜马拉雅。
+  static Future<void> _playChain = Future<void>.value();
+
+  /// 同集播放地址短缓存：同一集 5 分钟内重复播放直接复用，不再取流。
+  static final Map<int, (DateTime, ResolvedAudio)> _playCache =
+      <int, (DateTime, ResolvedAudio)>{};
+  static const _playCacheTtl = Duration(minutes: 5);
+
+  static Future<T> _serialized<T>(Future<T> Function() action) {
+    final completer = Completer<T>();
+    _playChain = _playChain.then((_) async {
+      try {
+        completer.complete(await action());
+      } catch (e, st) {
+        completer.completeError(e, st);
+      }
+    });
+    return completer.future;
+  }
+
+  Future<ResolvedAudio> playUrl(int trackId) {
+    final hit = _playCache[trackId];
+    if (hit != null && DateTime.now().difference(hit.$1) < _playCacheTtl) {
+      return Future.value(hit.$2);
+    }
+    return _serialized(() async {
+      final again = _playCache[trackId];
+      if (again != null && DateTime.now().difference(again.$1) < _playCacheTtl) {
+        return again.$2;
+      }
+      final resolved = await _playUrl(trackId);
+      _playCache[trackId] = (DateTime.now(), resolved);
+      return resolved;
+    });
+  }
+
+  Future<ResolvedAudio> _playUrl(int trackId) async {
     final cookie = await XimalayaSession.ensure();
     final head = await _trackHead(trackId, cookie);
     final link = _https(

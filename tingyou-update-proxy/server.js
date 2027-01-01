@@ -21,6 +21,34 @@ const privateHeaders = {
   'Vary': 'Origin'
 };
 
+// /xmly-session 单实例滑动窗口限流（进程内存）：正常客户端 12 小时才拉一次，
+// 下发成功 120 次/分钟、鉴权失败 30 次/分钟，仅用于防批量刷取与 token 爆破。
+const XMLY_LIMIT_WINDOW_MS = 60 * 1000;
+const XMLY_OK_LIMIT = 120;
+const XMLY_FAIL_LIMIT = 30;
+const xmlyOkHits = [];
+const xmlyFailHits = [];
+
+function pruneHits(list, now, windowMs) {
+  while (list.length && now - list[0] > windowMs) list.shift();
+}
+
+function xmlyAllowHit(list, limit, now, windowMs) {
+  pruneHits(list, now, windowMs);
+  if (list.length >= limit) return false;
+  list.push(now);
+  return true;
+}
+
+function sendTooMany(res) {
+  res.writeHead(429, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'Retry-After': '60'
+  });
+  return res.end(JSON.stringify({ error: 'Too Many Requests' }));
+}
+
 async function readDashboard(req, res, path, main, verify) {
   try {
     const status = await verify(req.headers.authorization);
@@ -84,11 +112,18 @@ exports.createProxyServer = function createProxyServer({
 
     if (req.method === 'GET' && (url === '/xmly-session' || url === '/xmly-session/')) {
       // v2.8.3：喜马拉雅登录态下发。仅透传鉴权头，其余请求头不进入凭据端点。
+      const now = Date.now();
+      pruneHits(xmlyFailHits, now, XMLY_LIMIT_WINDOW_MS);
+      if (xmlyFailHits.length >= XMLY_FAIL_LIMIT) return sendTooMany(res);
+      if (!xmlyAllowHit(xmlyOkHits, XMLY_OK_LIMIT, now, XMLY_LIMIT_WINDOW_MS)) {
+        return sendTooMany(res);
+      }
       try {
         const resp = await main({
           path: '/xmly-session',
           headers: { authorization: req.headers.authorization || '' },
         });
+        if (resp && resp.statusCode === 401) xmlyFailHits.push(now);
         return send(res, resp);
       } catch (e) {
         return send(res, {

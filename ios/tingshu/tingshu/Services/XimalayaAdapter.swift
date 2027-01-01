@@ -324,7 +324,60 @@ enum XimalayaAdapter {
 
     // MARK: - 播放地址
 
+    /// 取流闸门：全局串行（同一时刻最多 1 个取流请求）+ 同集 5 分钟短缓存。
+    private actor PlayGate {
+        static let shared = PlayGate()
+        private var busy = false
+        private var waiters: [CheckedContinuation<Void, Never>] = []
+        private var cache: [Int64: (Date, String)] = [:]
+        private let cacheTTL: TimeInterval = 5 * 60
+
+        func cached(_ id: Int64) -> String? {
+            guard let (at, url) = cache[id], Date().timeIntervalSince(at) < cacheTTL else { return nil }
+            return url
+        }
+
+        func store(_ id: Int64, _ url: String) { cache[id] = (Date(), url) }
+
+        func lock() async {
+            if !busy {
+                busy = true
+                return
+            }
+            await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
+                waiters.append(c)
+            }
+        }
+
+        func unlock() {
+            if waiters.isEmpty {
+                busy = false
+            } else {
+                waiters.removeFirst().resume()
+            }
+        }
+    }
+
     static func playUrl(chapterId: Int64) async throws -> String {
+        let gate = PlayGate.shared
+        if let hit = await gate.cached(chapterId) { return hit }
+        await gate.lock()
+        if let hit = await gate.cached(chapterId) {
+            await gate.unlock()
+            return hit
+        }
+        do {
+            let url = try await resolvePlayUrl(chapterId)
+            await gate.store(chapterId, url)
+            await gate.unlock()
+            return url
+        } catch {
+            await gate.unlock()
+            throw error
+        }
+    }
+
+    private static func resolvePlayUrl(_ chapterId: Int64) async throws -> String {
         let cookie = await Session.ensure()
         let head = try? await trackHead(chapterId, cookie: cookie)
         if let link = firstLink(head) {
