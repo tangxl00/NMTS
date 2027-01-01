@@ -20,14 +20,21 @@ const base = process.env.NMTS_CLOUD_BASE_URL?.trim();
 const token = process.env.NMTS_AUDIO_CHECK_TOKEN?.trim();
 const summary = ['## NMTS 分类目录检查', '', '提交：' + process.env.GITHUB_SHA,
   '双端分类结构一致：' + android.length + ' 个主分类。', ''];
-if (!base || !token) {
+const deployed = process.env.NMTS_DEPLOYED_SHA;
+if (!base || !token || deployed !== process.env.GITHUB_SHA) {
   summary.push('真实云端分类请求：**未执行**（缺少公开服务地址或专用检查授权码）。',
+    '只有已部署 SHA 与本次提交一致时才请求真实分类，避免把旧服务结果归到新提交。',
     '结构一致不代表分类有内容；未删除任何空分类。');
   console.log('Live category requests skipped: cloud address or dedicated check token is not configured.');
 } else {
   const url = new URL(base);
   assert.ok(url.protocol === 'https:' && !url.username && !url.password && !url.search && !url.hash);
   assert.ok(!/[\r\n\0]/.test(token));
+  const health = await fetch(new URL(url.href.replace(/\/?$/, '/') + 'health'), {
+    redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(12000)
+  });
+  assert.equal(health.status, 200);
+  assert.equal((await health.json()).source, process.env.GITHUB_SHA);
   summary.push('| 分类 | 结果 | 首页面专辑数 |', '| --- | --- | ---: |');
   let failures = 0;
   const checks = android.flatMap(c => [{ ...c, subcategory: '' },

@@ -11,7 +11,8 @@ const id = value => {
   return parsed;
 };
 const rows = value => Array.isArray(value) && value.length <= 12000 ? value : reject(502);
-const https = value => typeof value === 'string' ? value.replace(/^http:///i, 'https://') : '';
+const https = value => typeof value !== 'string' ? '' :
+  value.toLowerCase().startsWith('http://') ? 'https://' + value.slice(7) : value;
 const cover = value => {
   try {
     const url = new URL(https(value));

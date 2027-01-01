@@ -21,6 +21,7 @@ jobs:
     env:
       NMTS_CLOUD_BASE_URL: ${{ vars.NMTS_CLOUD_BASE_URL }}
       NMTS_AUDIO_CHECK_TOKEN: ${{ secrets.NMTS_AUDIO_CHECK_TOKEN }}
+      NMTS_DEPLOYED_SHA: ${{ vars.NMTS_DEPLOYED_SHA }}
     steps:
       - uses: actions/checkout@v4
         with:
