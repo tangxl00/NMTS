@@ -22,10 +22,10 @@ const summary = ['## NMTS 分类目录检查', '', '提交：' + process.env.GIT
   '双端分类结构一致：' + android.length + ' 个主分类。', ''];
 const deployed = process.env.NMTS_DEPLOYED_SHA;
 if (!base || !token || deployed !== process.env.GITHUB_SHA) {
-  summary.push('真实云端分类请求：**未执行**（缺少公开服务地址或专用检查授权码）。',
+  summary.push('真实云端分类请求：**未执行**（配置缺失或本次提交尚未部署）。',
     '只有已部署 SHA 与本次提交一致时才请求真实分类，避免把旧服务结果归到新提交。',
     '结构一致不代表分类有内容；未删除任何空分类。');
-  console.log('Live category requests skipped: cloud address or dedicated check token is not configured.');
+  console.log('Live category requests skipped: missing configuration or this source commit is not deployed.');
 } else {
   const url = new URL(base);
   assert.ok(url.protocol === 'https:' && !url.username && !url.password && !url.search && !url.hash);

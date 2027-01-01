@@ -62,6 +62,19 @@ test('chapter pagination deduplicates and preserves paid flags instead of invent
   assert.equal(Object.hasOwn(result.items[0], 'url'), false);
 });
 
+test('album detail may omit its own ID and retains integer fields required by both clients', async () => {
+  const f = provider(() => ({ ret: 200, data: { albumPageMainInfo: {
+    albumTitle: '公开专辑', shortIntro: '', richIntro: '<p>完整简介</p>',
+    isFinished: '1', tracksCount: '12', playCount: 123.9
+  } } }));
+  const result = await f.get('album', { albumId: '12' });
+  assert.equal(result.album.albumId, 12);
+  assert.equal(result.album.intro, '完整简介');
+  assert.equal(result.album.status, 1);
+  assert.equal(result.album.chapterCount, 12);
+  assert.equal(result.album.playCount, 123);
+});
+
 test('failed catalog pages remain errors and never become a successful partial list', async () => {
   for (const respond of [() => ({ ret: 403 }), () => ({ ret: 200, data: {} }),
     () => new Response('not json'), () => new Response('upstream', { status: 500 })]) {

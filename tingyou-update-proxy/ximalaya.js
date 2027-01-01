@@ -4,7 +4,8 @@
 // follows a content URL; playback returns only a URL supplied by the normal API.
 const reject = status => { throw Object.assign(new Error('内容服务暂不可用'), { status }); };
 const text = value => String(value ?? '').replace(/<[^>]*>/g, '').trim().slice(0, 8192);
-const number = value => Number.isFinite(Number(value)) && Number(value) >= 0 ? Number(value) : 0;
+const number = value => Number.isFinite(Number(value)) && Number(value) >= 0
+  ? Math.min(Number.MAX_SAFE_INTEGER, Math.trunc(Number(value))) : 0;
 const id = value => {
   const parsed = Number(value);
   if (!Number.isSafeInteger(parsed) || parsed <= 0) reject(502);
@@ -26,10 +27,10 @@ const book = row => ({
   title: text(row.albumTitle ?? row.title),
   author: text(row.albumUserNickName ?? row.anchorName ?? row.nickname ?? row.author),
   coverUrl: cover(row.albumCoverPath ?? row.cover_path ?? row.coverUrl ?? row.imgPath ?? row.cover),
-  intro: text(row.shortIntro ?? row.richIntro ?? row.intro),
+  intro: text(row.shortIntro) || text(row.richIntro) || text(row.intro),
   chapterCount: number(row.albumTrackCount ?? row.tracksCount ?? row.tracks_count ?? row.trackCount ?? row.tracks),
   playCount: number(row.albumPlayCount ?? row.playCount ?? row.play),
-  ...(row.isFinished === undefined ? {} : { status: row.isFinished ? '已完结' : '连载中' })
+  ...(row.isFinished === undefined ? {} : { status: number(row.isFinished) })
 });
 
 exports.createXimalayaProvider = function ({ env = process.env, request = globalThis.fetch } = {}) {
@@ -91,7 +92,8 @@ exports.createXimalayaProvider = function ({ env = process.env, request = global
       const data = (await json('/revision/album/v1/simple', { albumId: query.get('albumId') })).data;
       const info = data?.albumPageMainInfo;
       if (!info || typeof info !== 'object') reject(502);
-      return { album: Object.keys(info).length ? book(info) : null };
+      return { album: Object.keys(info).length
+        ? book({ ...info, albumId: info.albumId ?? info.id ?? query.get('albumId') }) : null };
     }
     if (operation === 'chapters') {
       const items = new Map();
