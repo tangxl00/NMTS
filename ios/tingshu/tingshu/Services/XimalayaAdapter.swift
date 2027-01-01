@@ -28,8 +28,11 @@ enum XimalayaAdapter {
             (Bundle.main.object(forInfoDictionaryKey: "XMLYSessionKey") as? String) ?? ""
         }
         static let storageKey = "xmlyCookieV1"
+        static let savedAtKey = "xmlyCookieAtV1"
         private static var lastAttempt = Date.distantPast
         private static let throttle: TimeInterval = 5 * 60
+        /// 本地缓存最长复用时间：过期后向云端换一次新 Cookie（云端 Cookie 轮换自动跟上）。
+        private static let cacheTTL: TimeInterval = 12 * 60 * 60
 
         /// 粗校验：Cookie 头至少含 1&_token=（云端下发的 Cookie 没有独立的 1&_uid 键）。
         static func looksValid(_ raw: String) -> Bool { raw.contains("1&_token=") }
@@ -38,17 +41,38 @@ enum XimalayaAdapter {
             UserDefaults.standard.string(forKey: storageKey)
         }
 
-        /// 播放前调用：优先本地缓存；缺失或无效时向云端拉取一次（5 分钟节流）。
+        private static func save(_ raw: String) {
+            UserDefaults.standard.set(raw, forKey: storageKey)
+            UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: savedAtKey)
+        }
+
+        static func clear() {
+            UserDefaults.standard.removeObject(forKey: storageKey)
+            UserDefaults.standard.removeObject(forKey: savedAtKey)
+        }
+
+        private static func cacheFresh() -> Bool {
+            let at = UserDefaults.standard.double(forKey: savedAtKey)
+            guard at > 0 else { return false }
+            return Date().timeIntervalSince1970 - at < cacheTTL
+        }
+
+        /// 播放前调用：本地缓存有效且未过期直接复用；缺失、无效或过期时向云端拉取（失败降级旧缓存）。
         static func ensure() async -> String? {
-            if let cached = cookie(), looksValid(cached) { return cached }
-            return await refresh()
+            if let cached = cookie(), looksValid(cached) {
+                if cacheFresh() { return cached }
+                let fresh = await refresh(force: true)
+                return fresh ?? cached
+            }
+            return await refresh(force: true)
         }
 
         /// 拉取云端登录态。失败静默降级：返回本地缓存或 nil（仅影响付费集）。
-        static func refresh() async -> String? {
+        /// - Parameter force: true 时绕过 5 分钟节流（缓存过期或取流被判失效时立即重拉）。
+        static func refresh(force: Bool = false) async -> String? {
             guard !sessionKey.isEmpty else { return cookie() }
             let now = Date()
-            if now.timeIntervalSince(lastAttempt) < throttle { return cookie() }
+            if !force && now.timeIntervalSince(lastAttempt) < throttle { return cookie() }
             lastAttempt = now
             var request = URLRequest(url: endpoint, timeoutInterval: 6)
             request.setValue("Bearer \(sessionKey)", forHTTPHeaderField: "Authorization")
@@ -59,7 +83,7 @@ enum XimalayaAdapter {
                   looksValid(raw) else {
                 return cookie()
             }
-            UserDefaults.standard.set(raw, forKey: storageKey)
+            save(raw)
             return raw
         }
     }
@@ -334,17 +358,16 @@ enum XimalayaAdapter {
     }
 
     private static func paidPlayUrl(_ trackId: Int64, cookie: String) async throws -> String {
-        let ms = Int64(Date().timeIntervalSince1970 * 1000)
-        guard let url = URL(string: "https://mpaywsa.ximalaya.com/mobile/track/pay/\(trackId)/ts-\(ms)?device=iPhone&trackQualityLevel=1") else {
-            throw URLError(.badURL)
-        }
-        var req = URLRequest(url: url, timeoutInterval: 15)
-        req.setValue(cookie, forHTTPHeaderField: "Cookie")
-        req.setValue(mobileUA, forHTTPHeaderField: "User-Agent")
-        req.setValue(acceptLanguage, forHTTPHeaderField: "Accept-Language")
-        let (data, resp) = try await URLSession.shared.data(for: req)
-        if let http = resp as? HTTPURLResponse, http.statusCode == 401 || http.statusCode == 403 {
-            throw PaidError(message: "喜马拉雅云端登录态已失效，请稍后重试或切换其它音源")
+        var (data, http) = try await requestPaidTrack(trackId, cookie: cookie)
+        if http?.statusCode == 401 || http?.statusCode == 403 {
+            // 本地缓存的 Cookie 可能已被喜马拉雅作废：强刷云端凭据，换新后重试一次。
+            if let fresh = await Session.refresh(force: true), !fresh.isEmpty {
+                (data, http) = try await requestPaidTrack(trackId, cookie: fresh)
+            }
+            if http?.statusCode == 401 || http?.statusCode == 403 {
+                Session.clear()
+                throw PaidError(message: "喜马拉雅云端登录态已失效，请稍后重试或切换其它音源")
+            }
         }
         guard let body = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw URLError(.cannotParseResponse)
@@ -371,6 +394,19 @@ enum XimalayaAdapter {
         let playURL = "\(domain)/download/1.0.0/\(path)?buy_key=\(sig[0])&sign=\(sig[1])&timestamp=\(sig[3])&token=\(sig[2])&duration=\(duration)"
         try checkAudioHost(playURL)
         return playURL
+    }
+
+    private static func requestPaidTrack(_ trackId: Int64, cookie: String) async throws -> (Data, HTTPURLResponse?) {
+        let ms = Int64(Date().timeIntervalSince1970 * 1000)
+        guard let url = URL(string: "https://mpaywsa.ximalaya.com/mobile/track/pay/\(trackId)/ts-\(ms)?device=iPhone&trackQualityLevel=1") else {
+            throw URLError(.badURL)
+        }
+        var req = URLRequest(url: url, timeoutInterval: 15)
+        req.setValue(cookie, forHTTPHeaderField: "Cookie")
+        req.setValue(mobileUA, forHTTPHeaderField: "User-Agent")
+        req.setValue(acceptLanguage, forHTTPHeaderField: "Accept-Language")
+        let (data, resp) = try await URLSession.shared.data(for: req)
+        return (data, resp as? HTTPURLResponse)
     }
 
     // MARK: - 解密（AES-128-ECB/PKCS7 + RC4）

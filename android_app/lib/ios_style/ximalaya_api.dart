@@ -21,11 +21,15 @@ class XimalayaSession {
   XimalayaSession._();
 
   static const _prefsKey = 'xmly_cookie_v1';
+  static const _prefsAtKey = 'xmly_cookie_at_v1';
   static const _endpoint =
       'https://1519991450-0vywqjh2s7.ap-guangzhou.tencentscf.com/xmly-session';
 
   /// 构建期由 GitHub Secrets 经 --dart-define 注入，与云端 XMLY_SESSION_TOKEN 同值。
   static const _sessionKey = String.fromEnvironment('XMLY_SESSION_KEY');
+
+  /// 本地缓存最长复用时间：过期后向云端换一次新 Cookie（云端 Cookie 轮换自动跟上）。
+  static const _cacheTtl = Duration(hours: 12);
 
   static DateTime _lastAttempt = DateTime.fromMillisecondsSinceEpoch(0);
 
@@ -40,20 +44,38 @@ class XimalayaSession {
   static Future<void> _save(String value) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_prefsKey, value);
+    await prefs.setInt(_prefsAtKey, DateTime.now().millisecondsSinceEpoch);
   }
 
-  /// 播放前调用：优先本地缓存；缺失或无效时向云端拉取一次（5 分钟节流）。
+  static Future<void> clear() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_prefsKey);
+    await prefs.remove(_prefsAtKey);
+  }
+
+  static Future<bool> _cacheFresh() async {
+    final prefs = await SharedPreferences.getInstance();
+    final at = prefs.getInt(_prefsAtKey) ?? 0;
+    if (at <= 0) return false;
+    return DateTime.now().millisecondsSinceEpoch - at < _cacheTtl.inMilliseconds;
+  }
+
+  /// 播放前调用：本地缓存有效且未过期直接复用；缺失、无效或过期时向云端拉取（失败降级旧缓存）。
   static Future<String?> ensure() async {
     final cached = await read();
-    if (cached != null && looksValid(cached)) return cached;
-    return refresh();
+    if (cached != null && looksValid(cached)) {
+      if (await _cacheFresh()) return cached;
+      return (await refresh(force: true)) ?? cached;
+    }
+    return refresh(force: true);
   }
 
   /// 拉取云端登录态。失败静默降级：返回本地缓存或 null（仅影响付费集）。
-  static Future<String?> refresh() async {
+  /// [force] 为 true 时绕过 5 分钟节流（缓存过期或取流被判失效时立即重拉）。
+  static Future<String?> refresh({bool force = false}) async {
     if (_sessionKey.isEmpty) return read();
     final now = DateTime.now();
-    if (now.difference(_lastAttempt) < const Duration(minutes: 5)) {
+    if (!force && now.difference(_lastAttempt) < const Duration(minutes: 5)) {
       return read();
     }
     _lastAttempt = now;
@@ -414,21 +436,17 @@ class XimalayaApi {
   }
 
   Future<ResolvedAudio> _paidPlayUrl(int trackId, String cookie) async {
-    final ms = DateTime.now().millisecondsSinceEpoch;
-    final res = await _dio.get<dynamic>(
-      'https://mpaywsa.ximalaya.com/mobile/track/pay/$trackId/ts-$ms',
-      queryParameters: {'device': 'iPhone', 'trackQualityLevel': 1},
-      options: Options(
-        headers: {
-          'Cookie': cookie,
-          'User-Agent': mobileUa,
-          'Accept-Language': _acceptLanguage,
-        },
-        responseType: ResponseType.json,
-      ),
-    );
+    var res = await _requestPaidTrack(trackId, cookie);
     if (res.statusCode == 401 || res.statusCode == 403) {
-      throw XimalayaPaidException('喜马拉雅云端登录态已失效，请稍后重试或切换其它音源');
+      // 本地缓存的 Cookie 可能已被喜马拉雅作废：强刷云端凭据，换新后重试一次。
+      final fresh = await XimalayaSession.refresh(force: true);
+      if (fresh != null && fresh.isNotEmpty) {
+        res = await _requestPaidTrack(trackId, fresh);
+      }
+      if (res.statusCode == 401 || res.statusCode == 403) {
+        await XimalayaSession.clear();
+        throw XimalayaPaidException('喜马拉雅云端登录态已失效，请稍后重试或切换其它音源');
+      }
     }
     final body = _asMap(res.data);
     final ret = _int(body['ret']);
@@ -452,6 +470,22 @@ class XimalayaApi {
         '&duration=${_int(body['duration']) ?? 0}';
     _checkAudioHost(url);
     return ResolvedAudio(url: url);
+  }
+
+  Future<Response<dynamic>> _requestPaidTrack(int trackId, String cookie) {
+    final ms = DateTime.now().millisecondsSinceEpoch;
+    return _dio.get<dynamic>(
+      'https://mpaywsa.ximalaya.com/mobile/track/pay/$trackId/ts-$ms',
+      queryParameters: {'device': 'iPhone', 'trackQualityLevel': 1},
+      options: Options(
+        headers: {
+          'Cookie': cookie,
+          'User-Agent': mobileUa,
+          'Accept-Language': _acceptLanguage,
+        },
+        responseType: ResponseType.json,
+      ),
+    );
   }
 
   // ---------- 解密 ----------
