@@ -10,6 +10,9 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tingyou/ios_style/discover_screen.dart';
 import 'package:tingyou/ios_style/storage.dart';
+import 'package:tingyou/ios_style/source_router.dart';
+import 'package:tingyou/ios_style/widgets.dart';
+import 'support/discovery_fixture.dart';
 import 'package:tingyou/ios_style/ximalaya_catalog.dart';
 
 void main() {
@@ -37,10 +40,13 @@ void main() {
       final store = LocalStore.instance;
       await store.load();
       final boundary = GlobalKey();
-      final visible = XimalayaCatalog.groups.expand((g) => g.categories).length;
+      final visible = XimalayaCatalog.discoveryCategories.length;
       expect(visible, int.parse(Platform.environment['EXPECTED_CATEGORIES']!));
-      await tester.pumpWidget(ChangeNotifierProvider.value(
-        value: store,
+      await tester.pumpWidget(MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: store),
+          Provider<SourceRouter>.value(value: DiscoveryFixtureRouter()),
+        ],
         child: RepaintBoundary(
           key: boundary,
           child: MaterialApp(
@@ -69,6 +75,10 @@ void main() {
       ));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('discover_search_field')), findsOneWidget);
+      expect(find.byType(BookGrid), findsOneWidget);
+      for (final category in XimalayaCatalog.discoveryCategories) {
+        expect(find.byKey(Key('ximalaya_category_${category.id}')), findsOneWidget);
+      }
       for (final id in XimalayaCatalog.hiddenEmptyCategoryIds) {
         expect(find.byKey(Key('ximalaya_category_$id')), findsNothing);
       }
@@ -85,7 +95,7 @@ void main() {
         });
       }
       await capture('top');
-      await tester.drag(find.byType(ListView).first, const Offset(0, -1800));
+      await tester.tap(find.byKey(const Key('discover_subcategory_menu')));
       await tester.pumpAndSettle();
       await capture('bottom');
       expect(tester.takeException(), isNull);

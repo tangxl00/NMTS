@@ -27,6 +27,10 @@ struct XimalayaRankBoard: Sendable, Identifiable {
 }
 
 enum XimalayaCatalog {
+    /// 发现页固定按用户选择的顺序显示，完整目录用于兼容与后续恢复。
+    static var discoveryCategories: [XimalayaCategory] {
+        [3, 12, 6, 9, 15].compactMap { find($0) }
+    }
     // Confirmed empty in two successful metadata runs; retain definitions for restoration.
     // GitHub Actions 53090506256 / 53091208663. Request errors never hide categories.
     static let hiddenEmptyCategoryIds: Set<Int> = [

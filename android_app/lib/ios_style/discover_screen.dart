@@ -12,7 +12,7 @@ import 'storage.dart';
 import 'widgets.dart';
 import 'ximalaya_catalog.dart';
 
-/// 发现页：只展示复核有内容的分类宫格；点分类进入二级筛选与专辑列表。
+/// 发现页：五个横向分类菜单、三级分类下拉筛选和书籍封面宫格。
 /// 搜索走聚合搜索（当前仅 ximalaya_fm 一个音源）。
 class DiscoverScreen extends StatefulWidget {
   const DiscoverScreen({super.key});
@@ -25,8 +25,8 @@ class DiscoverScreenState extends State<DiscoverScreen> {
   final TextEditingController _controller = TextEditingController();
   final FocusNode _focus = FocusNode();
 
-  /// 当前分类，空串表示宫格首页；格式 "3" 或 "3|文学"（| 后为二级 classification 值）。
-  String _category = '';
+  /// 当前菜单和三级分类；格式 "3" 或 "3|文学"（| 后为云端 classification 值）。
+  String _category = '3';
 
   List<AppAlbum> _albums = const [];
   bool _loading = false;
@@ -56,6 +56,9 @@ class DiscoverScreenState extends State<DiscoverScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _load();
+    });
     _focus.addListener(() {
       if (mounted) setState(() {});
     });
@@ -154,7 +157,7 @@ class DiscoverScreenState extends State<DiscoverScreen> {
     }
   }
 
-  /// 进入某分类（可选二级分类值），加载其专辑列表。
+  /// 切换菜单时重置为全部，也可加载当前菜单的三级分类。
   void _openCategory(int id, {String? sub}) {
     final next = (sub == null || sub.isEmpty) ? '$id' : '$id|$sub';
     request++;
@@ -174,19 +177,6 @@ class DiscoverScreenState extends State<DiscoverScreen> {
       _failedSources = [];
     });
     _load();
-  }
-
-  /// 返回分类宫格首页。
-  void _backToGrid() {
-    _loadGeneration++;
-    setState(() {
-      _category = '';
-      _albums = const [];
-      _error = null;
-      _loading = false;
-      _hasMore = false;
-      _currentPage = 1;
-    });
   }
 
   Future<void> _search({bool retry = false}) async {
@@ -330,8 +320,6 @@ class DiscoverScreenState extends State<DiscoverScreen> {
           ],
           if (_searchMode)
             Expanded(child: _searchResults())
-          else if (_category.isEmpty)
-            Expanded(child: _categoryGrid())
           else
             Expanded(child: _categoryView()),
         ],
@@ -339,130 +327,74 @@ class DiscoverScreenState extends State<DiscoverScreen> {
     );
   }
 
-  /// 分类宫格首页：过滤确认空的入口，并自动移除空分组。
-  Widget _categoryGrid() {
-    final theme = Theme.of(context);
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(12, 2, 12, 24),
-      children: [
-        for (final group in XimalayaCatalog.groups) ...[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 14, 4, 8),
-            child: Text(
-              group.name,
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-          GridView.count(
-            crossAxisCount: 4,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            mainAxisSpacing: 10,
-            crossAxisSpacing: 10,
-            childAspectRatio: 0.92,
-            children: [
-              for (final cat in group.categories)
-                InkWell(
-                  key: ValueKey('ximalaya_category_${cat.id}'),
-                  borderRadius: BorderRadius.circular(12),
-                  onTap: () => _openCategory(cat.id),
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.surfaceContainerHighest
-                          .withValues(alpha: .6),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 4,
-                      vertical: 8,
-                    ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(cat.icon, style: const TextStyle(fontSize: 26)),
-                        const SizedBox(height: 6),
-                        Text(
-                          cat.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ],
-      ],
-    );
-  }
-
-  /// 分类详情：返回按钮 + 分类名 + 二级分类筛选 chips + 专辑宫格。
+  /// 五个横向菜单常驻；下拉选择当前菜单的三级分类。
   Widget _categoryView() {
     final parts = _category.split('|');
-    final id = int.tryParse(parts.first) ?? 0;
-    final cat = XimalayaCatalog.find(id);
+    final id = int.tryParse(parts.first) ?? 3;
+    final cat = XimalayaCatalog.find(id)!;
     final currentSub = parts.length > 1 ? parts[1] : '';
+    final colors = Theme.of(context).colorScheme;
     return Column(
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(4, 0, 12, 0),
-          child: Row(
-            children: [
-              IconButton(
-                key: const ValueKey('ximalaya_category_back'),
-                icon: const Icon(Icons.arrow_back_ios_new, size: 18),
-                tooltip: '全部分类',
-                onPressed: _backToGrid,
-              ),
-              Expanded(
-                child: Text(
-                  cat?.name ?? '分类',
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
+        SingleChildScrollView(
+          key: const ValueKey('discover_category_tabs'),
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Row(children: [
+            for (final item in XimalayaCatalog.discoveryCategories)
+              Semantics(
+                selected: item.id == id,
+                child: TextButton(
+                  key: ValueKey('ximalaya_category_${item.id}'),
+                  onPressed: () => _openCategory(item.id),
+                  style: TextButton.styleFrom(
+                    foregroundColor: item.id == id ? colors.primary : colors.onSurface,
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+                    minimumSize: const Size(44, 44),
+                    shape: const RoundedRectangleBorder(),
                   ),
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    Text(item.name, style: TextStyle(fontSize: 14,
+                      fontWeight: item.id == id ? FontWeight.w700 : FontWeight.w500)),
+                    const SizedBox(height: 9),
+                    Container(width: 24, height: 3,
+                      decoration: BoxDecoration(borderRadius: BorderRadius.circular(2),
+                        color: item.id == id ? colors.primary : Colors.transparent)),
+                  ]),
                 ),
               ),
-            ],
-          ),
+          ]),
         ),
-        if (cat != null && cat.subs.isNotEmpty)
-          SizedBox(
-            height: 44,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+          child: Row(children: [
+            Text('三级分类', style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant)),
+            const SizedBox(width: 16),
+            Expanded(child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 12),
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: ChoiceChip(
-                    label: const Text('全部'),
-                    selected: currentSub.isEmpty,
-                    onSelected: (_) => _openCategory(id),
-                  ),
-                ),
-                for (final s in cat.subs)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      label: Text(s.name),
-                      selected: currentSub == s.value,
-                      onSelected: (_) => _openCategory(id, sub: s.value),
-                    ),
-                  ),
-              ],
-            ),
-          ),
+              decoration: BoxDecoration(color: colors.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(10)),
+              child: DropdownButtonHideUnderline(child: DropdownButton<String>(
+                key: const ValueKey('discover_subcategory_menu'),
+                value: currentSub,
+                isExpanded: true,
+                borderRadius: BorderRadius.circular(12),
+                items: [
+                  const DropdownMenuItem(value: '', child: Text('全部', maxLines: 1)),
+                  for (final sub in cat.subs)
+                    DropdownMenuItem(value: sub.value, child: Text(sub.name,
+                      maxLines: 1, overflow: TextOverflow.ellipsis)),
+                ],
+                onChanged: (value) { if (value != null) _openCategory(id, sub: value); },
+              )),
+            )),
+          ]),
+        ),
+        const Divider(height: 1),
         Expanded(child: _libraryList()),
       ],
     );
   }
-
   Widget _historySection(LocalStore store) {
     final history = store.searchHistory;
     if (history.isEmpty) return const SizedBox.shrink();

@@ -29,6 +29,9 @@ class XimalayaRankBoard {
 }
 
 class XimalayaCatalog {
+  static final List<XimalayaCategory> discoveryCategories = List.unmodifiable([
+    for (final id in [3, 12, 6, 9, 15]) find(id)!,
+  ]);
   /// 连续两轮成功返回空列表的入口暂不展示，保留全量定义以便恢复。
   /// GitHub Actions 53090506256 / 53091208663；网络错误不作为空分类依据。
   static const hiddenEmptyCategoryIds = <int>{

@@ -65,15 +65,15 @@ final class Build247FeatureTests: XCTestCase {
 
     func testVersionLanding247() throws {
         let yml = try Self.source("project.yml")
-        XCTAssertTrue(yml.contains("MARKETING_VERSION: 1.0.1"))
-        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 2"))
+        XCTAssertTrue(yml.contains("MARKETING_VERSION: 1.0.2"))
+        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 3"))
         let plist = try Self.source("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>1.0.1</string>"))
-        XCTAssertTrue(plist.contains("<string>2</string>"))
+        XCTAssertTrue(plist.contains("<string>1.0.2</string>"))
+        XCTAssertTrue(plist.contains("<string>3</string>"))
         let pubspec = try Self.source("../../android_app/pubspec.yaml")
-        XCTAssertTrue(pubspec.contains("version: 1.0.1+2"))
+        XCTAssertTrue(pubspec.contains("version: 1.0.2+3"))
         let meta = try Self.source("../../android_app/lib/core/app_meta.dart")
-        XCTAssertTrue(meta.contains("version = '1.0.1'"))
+        XCTAssertTrue(meta.contains("version = '1.0.2'"))
     }
 
     // MARK: - 5. 发现页三段式（所有音源）
@@ -109,15 +109,15 @@ final class Build247FeatureTests: XCTestCase {
 
     func testThreeGroupUIBothPlatforms() throws {
         let ios = try Self.source("tingshu/UI/Discover/DiscoverScreen.swift")
-        XCTAssertTrue(ios.contains("ForEach(XimalayaCatalog.groups)"))
-        XCTAssertTrue(ios.contains("openCategory(cat.id)"))
-        XCTAssertTrue(ios.contains("accessibilityIdentifier(\"ximalaya_category_\\(cat.id)\")"))
-        XCTAssertTrue(ios.contains("accessibilityIdentifier(\"ximalaya_category_back\")"))
+        XCTAssertTrue(ios.contains("ForEach(XimalayaCatalog.discoveryCategories)"))
+        XCTAssertTrue(ios.contains("openCategory(item.id)"))
+        XCTAssertTrue(ios.contains("accessibilityIdentifier(\"ximalaya_category_\\(item.id)\")"))
+        XCTAssertTrue(ios.contains("accessibilityIdentifier(\"discover_subcategory_menu\")"))
         let and = try Self.source("../../android_app/lib/ios_style/discover_screen.dart")
-        XCTAssertTrue(and.contains("XimalayaCatalog.groups"))
+        XCTAssertTrue(and.contains("XimalayaCatalog.discoveryCategories"))
         XCTAssertTrue(and.contains("void _openCategory(int id, {String? sub})"))
-        XCTAssertTrue(and.contains("ValueKey('ximalaya_category_${cat.id}')"))
-        XCTAssertTrue(and.contains("ValueKey('ximalaya_category_back')"))
+        XCTAssertTrue(and.contains("ValueKey('ximalaya_category_${item.id}')"))
+        XCTAssertTrue(and.contains("ValueKey('discover_subcategory_menu')"))
         // 发现页音源选择入口已移除
         XCTAssertFalse(ios.contains("browseSource"))
         XCTAssertFalse(and.contains("_browseSources"))

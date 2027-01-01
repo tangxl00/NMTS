@@ -40,7 +40,7 @@ final class DiscoverViewModel {
     private var currentPage = 1
     private var currentCacheKey = "tingyou|recommend"
     private var currentTarget: LoadTarget = .tingyouRank(section: "recommend")
-    private var isLoading = false
+    private(set) var isLoading = false
     private var repo: (any DiscoverDataLoading)?
     private var cache: (any DiscoverCacheStore)?
     /// v2.1.2：冷启动竞态暂存目标。repo 未注入 / 已有加载在跑时不静默丢弃，
@@ -233,7 +233,7 @@ final class DiscoverViewModel {
             let result = try await fetch(target: target, page: page)
             guard currentTarget == target,
                   pendingTarget == nil || pendingTarget == target else {
-                isLoading = false
+                await finishPagination()
                 return
             }
             // 发现页增强：翻页追加前按 albumId 去重，避免接口偶发重复条目
@@ -248,13 +248,27 @@ final class DiscoverViewModel {
                 try? cache?.saveSection(currentCacheKey, albums: albums)
             }
         } catch {
+            guard currentTarget == target,
+                  pendingTarget == nil || pendingTarget == target else {
+                await finishPagination()
+                return
+            }
             currentPage -= 1 // 失败回退页码，允许重试同一页
             // build 24（存量 P2）：失败置轻量反馈态（UI 尾部显示提示 + 重试入口），
             // 不清空已加载列表、不弹窗打断
             loadMoreFailed = true
             print("Discover loadMore error: \(error)")
         }
+        await finishPagination()
+    }
+
+    /// 翻页期间选择的新分类必须接着加载；旧页失败也不能把错误带入新分类。
+    private func finishPagination() async {
         isLoading = false
+        if let queued = pendingTarget {
+            pendingTarget = nil
+            await load(target: queued)
+        }
     }
 
     private func fetch(target: LoadTarget, page: Int) async throws -> PagedResult<Album> {

@@ -526,7 +526,8 @@ void main() {
     ));
     await t.pumpAndSettle();
     expect(find.byType(AppBar), findsNothing);
-    expect(find.text('有声小说'), findsOneWidget);
+    expect(find.byKey(const ValueKey('discover_category_tabs')), findsOneWidget);
+    expect(find.byKey(const ValueKey('discover_subcategory_menu')), findsOneWidget);
     expect(find.text('有声书'), findsOneWidget);
     final input = find.byKey(const ValueKey('discover_search_field'));
     await t.enterText(input, '长安');
@@ -571,7 +572,8 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.byIcon(Icons.cancel));
     await t.pumpAndSettle();
-    expect(find.text('有声小说'), findsOneWidget);
+    expect(find.byKey(const ValueKey('discover_category_tabs')), findsOneWidget);
+    expect(find.byKey(const ValueKey('discover_subcategory_menu')), findsOneWidget);
     expect(t.takeException(), isNull);
   });
 

@@ -28,6 +28,8 @@ struct SourceManageScreen: View {
     @State private var hasSavedAccessCode = false
     @State private var accessCodeMessage = ""
     @State private var savingAccessCode = false
+    @State private var accessCodeIsError = false
+    @FocusState private var accessCodeFocused: Bool
 
     var body: some View {
         List {
@@ -35,14 +37,25 @@ struct SourceManageScreen: View {
                 SecureField(hasSavedAccessCode ? "已保存，输入新授权码可替换" : "输入个人云端授权码", text: $accessCode)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
+                    .submitLabel(.done)
+                    .focused($accessCodeFocused)
+                    .onSubmit { saveAccessCode() }
+                    .disabled(savingAccessCode)
                     .privacySensitive()
                     .accessibilityIdentifier("cloud_access_code")
                 HStack {
-                    Button(savingAccessCode ? "正在验证…" : "验证并保存") { saveAccessCode() }
-                        .accessibilityIdentifier("cloud_access_save")
-                        .disabled(savingAccessCode || !NMTSAccessCodeStore.isValid(accessCode.trimmingCharacters(in: .whitespacesAndNewlines)))
+                    Button { saveAccessCode() } label: {
+                        HStack(spacing: 6) {
+                            if savingAccessCode { ProgressView().controlSize(.small) }
+                            Text(savingAccessCode ? "正在验证…" : "验证并保存")
+                        }
+                        .frame(minHeight: 44)
+                    }
+                    .accessibilityIdentifier("cloud_access_save")
+                    .disabled(savingAccessCode || accessCode.isEmpty)
                     Spacer()
                     Button("清空", role: .destructive) { clearAccessCode() }
+                        .frame(minHeight: 44)
                         .accessibilityIdentifier("cloud_access_clear")
                         .disabled(savingAccessCode || (!hasSavedAccessCode && accessCode.isEmpty))
                 }
@@ -50,7 +63,7 @@ struct SourceManageScreen: View {
                 Text(accessCodeMessage.isEmpty ? (hasSavedAccessCode ? "已保存个人云端授权" : "尚未保存云端授权") : accessCodeMessage)
                     .accessibilityIdentifier("cloud_access_status")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(accessCodeIsError ? Color.red : Color.secondary)
             } header: {
                 Text("个人云端授权")
             } footer: {
@@ -115,6 +128,7 @@ struct SourceManageScreen: View {
                 }
             }
         }
+        .scrollDismissesKeyboard(.interactively)
         .navigationTitle("云端授权")
         .toolbar(.visible, for: .navigationBar)
         .toolbar {
@@ -133,9 +147,19 @@ struct SourceManageScreen: View {
     }
 
     private func saveAccessCode() {
-        let candidate = accessCode.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !savingAccessCode, NMTSAccessCodeStore.isValid(candidate) else { return }
+        guard !savingAccessCode else { return }
+        accessCodeFocused = false
+        let candidate: String
+        do {
+            candidate = try NMTSAccessCodeStore.validatedInput(accessCode)
+        } catch {
+            accessCodeMessage = error.localizedDescription
+            accessCodeIsError = true
+            return
+        }
         savingAccessCode = true
+        accessCodeIsError = false
+        accessCodeMessage = "正在连接云端验证，请稍候（最长约 30 秒）…"
         Task { @MainActor in
             defer { savingAccessCode = false }
             do {
@@ -144,10 +168,23 @@ struct SourceManageScreen: View {
                 accessCode = ""
                 hasSavedAccessCode = true
                 accessCodeMessage = "云端授权已验证并保存"
+                accessCodeIsError = false
                 startProbing()
             } catch let error as NMTSCloud.ServiceError {
+                accessCodeIsError = true
+                accessCodeMessage = error.status == 401
+                    ? "授权码不匹配，请填写与云端摘要对应的手机授权码原文" : error.localizedDescription
+            } catch let error as NMTSAccessCodeStore.KeychainError {
+                accessCodeIsError = true
                 accessCodeMessage = error.localizedDescription
+            } catch is DecodingError {
+                accessCodeIsError = true
+                accessCodeMessage = "云端已响应，但目录数据格式异常，请稍后重试"
+            } catch let error as URLError {
+                accessCodeIsError = true
+                accessCodeMessage = NMTSCloud.networkFailureMessage(error)
             } catch {
+                accessCodeIsError = true
                 accessCodeMessage = "云端授权暂时无法验证，原有授权保持不变"
             }
         }
@@ -159,8 +196,10 @@ struct SourceManageScreen: View {
             accessCode = ""
             hasSavedAccessCode = false
             accessCodeMessage = "云端授权已清空"
+            accessCodeIsError = false
         } catch {
             accessCodeMessage = "授权码清空失败，请重试"
+            accessCodeIsError = true
         }
     }
 

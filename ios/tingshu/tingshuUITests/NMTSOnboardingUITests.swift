@@ -2,6 +2,45 @@ import XCTest
 
 /// GitHub 模拟器卸载旧包后执行。真实磁盘库、真实导航；不加载远端音频。
 final class NMTSOnboardingUITests: XCTestCase {
+    func testDiscoverTabsDropdownAndBookGrid() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment["NMTS_UI_TEST_OFFLINE"] = "1"
+        app.launchEnvironment["NMTS_UI_TEST_DISCOVERY_FIXTURE"] = "1"
+        app.launchAfterSplash()
+        app.tabBars.buttons["发现"].tap()
+        let tabs = [3, 12, 6, 9, 15].map { app.buttons["ximalaya_category_\($0)"] }
+        for tab in tabs { XCTAssertTrue(tab.waitForExistence(timeout: 8)) }
+        for pair in zip(tabs, tabs.dropFirst()) {
+            XCTAssertEqual(pair.0.frame.midY, pair.1.frame.midY, accuracy: 2)
+            XCTAssertLessThan(pair.0.frame.midX, pair.1.frame.midX)
+        }
+        XCTAssertTrue(app.buttons["discover_album_row_2"].waitForExistence(timeout: 8))
+        let first = app.buttons["discover_album_row_0"]
+        let second = app.buttons["discover_album_row_1"]
+        XCTAssertEqual(first.frame.minY, second.frame.minY, accuracy: 2)
+        XCTAssertLessThan(first.frame.minX, second.frame.minX)
+        attach(app, name: "04-discover-five-tabs-book-grid-fixture")
+        let menu = app.buttons["discover_subcategory_menu"]
+        menu.tap()
+        XCTAssertTrue(app.buttons["文学"].waitForExistence(timeout: 5))
+        attach(app, name: "05-third-level-dropdown")
+        app.buttons["文学"].tap()
+        XCTAssertTrue(app.staticTexts["文学 · 1"].waitForExistence(timeout: 8))
+        tabs[3].tap()
+        XCTAssertTrue(app.staticTexts["历史 · 1"].waitForExistence(timeout: 8))
+        XCTAssertEqual(menu.value as? String, "全部")
+        menu.tap()
+        app.buttons["正史"].tap()
+        XCTAssertTrue(app.staticTexts["正史 · 1"].waitForExistence(timeout: 8))
+        tabs[2].tap()
+        tabs[4].tap()
+        XCTAssertTrue(app.staticTexts["广播剧 · 1"].waitForExistence(timeout: 8))
+        XCTAssertEqual(menu.value as? String, "全部")
+        app.tabBars.buttons["书架"].tap()
+        assertEmptyShelf(app)
+    }
+
     func testCleanShelfAndReachableCloudAuthorizationSurviveRelaunch() {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -23,7 +62,24 @@ final class NMTSOnboardingUITests: XCTestCase {
         attach(app, name: "03-cloud-authorization-form")
         field.tap()
         field.typeText("short")
-        XCTAssertFalse(save.isEnabled, "不完整的授权码不能提交")
+        XCTAssertTrue(save.isEnabled, "非空输入应允许点击并显示格式提示")
+        save.tap()
+        let status = app.staticTexts["cloud_access_status"]
+        XCTAssertTrue(status.waitForExistence(timeout: 5))
+        XCTAssertTrue(status.label.contains("授权码格式不完整"))
+        field.tap()
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 5))
+        field.typeText(String(repeating: "a", count: 32))
+        save.tap()
+        XCTAssertTrue(status.waitForExistence(timeout: 5))
+        let networkError = NSPredicate(format: "label CONTAINS %@", "App 无法联网")
+        expectation(for: networkError, evaluatedWith: status)
+        waitForExpectations(timeout: 5)
+        XCTAssertTrue(save.isEnabled, "验证失败后应能修改或重试")
+        XCTAssertTrue(field.isEnabled)
+        XCTAssertEqual((field.value as? String)?.count, 32, "验证失败应保留全部输入，不能误触清空")
+        XCTAssertTrue(app.buttons["cloud_access_clear"].isEnabled)
+        XCTAssertEqual(app.keyboards.count, 0, "点击验证后应收起键盘，露出结果提示")
         app.terminate()
         app.launchAfterSplash()
         app.tabBars.buttons["书架"].tap()

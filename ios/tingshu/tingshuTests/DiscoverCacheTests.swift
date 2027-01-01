@@ -70,6 +70,45 @@ final class DiscoverCacheTests: XCTestCase {
         }
     }
 
+    /// 第二页由用例显式放行，覆盖分页响应到达前切换分类的竞态。
+    private actor PausedPaginationSource: DiscoverDataLoading {
+        let started: XCTestExpectation
+        let first: Album
+        let late: Album
+        let selected: Album
+        let fails: Bool
+        private var continuation: CheckedContinuation<Void, Never>?
+        private(set) var requests: [String] = []
+
+        init(started: XCTestExpectation, first: Album, late: Album, selected: Album, fails: Bool) {
+            self.started = started
+            self.first = first
+            self.late = late
+            self.selected = selected
+            self.fails = fails
+        }
+
+        func loadRank(section: String, page: Int) async throws -> PagedResult<Album> {
+            PagedResult(items: [], hasMore: false)
+        }
+
+        func discoverCategory(src: String, categoryId: String, page: Int) async throws -> (albums: [Album], hasMore: Bool) {
+            requests.append("\(categoryId):\(page)")
+            if categoryId == "3", page == 2 {
+                started.fulfill()
+                await withCheckedContinuation { continuation = $0 }
+                if fails { throw Boom() }
+                return ([late], false)
+            }
+            return categoryId == "3" ? ([first], true) : ([selected], false)
+        }
+
+        func releasePage() {
+            continuation?.resume()
+            continuation = nil
+        }
+    }
+
     // MARK: - 用例
 
     /// 启动先渲染缓存数据，网络返回后被静默刷新替换。
@@ -208,6 +247,43 @@ final class DiscoverCacheTests: XCTestCase {
         XCTAssertFalse(vm.loadMoreFailed, "重试成功后反馈态应清除")
         XCTAssertEqual(vm.albums.map(\.title), ["第1页书", "第2页书"], "重试成功应追加到已加载列表")
         XCTAssertFalse(vm.hasMore)
+    }
+
+    func testSwitchCategoryDuringPaginationDiscardsOldPageAndLoadsSelection() async {
+        await assertCategorySwitchDuringPagination(fails: false)
+    }
+
+    func testSwitchCategoryDuringFailedPaginationDoesNotLeakError() async {
+        await assertCategorySwitchDuringPagination(fails: true)
+    }
+
+    private func assertCategorySwitchDuringPagination(fails: Bool) async {
+        let started = expectation(description: "旧分类第二页已发出")
+        let source = PausedPaginationSource(started: started,
+            first: makeAlbum(id: 301, title: "有声书第一页"),
+            late: makeAlbum(id: 302, title: "有声书旧分页"),
+            selected: makeAlbum(id: 901, title: "历史第一页"), fails: fails)
+        let cache = FakeCache()
+        let vm = DiscoverViewModel()
+        vm.attach(loader: source, cache: cache)
+        await vm.load(target: .category(src: "pagination-fixture", categoryId: "3"))
+        let pagination = Task { await vm.loadMore() }
+        await fulfillment(of: [started], timeout: 5)
+
+        await vm.load(target: .category(src: "pagination-fixture", categoryId: "9"))
+        XCTAssertTrue(vm.albums.isEmpty, "选择新分类后应立即清除旧分类列表")
+        await source.releasePage()
+        await pagination.value
+
+        XCTAssertEqual(vm.albums.map(\.title), ["历史第一页"])
+        XCTAssertFalse(vm.isLoading)
+        XCTAssertFalse(vm.loadMoreFailed)
+        XCTAssertNil(vm.loadError)
+        XCTAssertFalse(vm.hasMore)
+        let requests = await source.requests
+        XCTAssertEqual(requests, ["3:1", "3:2", "9:1"])
+        XCTAssertEqual(cache.storage["pagination-fixture|3"]?.map(\.title), ["有声书第一页"])
+        XCTAssertEqual(cache.storage["pagination-fixture|9"]?.map(\.title), ["历史第一页"])
     }
 
     /// 磁盘缓存孤儿清理：init 传入合法键前缀后，旧多源键文件被删，

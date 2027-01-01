@@ -25,6 +25,21 @@ enum NMTSCloud {
         return url
     }
 
+    static func networkFailureMessage(_ error: URLError) -> String {
+        switch error.code {
+        case .notConnectedToInternet, .dataNotAllowed:
+            return "App 无法联网，请检查 Wi-Fi 或蜂窝数据权限"
+        case .timedOut:
+            return "连接云端超时，请稍后重试"
+        case .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed:
+            return "无法连接云端地址，请检查网络或切换网络"
+        case .secureConnectionFailed, .serverCertificateUntrusted, .serverCertificateHasBadDate:
+            return "云端 HTTPS 连接失败，请检查手机时间和网络"
+        default:
+            return "网络请求失败（\(error.code.rawValue)），请重试"
+        }
+    }
+
     static var baseURL: URL? {
         parseBaseURL(Bundle.main.object(forInfoDictionaryKey: "NMTSCloudBaseURL") as? String)
     }

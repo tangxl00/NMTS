@@ -2,17 +2,24 @@ name: NMTS discovery component previews
 
 on:
   push:
-    branches: [nmts/cloud-isolation]
+    branches: [main, nmts/discovery-tabs]
     paths:
       - 'tools/design/discover_preview_test.dart'
       - 'tools/design/publish_discover_preview.py'
       - '.github/workflows/nmts-discover-preview.yml'
       - '**/ximalaya_catalog.dart'
       - '**/XimalayaCatalog.swift'
+      - 'android_app/lib/ios_style/discover_screen.dart'
+      - 'android_app/lib/ios_style/widgets.dart'
+      - 'android_app/test/support/discovery_fixture.dart'
   workflow_dispatch:
 
 permissions:
   contents: write
+
+concurrency:
+  group: nmts-discovery-previews
+  cancel-in-progress: true
 
 jobs:
   preview:
@@ -39,7 +46,7 @@ jobs:
           flutter pub get
       - name: Render actual discovery component
         env:
-          EXPECTED_CATEGORIES: '10'
+          EXPECTED_CATEGORIES: '5'
         run: |
           cp tools/design/discover_preview_test.dart android_app/test/_nmts_discover_preview_test.dart
           cd android_app
