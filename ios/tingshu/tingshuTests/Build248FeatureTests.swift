@@ -53,8 +53,8 @@ final class Build248FeatureTests: XCTestCase {
         // 三列数据卡已拆成 DataCardContent 子视图（降低 SwiftUI 类型检查负担）
         XCTAssertTrue(dataSection.contains("DataCardContent"), "数据卡须使用 DataCardContent")
         XCTAssertTrue(ios.contains("struct DataCardContent"), "DataCardContent 视图须存在")
-        // 版本副标题精简
-        XCTAssertTrue(ios.contains("Text(\"当前 v\\(UpdateInfo.currentVersion)\")"))
+        // 同时显示版本和构建号，让用户能区分修复后的安装包。
+        XCTAssertTrue(ios.contains("Text(\"当前 v\\(Self.displayVersion)\")"))
         XCTAssertFalse(ios.contains("当前 v\\(UpdateInfo.currentVersion) · 中转加速"))
         // 反馈副标题中性化，且不引入统计面板入口
         XCTAssertTrue(ios.contains("Text(\"想法与问题，欢迎反馈\")"))
