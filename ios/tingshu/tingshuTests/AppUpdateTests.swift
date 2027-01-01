@@ -9,22 +9,22 @@ final class AppUpdateTests: XCTestCase {
     // MARK: - IPA 资产名解析
 
     func testParseIPAVersionWithBuild() {
-        let parsed = UpdateInfo.parseIPAVersion("TingYou-unsigned-1.4.6-61.ipa")
+        let parsed = UpdateInfo.parseIPAVersion("NMTS-unsigned-1.4.6-61.ipa")
         XCTAssertEqual(parsed?.version, "1.4.6")
         XCTAssertEqual(parsed?.build, "61")
     }
 
     func testParseIPAVersionWithoutBuild() {
-        let parsed = UpdateInfo.parseIPAVersion("TingYou-unsigned-1.4.7.ipa")
+        let parsed = UpdateInfo.parseIPAVersion("NMTS-unsigned-1.4.7.ipa")
         XCTAssertEqual(parsed?.version, "1.4.7")
         XCTAssertNil(parsed?.build)
     }
 
     func testParseIPAVersionRejectsOtherAssets() {
         XCTAssertNil(UpdateInfo.parseIPAVersion("tingyou-android-release.apk"))
-        XCTAssertNil(UpdateInfo.parseIPAVersion("TingYou-unsigned-1.4.6.ipa.sha256"))
+        XCTAssertNil(UpdateInfo.parseIPAVersion("NMTS-unsigned-1.4.6.ipa.sha256"))
         XCTAssertNil(UpdateInfo.parseIPAVersion("build-logs-abc.zip"))
-        XCTAssertNil(UpdateInfo.parseIPAVersion("TingYou-unsigned-abc.ipa"))
+        XCTAssertNil(UpdateInfo.parseIPAVersion("NMTS-unsigned-abc.ipa"))
     }
 
     // MARK: - 版本比较
@@ -83,13 +83,13 @@ final class AppUpdateTests: XCTestCase {
     // MARK: - 下载镜像加速（v2.0.8）
 
     func testMirrorPrimaryUsesFirstPrefix() {
-        let raw = "https://github.com/tangxl00/tingshu/releases/download/v2.0.8/TingYou-unsigned-2.0.8-72.ipa"
+        let raw = "https://github.com/tangxl00/NMTS/releases/download/v2.0.8/NMTS-unsigned-2.0.8-72.ipa"
         XCTAssertEqual(DownloadMirrors.primary(for: raw),
                        "https://gh-proxy.com/" + raw)
     }
 
     func testMirrorCandidatesIncludeAllAndDirectFallback() {
-        let raw = "https://github.com/tangxl00/tingshu/releases/download/v2.0.8/app.apk"
+        let raw = "https://github.com/tangxl00/NMTS/releases/download/v2.0.8/app.apk"
         let c = DownloadMirrors.candidates(for: raw)
         XCTAssertEqual(c.count, 4)
         XCTAssertEqual(c[0], "https://gh-proxy.com/" + raw, "首选必须是可用镜像 gh-proxy.com")
@@ -120,10 +120,10 @@ final class AppUpdateTests: XCTestCase {
     // MARK: - 检查更新 API 多源回退（v2.0.8）
 
     func testApiURLsFallbackOrder() {
-        let github = "https://api.github.com/repos/tangxl00/tingshu/releases/latest"
+        let github = "https://api.github.com/repos/tangxl00/NMTS/releases/latest"
         XCTAssertEqual(AppUpdate.apiURLs, [github, "https://gh-proxy.com/" + github])
         XCTAssertFalse(AppUpdate.apiURLs.contains(AppUpdate.policyURL))
-        XCTAssertTrue(AppUpdate.policyURL.hasSuffix(".tencentscf.com/latest"))
+        XCTAssertEqual(AppUpdate.policyURL, NMTSCloud.metadataURL("latest"))
     }
 
     /// 双端同源守卫：API 候选列表必须一致，避免单端漏改导致 403 仍存在。

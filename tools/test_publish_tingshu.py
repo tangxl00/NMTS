@@ -54,7 +54,7 @@ class PublicationTests(unittest.TestCase):
 
     def release(self, tag):
         assets = []
-        for name in (APK, f'TingYou-unsigned-{tag[1:]}-140.ipa'):
+        for name in (APK, f'NMTS-unsigned-{tag[1:]}-140.ipa'):
             data = (tag + name).encode()
             (self.root / name).write_bytes(data)
             assets.append(dict(name=name, state='uploaded', size=len(data),
@@ -121,7 +121,7 @@ class PublicationTests(unittest.TestCase):
         client = Hosting(None, 'test')
         with patch.object(client, '_tool') as tool, patch('tingshu_hosting.time.sleep'):
             for key in ['index.html', 'cloud-admin/index.html', 'download/', ENTRY, self.old,
-                        self.old + 'note.txt', self.old + 'TingYou-unsigned-2.7.10-99.ipa']:
+                        self.old + 'note.txt', self.old + 'NMTS-unsigned-2.7.10-99.ipa']:
                 with self.assertRaises(ValueError):
                     client.delete(key)
             tool.assert_not_called()
@@ -156,7 +156,7 @@ class PublicationTests(unittest.TestCase):
     def test_unknown_entry_newer_version_and_mixed_build_are_refused(self):
         for key, value in [(ENTRY, b'other website'), (ENTRY, landing('v2.8.0')),
                            ('download/v2.7.11/logo.png', b'x'), (self.new + APK, b'wrong'),
-                           (self.new + 'TingYou-unsigned-2.7.10-139.ipa', b'other')]:
+                           (self.new + 'NMTS-unsigned-2.7.10-139.ipa', b'other')]:
             with self.subTest(key=key):
                 self.host.data = {**self.before, key: value}
                 before = self.host.data.copy()

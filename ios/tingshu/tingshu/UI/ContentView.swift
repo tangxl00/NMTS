@@ -94,7 +94,7 @@ struct ContentView: View {
         // 重建完整章节队列并定位到上次进度，迷你条显示但不自动出声（用户点播放才播）。
         // v2.0.10：快捷入口 URL 点击 → 广播动作（onOpenURL 只能挂 View，不能挂 Scene）
         .onOpenURL { url in
-            // v2.2.6：网关 token 深链优先处理（tingshu://settoken?jwt=...）。
+            // v2.2.6：网关 token 深链优先处理（nmts://settoken?jwt=...）。
             // v2.3.4：深链 token 用本地强校验 isExact 通过即保存，验签不阻断。
             // v2.3.3 曾要求 verify 通过才落库，但验签依赖固定章节 section=29506622，
             // 该章节失效返回 403 → unknown → 拒绝保存，深链彻底失效。

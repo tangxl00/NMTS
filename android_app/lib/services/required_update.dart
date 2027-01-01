@@ -78,7 +78,7 @@ class RequiredUpdate {
   static ({RequiredUpdate update, Duration remaining})? evaluate(
     ReleaseResponse response, {
     String current = AppMeta.version,
-    bool preview = const bool.fromEnvironment('TINGSHU_PREVIEW'),
+    bool preview = const bool.fromEnvironment('NMTS_PREVIEW'),
   }) {
     if (preview || !response.fresh) return null;
     final release = response.data;

@@ -47,15 +47,15 @@ final class Build243FeatureTests: XCTestCase {
 
     func testVersionLanding243() throws {
         let yml = try Self.source("project.yml")
-        XCTAssertTrue(yml.contains("MARKETING_VERSION: 2.8.2"))
-        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 145"))
+        XCTAssertTrue(yml.contains("MARKETING_VERSION: 1.0.0"))
+        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 1"))
         let plist = try Self.source("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>2.8.2</string>"))
-        XCTAssertTrue(plist.contains("<string>145</string>"))
+        XCTAssertTrue(plist.contains("<string>1.0.0</string>"))
+        XCTAssertTrue(plist.contains("<string>1</string>"))
         let pubspec = try Self.source("../../android_app/pubspec.yaml")
-        XCTAssertTrue(pubspec.contains("version: 2.8.2+94"))
+        XCTAssertTrue(pubspec.contains("version: 1.0.0+1"))
         let meta = try Self.source("../../android_app/lib/core/app_meta.dart")
-        XCTAssertTrue(meta.contains("version = '2.8.2'"))
+        XCTAssertTrue(meta.contains("version = '1.0.0'"))
     }
 
     private static func source(_ rel: String) throws -> String {

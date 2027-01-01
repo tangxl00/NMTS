@@ -6,7 +6,7 @@ import '../core/app_meta.dart';
 class ReleaseApk {
   const ReleaseApk._(this.url, this.size, this.sha256);
 
-  static const name = 'tingyou-android-release.apk';
+  static const name = 'nmts-android-release.apk';
   static const _base = '${AppMeta.repoUrl}/releases/download/';
   static final _tag = RegExp(r'^v[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}$');
   static final _digest = RegExp(r'^sha256:([0-9a-fA-F]{64})$');
@@ -70,13 +70,13 @@ class ReleaseApk {
   static Future<Map> _byTag(String tag) async {
     final client = Dio();
     try {
-      final url = 'https://api.github.com/repos/tangxl00/tingshu/releases/tags/$tag';
+      final url = 'https://api.github.com/repos/tangxl00/NMTS/releases/tags/$tag';
       final response = await client.get<Map>(
         url,
         options: Options(
           headers: {
             'Accept': 'application/vnd.github+json',
-            'User-Agent': 'TingYou/${AppMeta.version}',
+            'User-Agent': 'NMTS/${AppMeta.version}',
           },
           followRedirects: false,
         ),

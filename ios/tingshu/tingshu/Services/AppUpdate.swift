@@ -77,10 +77,10 @@ struct UpdateInfo {
     }
 
     /// 从 IPA 资产名解析 iOS 版本与构建号。
-    /// 支持 `TingYou-unsigned-1.4.6-61.ipa`（CI 打包命名）与 `TingYou-unsigned-1.4.6.ipa`。
+    /// 支持 `NMTS-unsigned-1.4.6-61.ipa`（CI 打包命名）与 `NMTS-unsigned-1.4.6.ipa`。
     static func parseIPAVersion(_ name: String) -> (version: String, build: String?)? {
-        guard name.hasPrefix("TingYou-unsigned-"), name.hasSuffix(".ipa") else { return nil }
-        let core = String(name.dropFirst("TingYou-unsigned-".count).dropLast(".ipa".count))
+        guard name.hasPrefix("NMTS-unsigned-"), name.hasSuffix(".ipa") else { return nil }
+        let core = String(name.dropFirst("NMTS-unsigned-".count).dropLast(".ipa".count))
         let parts = core.split(separator: "-", omittingEmptySubsequences: false).map(String.init)
         guard let first = parts.first, !first.isEmpty else { return nil }
         // 版本段必须形如 x.y.z
@@ -135,22 +135,22 @@ private enum UpdateError: LocalizedError {
     }
 }
 
-/// 检查更新：读取 tangxl00/tingshu 的最新 Release
+/// 检查更新：读取 tangxl00/NMTS 的最新 Release
 enum AppUpdate {
-    static let policyURL = "https://1519991450-0vywqjh2s7.ap-guangzhou.tencentscf.com/latest"
-    static let githubLatest = "https://api.github.com/repos/tangxl00/tingshu/releases/latest"
+    static var policyURL: String { NMTSCloud.metadataURL("latest") }
+    static let githubLatest = "https://api.github.com/repos/tangxl00/NMTS/releases/latest"
     /// 备用下载域名不参与版本查询，强制策略也不参与普通版本比较。
     static let apiURLs: [String] = [
         githubLatest,
-        "https://gh-proxy.com/https://api.github.com/repos/tangxl00/tingshu/releases/latest",
+        "https://gh-proxy.com/https://api.github.com/repos/tangxl00/NMTS/releases/latest",
     ]
-    private static let fallbackURL = "https://github.com/tangxl00/tingshu/releases/latest"
+    private static let fallbackURL = "https://github.com/tangxl00/NMTS/releases/latest"
 
     /// v2.5.1：更新源短码（只存分类，不存 URL）。
     private static func updateSourceCode(for url: String) -> String {
         if url.contains("gh-proxy.com") { return "proxy" }
         if url.contains("api.github.com") { return "github" }
-        if url.contains("1519991450-0vywqjh2s7") { return "cloud" }
+        if url == policyURL { return "cloud" }
         return "other"
     }
 
@@ -211,19 +211,22 @@ enum AppUpdate {
     }
 
     static func updateRequest(for url: URL, identity: DeviceIdStore = .shared,
-                              sendStatistics: Bool = true) -> URLRequest {
+                              sendStatistics: Bool = true,
+                              cloudBaseURL: URL? = NMTSCloud.baseURL) -> URLRequest {
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        request.setValue("TingYou/\(UpdateInfo.currentVersion)", forHTTPHeaderField: "User-Agent")
+        request.setValue("NMTS/\(UpdateInfo.currentVersion)", forHTTPHeaderField: "User-Agent")
         if sendStatistics, url.scheme?.lowercased() == "https",
-           url.host?.lowercased() == "1519991450-0vywqjh2s7.ap-guangzhou.tencentscf.com",
-           url.absoluteString == policyURL, let id = identity.current {
+           let cloudHost = cloudBaseURL?.host?.lowercased(),
+           url.host?.lowercased() == cloudHost,
+           url == cloudBaseURL?.appendingPathComponent("latest"), let id = identity.current {
             request.setValue(id, forHTTPHeaderField: "X-Private-Device-Id")
         }
         return request
     }
 
     static func fetch(from apiURL: String, sendStatistics: Bool = false) async throws -> UpdateGate.Result {
+        if apiURL == policyURL, NMTSCloud.baseURL == nil { throw NMTSCloud.ServiceError(status: 0) }
         guard let url = URL(string: apiURL) else { throw UpdateError.badJSON }
         let request = updateRequest(for: url, sendStatistics: sendStatistics)
         // 自有接口和 GitHub 直连接口都禁止重定向。第三方镜像不提供可信摘要。
@@ -240,9 +243,6 @@ enum AppUpdate {
         if apiURL == policyURL {
             if let sourceCfg = json["source_config"] as? [String: Any] {
                 SourceConfigStore.apply(sourceCfg)
-            }
-            if let gatewayCfg = json["gateway"] as? [String: Any] {
-                GatewayConfigStore.apply(gatewayCfg)
             }
         }
 

@@ -1,0 +1,28 @@
+name: Prepare NMTS release draft
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version matching both clients (without v)'
+        type: string
+        required: true
+        default: '1.0.0'
+      build:
+        description: 'Build number matching both clients'
+        type: string
+        required: true
+        default: '1'
+
+permissions:
+  contents: read
+
+jobs:
+  draft:
+    uses: ./.github/workflows/nmts-release.yml
+    with:
+      version: ${{ inputs.version }}
+      build: ${{ inputs.build }}
+    secrets: inherit
+    permissions:
+      contents: write

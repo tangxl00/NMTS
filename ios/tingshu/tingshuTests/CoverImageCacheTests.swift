@@ -11,7 +11,7 @@ final class CoverImageCacheTests: XCTestCase {
         let url = try XCTUnwrap(URL(string: "https://cdn.lizhi.fm/podcast_cover/example.jpg"))
         for source: String? in [nil, SourceRegistry.LIZHI_RSS, "gw_books"] {
             let request = CoverImageCache.makeRequest(for: url, source: source)
-            XCTAssertEqual(request.value(forHTTPHeaderField: "User-Agent"), "TingYou/\(UpdateInfo.currentVersion)")
+            XCTAssertEqual(request.value(forHTTPHeaderField: "User-Agent"), "NMTS/\(UpdateInfo.currentVersion)")
             XCTAssertEqual(request.url, url)
         }
         for host in ["fdfs.xmcdn.com", "cdn.lizhi.fm.example.org"] {

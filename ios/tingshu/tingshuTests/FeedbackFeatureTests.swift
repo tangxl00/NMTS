@@ -1,7 +1,7 @@
 import XCTest
 @testable import tingshu
 
-/// v2.0.7 守卫：软件名固定「牛马听书」、双端建议反馈同源、工程名统一但
+/// v2.0.7 守卫：软件名固定「NMTS」、双端建议反馈同源、工程名统一但
 /// bundle id 与 IPA 资产名保持原样，确保覆盖升级与检查更新不受影响。
 final class FeedbackFeatureTests: XCTestCase {
 
@@ -15,35 +15,33 @@ final class FeedbackFeatureTests: XCTestCase {
         XCTAssertTrue(andMine.contains("FeedbackService.send"), "Android 必须发送反馈")
     }
 
-    func testFeedbackCredentialsMatchOnBothPlatforms() throws {
+    func testFeedbackUsesCloudEndpointOnBothPlatforms() throws {
         let iosService = try Self.source("tingshu/Services/FeedbackService.swift")
         let andService = try Self.source("../../android_app/lib/services/feedback_service.dart")
-        for needle in ["9207609550:AAGnlsQZD34_KdEwcnro7j26Zd9dLuUiiEw", "5832294036"] {
-            XCTAssertTrue(iosService.contains(needle), "iOS 反馈通道缺失 \(needle)")
-            XCTAssertTrue(andService.contains(needle), "Android 反馈通道缺失 \(needle)")
-        }
+        XCTAssertFalse(iosService.contains("api.telegram.org"))
+        XCTAssertFalse(andService.contains("api.telegram.org"))
     }
 
-    func testZhaoxiDisplayNameOnBothPlatforms() throws {
+    func testNMTSDisplayNameOnBothPlatforms() throws {
         let yml = try Self.source("project.yml")
-        XCTAssertTrue(yml.contains("CFBundleDisplayName: 牛马听书"),
-                      "XcodeGen 配置必须固定显示名为牛马听书")
+        XCTAssertTrue(yml.contains("CFBundleDisplayName: NMTS"),
+                      "XcodeGen 配置必须固定显示名为NMTS")
         let plist = try Self.source("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>牛马听书</string>"), "iOS 显示名必须固定为牛马听书")
+        XCTAssertTrue(plist.contains("<string>NMTS</string>"), "iOS 显示名必须固定为NMTS")
         let manifest = try Self.source("../../android_app/android/app/src/main/AndroidManifest.xml")
         let gradle = try Self.source("../../android_app/android/app/build.gradle.kts")
         XCTAssertTrue(manifest.contains("android:label=\"${appLabel}\""))
-        XCTAssertTrue(gradle.contains("manifestPlaceholders[\"appLabel\"] = if (preview) \"牛马听书预览\" else \"牛马听书\""))
+        XCTAssertTrue(gradle.contains("manifestPlaceholders[\"appLabel\"] = if (preview) \"NMTS Preview\" else \"NMTS\""))
     }
 
-    func testProjectRenamedButBundleAndIPAAssetStable() throws {
+    func testIndependentBundleAndIPAAsset() throws {
         let yml = try Self.source("project.yml")
         XCTAssertTrue(yml.contains("name: tingshu"), "XcodeGen 工程名必须是 tingshu")
-        XCTAssertTrue(yml.contains("PRODUCT_BUNDLE_IDENTIFIER: com.tingyou.app.ios"),
-                      "bundle id 必须保持 com.tingyou.app.ios 以覆盖升级")
+        XCTAssertTrue(yml.contains("PRODUCT_BUNDLE_IDENTIFIER: com.tangxl00.nmts.ios"),
+                      "NMTS 必须使用独立 bundle id 以支持与原版并存")
         let workflow = try Self.source("../../.github/workflows/ios.yml")
         XCTAssertTrue(workflow.contains("SCHEME: tingshu"), "CI scheme 必须同步为 tingshu")
-        XCTAssertTrue(workflow.contains("IPA_NAME=\"TingYou-unsigned-${MARKETING_VERSION}-${BUILD_VERSION}.ipa\""),
+        XCTAssertTrue(workflow.contains("IPA_NAME=\"NMTS-unsigned-${MARKETING_VERSION}-${BUILD_VERSION}.ipa\""),
                       "IPA 资产名前缀必须保持 TingYou-unsigned")
     }
 

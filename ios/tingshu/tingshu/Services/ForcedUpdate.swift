@@ -65,7 +65,7 @@ struct ForcedUpdate: Equatable {
         guard source == AppUpdate.policyURL, response.url?.absoluteString == source,
               response.statusCode == 200, hasFreshMetadata(response),
               let tag = json["tag_name"] as? String, tag.hasPrefix("v"),
-              json["html_url"] as? String == "https://github.com/tangxl00/tingshu/releases/tag/\(tag)",
+              json["html_url"] as? String == "https://github.com/tangxl00/NMTS/releases/tag/\(tag)",
               let published = utc(json["published_at"]),
               let assets = json["assets"] as? [[String: Any]] else { return nil }
         let version = String(tag.dropFirst())
@@ -106,9 +106,9 @@ struct ForcedUpdate: Equatable {
             } else {
                 buildSuffix = ""
             }
-            guard name == "TingYou-unsigned-\(version)\(buildSuffix).ipa",
+            guard name == "NMTS-unsigned-\(version)\(buildSuffix).ipa",
                   let raw = asset["browser_download_url"] as? String,
-                  raw == "https://github.com/tangxl00/tingshu/releases/download/\(tag)/\(name)",
+                  raw == "https://github.com/tangxl00/NMTS/releases/download/\(tag)/\(name)",
                   let url = URL(string: raw) else { continue }
             return ForcedUpdate(version: version, minimum: minimum, directURL: url, remaining: remaining,
                                 ipaAsset: IPAReleaseAsset.parse(json, direct: url, source: source,

@@ -16,7 +16,7 @@ final class Build50FeatureTests: XCTestCase {
     func testDiscoverCatalogMatchesPcThreeSourceBaseline() {
         XCTAssertEqual(DiscoverCatalog.sourceOptions.map(\.id),
                        [SourceRegistry.XIMALAYA_FM],
-                       "v2.8.3（牛马听书）：发现页下拉仅喜马拉雅FM")
+                       "v2.8.3（NMTS）：发现页下拉仅喜马拉雅FM")
         XCTAssertFalse(DiscoverCatalog.sourceOptions.contains { $0.id == "yitingshu" },
                        "易听书已下架，不得出现在发现页音源清单")
         XCTAssertTrue(DiscoverCatalog.categories(for: "yitingshu").isEmpty,
@@ -127,10 +127,10 @@ final class Build50FeatureTests: XCTestCase {
     /// Build29RegressionTests 守卫；此处复核 Info.plist）。
     func testBuild50Version() throws {
         let plist = try Self.loadSource("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>145</string>"),
-                      "Info.plist CFBundleVersion 必须为 145")
-        XCTAssertTrue(plist.contains("<string>2.8.2</string>"),
-                      "Info.plist CFBundleShortVersionString 维持 2.8.2")
+        XCTAssertTrue(plist.contains("<string>1</string>"),
+                      "Info.plist CFBundleVersion 必须为 1")
+        XCTAssertTrue(plist.contains("<string>1.0.0</string>"),
+                      "Info.plist CFBundleShortVersionString 维持 1.0.0")
     }
 
     /// v2.8.3 守卫：发现页已移除音源选择下拉，双端固定喜马拉雅FM。

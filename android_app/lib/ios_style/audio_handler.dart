@@ -6,7 +6,7 @@ import 'playback_manager.dart';
 /// PlaybackManager，保证锁屏/通知栏控制的是 iOS 同构播放器。
 class IosAudioHandler extends BaseAudioHandler {
   IosAudioHandler(this._manager) {
-    mediaItem.add(const MediaItem(id: 'idle', title: '牛马听书'));
+    mediaItem.add(const MediaItem(id: 'idle', title: 'NMTS'));
     sync();
   }
 
@@ -35,7 +35,7 @@ class IosAudioHandler extends BaseAudioHandler {
           : '${album.source}:${album.albumId}:${chapter?.chapterId ?? 0}',
       title: chapter?.title ?? _manager.currentAlbumTitle,
       album: _manager.currentAlbumTitle,
-      artist: album?.author ?? '牛马听书',
+      artist: album?.author ?? 'NMTS',
       artUri: album?.coverUrl == null ? null : Uri.tryParse(album!.coverUrl!),
       duration: _manager.durationMs > 0
           ? Duration(milliseconds: _manager.durationMs)

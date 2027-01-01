@@ -12,6 +12,7 @@ import 'package:tingyou/ios_style/storage.dart';
 class _ProbeRouter extends Fake implements SourceRouter {
   final initialProbe = Completer<void>();
   int probes = 0;
+  final categories = <String>[];
 
   @override
   Future<({List<AppAlbum> items, bool hasMore})> discoverCategory(
@@ -20,6 +21,7 @@ class _ProbeRouter extends Fake implements SourceRouter {
     int page = 1,
   }) async {
     probes++;
+    categories.add(categoryId);
     await initialProbe.future;
     return (items: <AppAlbum>[], hasMore: false);
   }
@@ -40,6 +42,7 @@ void main() {
     );
     await tester.pump();
     expect(router.probes, 1);
+    expect(router.categories, ['3']);
     expect(find.text('检测'), findsNothing);
     final busy = find.widgetWithText(TextButton, '检测中…');
     expect(tester.widget<TextButton>(busy).onPressed, isNull);

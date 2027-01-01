@@ -2,7 +2,7 @@
 // Public metadata only. Never store admin/session data in the catalog.
 const baseline = require('./sources-v1.json');
 const branch = 'proxy-stats';
-const endpoint = 'https://api.github.com/repos/tangxl00/tingshu/contents/config/sources-v1.json';
+const endpoint = 'https://api.github.com/repos/tangxl00/NMTS/contents/config/sources-v1.json';
 const native = new Set(['tingyou','bili','ytysxs','children','qingting','ximalaya_fm']);
 const providers = new Map([
   ['xm_rss', { cover:'fdfs.xmcdn.com', audio:'jt.ximalaya.com', feed:id=>'https://www.ximalaya.com/album/'+id+'.xml' }],

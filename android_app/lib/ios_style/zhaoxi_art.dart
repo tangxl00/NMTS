@@ -164,7 +164,7 @@ class ZhaoxiArt extends CustomPainter {
     for (int i = 0; i < 4; i++) {
       final a = ease(.21 + .055 * i, .52 + .06 * i);
       word(
-        '牛马听书'[i],
+        'NMTS'[i],
         (i - 1.5) * (size + 7),
         y + 13 * (1 - a),
         size,
@@ -174,6 +174,8 @@ class ZhaoxiArt extends CustomPainter {
         bold: bold,
       );
     }
+    word('牛马听书', 0, y + size * 1.15, 14, color,
+        a: ease(.42, .78), face: face);
   }
 
   void pulse(double y, int color, [double a = 1]) {
@@ -617,7 +619,7 @@ class ZhaoxiArt extends CustomPainter {
     for (int i = 0; i < 4; i++) {
       final a = ease(.095 * i, .32 + .1 * i);
       word(
-        '牛马听书'[i],
+        'NMTS'[i],
         -35,
         -167 + i * 54 + 11 * (1 - a),
         48,
@@ -627,6 +629,8 @@ class ZhaoxiArt extends CustomPainter {
         a: a,
       );
     }
+    word('牛马听书', -35, 71, 14, 0x142c28,
+        face: 'KaiTi', a: ease(.47, .82));
     final a = ease(.47, .71);
     box(0, -38, 20, 40, 3, ink(0xaf3c29, a));
     word('朝', 10, -27, 15, 0xfff2cf, face: 'KaiTi', a: a);

@@ -19,8 +19,8 @@ const repository = 'tangxl00/mock-private';
 const privateRepo = { full_name: repository, private: true, visibility: 'private' };
 const publicRepo = { ...privateRepo, private: false, visibility: 'public' };
 const metadataPath = '/repos/' + repository;
-const releasePath = '/repos/tangxl00/tingshu/releases/latest';
-const indexPath = '/repos/tangxl00/tingshu/contents/stats/ytysxs_index.txt?ref=proxy-stats';
+const releasePath = '/repos/tangxl00/NMTS/releases/latest';
+const indexPath = '/repos/tangxl00/NMTS/contents/stats/ytysxs_index.txt?ref=proxy-stats';
 
 // The only upstream is an in-memory GitHub contents API, including optimistic writes.
 function fixture(t, {
@@ -468,27 +468,8 @@ test('no ID skips telemetry and custom fields never become dimensions', async t 
   assert.doesNotMatch(JSON.stringify(f.stored(usageFile)), /privateLabel|arbitraryLabel|sampleTitle|suppliedDevice/);
 });
 
-test('xmly session endpoint: cloud-injected cookie behind bearer auth', async () => {
-  delete require.cache[require.resolve('../index.js')];
-  delete process.env.XMLY_COOKIE;
-  delete process.env.XMLY_SESSION_TOKEN;
-  const { main } = require('../index.js');
-  // 未配置凭据：明确回空，客户端降级为仅免费内容。
-  let resp = await main({ path: '/xmly-session', headers: {} });
-  assert.equal(resp.statusCode, 200);
-  assert.deepEqual(JSON.parse(resp.body), { cookie: '' });
-  assert.ok(!('Access-Control-Allow-Origin' in resp.headers));
-  // 配置凭据后：缺失或错误的 Bearer 一律 401；正确令牌才下发。
-  process.env.XMLY_COOKIE = 'fixture-cookie';
-  process.env.XMLY_SESSION_TOKEN = 'fixture-token';
-  resp = await main({ path: '/xmly-session' });
-  assert.equal(resp.statusCode, 401);
-  resp = await main({ path: '/xmly-session', headers: { authorization: 'Bearer wrong' } });
-  assert.equal(resp.statusCode, 401);
-  resp = await main({ path: '/xmly-session', headers: { Authorization: 'Bearer fixture-token' } });
-  assert.equal(resp.statusCode, 200);
-  assert.deepEqual(JSON.parse(resp.body), { cookie: 'fixture-cookie' });
-  assert.equal(resp.headers['Cache-Control'], 'no-store');
-  delete process.env.XMLY_COOKIE;
-  delete process.env.XMLY_SESSION_TOKEN;
+test('legacy session route never distributes credentials', async () => {
+  const resp = await require('../index').main({ path: '/xmly-session', headers: { authorization: 'Bearer fixture-token' } });
+  assert.equal(resp.statusCode, 410);
+  assert.equal(Object.hasOwn(JSON.parse(resp.body), 'cookie'), false);
 });

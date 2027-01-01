@@ -77,7 +77,7 @@ final class Build242FeatureTests: XCTestCase {
     // MARK: - 4. 音源管理小字
 
     func testSourceManageNotesBothPlatforms() throws {
-        // v2.8.3（牛马听书）：音源管理仅保留喜马拉雅FM + 导入。
+        // v2.8.3（NMTS）：音源管理仅保留喜马拉雅FM + 导入。
         let ios = try Self.source("tingshu/UI/Mine/SourceManageScreen.swift")
         XCTAssertTrue(ios.contains(
             "Row(id: SourceRegistry.XIMALAYA_FM, name: \"喜马拉雅FM\", note: \"VIP（云端登录态）\")"))

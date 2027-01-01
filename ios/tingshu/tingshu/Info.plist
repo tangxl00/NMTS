@@ -9,7 +9,7 @@
     <key>CFBundleExecutable</key>
     <string>$(EXECUTABLE_NAME)</string>
     <key>CFBundleIdentifier</key>
-    <string>com.tingyou.app.ios</string>
+    <string>com.tangxl00.nmts.ios</string>
     <key>CFBundleIconName</key>
     <string>AppIcon</string>
     <!-- v2.6.1：备选图标由构建设置 ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES 生成（asset 名 key） -->
@@ -29,9 +29,9 @@
     <key>CFBundlePackageType</key>
     <string>$(PRODUCT_BUNDLE_PACKAGE_TYPE)</string>
     <key>CFBundleShortVersionString</key>
-    <string>2.8.2</string>
+    <string>1.0.0</string>
     <key>CFBundleVersion</key>
-	<string>145</string>
+	<string>1</string>
     <key>LSRequiresIPhoneOS</key>
     <true/>
     <key>CFBundleURLTypes</key>
@@ -39,7 +39,7 @@
         <dict>
             <key>CFBundleURLSchemes</key>
             <array>
-                <string>tingshu</string>
+                <string>nmts</string>
             </array>
         </dict>
     </array>

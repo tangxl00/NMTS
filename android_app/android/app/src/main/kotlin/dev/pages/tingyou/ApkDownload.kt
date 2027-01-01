@@ -19,11 +19,11 @@ internal data class ApkRequest(
     val urls: List<String>,
     val size: Long?,
     val sha256: String?,
-    val fileName: String = "tingyou-update.apk",
+    val fileName: String = "nmts-update.apk",
 ) {
     init {
         require(Regex("""[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}""").matches(version))
-        val github = "https://github.com/tangxl00/tingshu/releases/download/v$version/tingyou-android-release.apk"
+        val github = "https://github.com/tangxl00/NMTS/releases/download/v$version/nmts-android-release.apk"
         val allowed = setOf(github, "https://gh-proxy.com/$github", "https://ghproxy.net/$github", BACKUP + github)
         require(urls.isNotEmpty() && urls.distinct().size == urls.size && allowed.containsAll(urls))
         require(size == null || size in 1L..MAX_BYTES)
@@ -63,7 +63,7 @@ internal class ApkDownload(
         private val versionPattern = Regex("""[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}""")
         private val cacheName = Regex(
             """($versionPattern)-(?:null|[1-9][0-9]{0,8})-(?:null|[0-9a-f]{64})""" +
-                """(?:(?:\.full)?\.part\.apk|-tingyou-(?:update(?:-\1)?|android-release)\.apk)"""
+                """(?:(?:\.full)?\.part\.apk|-nmts-(?:update(?:-\1)?|android-release)\.apk)"""
         )
 
         /** Run on the same worker as download/install. Never remove a pending newer APK. */

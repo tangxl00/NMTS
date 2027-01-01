@@ -23,7 +23,7 @@ enum StatisticsTransport {
 final class UsageTracker {
     static let shared = UsageTracker(identity: .shared)
 
-    private let endpoint = "https://1519991450-0vywqjh2s7.ap-guangzhou.tencentscf.com/v2/usage"
+    private let endpoint: URL?
     private let lock = NSLock()
     private let identity: DeviceIdStore
     private let session: URLSession
@@ -35,9 +35,11 @@ final class UsageTracker {
     private var uploads: [UUID: URLSessionDataTask] = [:]
     private var timer: Timer?
 
-    init(identity: DeviceIdStore, session: URLSession = StatisticsTransport.session) {
+    init(identity: DeviceIdStore, session: URLSession = StatisticsTransport.session,
+         endpoint: URL? = NMTSCloud.endpoint("v2/usage")) {
         self.identity = identity
         self.session = session
+        self.endpoint = endpoint
     }
 
     var isEnabled: Bool { identity.isEnabled }
@@ -127,12 +129,12 @@ final class UsageTracker {
         lock.withLock {
             guard !sourcePlays.isEmpty || !playFailures.isEmpty || networkFailures > 0 else { return }
             defer { clearCountsLocked() }
-            guard let id = identity.current, let url = URL(string: endpoint) else { return }
+            guard let id = identity.current, let url = endpoint else { return }
             var req = URLRequest(url: url, timeoutInterval: 10)
             req.httpMethod = "POST"
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
             req.setValue(id, forHTTPHeaderField: "X-Private-Device-Id")
-            req.setValue("TingYou/\(UpdateInfo.currentVersion)", forHTTPHeaderField: "User-Agent")
+            req.setValue("NMTS/\(UpdateInfo.currentVersion)", forHTTPHeaderField: "User-Agent")
             req.httpBody = try? JSONSerialization.data(withJSONObject: [
                 "sourcePlays": sourcePlays, "playFailures": playFailures, "networkFailures": networkFailures,
                 "networkFailureSources": networkFailureSources, "networkFailureReasons": networkFailureReasons,

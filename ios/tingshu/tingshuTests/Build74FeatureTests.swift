@@ -106,7 +106,7 @@ final class Build74FeatureTests: XCTestCase {
     // MARK: - 7 快捷入口
 
     func testHomeShortcutActionParsing() {
-        guard let url = URL(string: "tingshu://resume") else {
+        guard let url = URL(string: "nmts://resume") else {
             XCTFail("URL 构造失败"); return
         }
         XCTAssertEqual(HomeShortcuts.action(for: url), "resume")

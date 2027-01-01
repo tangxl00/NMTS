@@ -36,7 +36,7 @@ final class Build249FeatureTests: XCTestCase {
     }
 
     func testMirrorCandidatesHaveDirectFallback() throws {
-        let raw = "https://github.com/tangxl00/tingshu/releases/download/v2.4.9/app.apk"
+        let raw = "https://github.com/tangxl00/NMTS/releases/download/v2.4.9/app.apk"
         let c = DownloadMirrors.candidates(for: raw)
         XCTAssertEqual(c.count, 4)
         XCTAssertTrue(c.contains(raw))
@@ -45,14 +45,14 @@ final class Build249FeatureTests: XCTestCase {
 
     func testVersionLanding249() throws {
         let yml = try Self.source("../../ios/tingshu/project.yml")
-        XCTAssertTrue(yml.contains("MARKETING_VERSION: 2.8.2"))
-        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 145"))
+        XCTAssertTrue(yml.contains("MARKETING_VERSION: 1.0.0"))
+        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 1"))
         let plist = try Self.source("../../ios/tingshu/tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>2.8.2</string>"))
-        XCTAssertTrue(plist.contains("<string>145</string>"))
+        XCTAssertTrue(plist.contains("<string>1.0.0</string>"))
+        XCTAssertTrue(plist.contains("<string>1</string>"))
         let pubspec = try Self.source("../../android_app/pubspec.yaml")
-        XCTAssertTrue(pubspec.contains("version: 2.8.2+94"))
+        XCTAssertTrue(pubspec.contains("version: 1.0.0+1"))
         let meta = try Self.source("../../android_app/lib/core/app_meta.dart")
-        XCTAssertTrue(meta.contains("version = '2.8.2'"))
+        XCTAssertTrue(meta.contains("version = '1.0.0'"))
     }
 }

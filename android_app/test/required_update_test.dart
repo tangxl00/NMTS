@@ -10,7 +10,7 @@ const _version = '99.10.0';
 const _published = '2026-12-23T12:00:00Z';
 const _deadline = '2026-12-26T12:00:00.000Z';
 const _date = 'Sat, 26 Dec 2026 12:00:00 GMT';
-const _name = 'tingyou-android-release.apk';
+const _name = 'nmts-android-release.apk';
 const _url = '${AppMeta.repoUrl}/releases/download/v$_version/$_name';
 
 ReleaseResponse _release({

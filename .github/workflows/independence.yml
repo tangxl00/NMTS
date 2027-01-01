@@ -1,0 +1,44 @@
+name: NMTS source guards
+
+on:
+  push:
+    branches: [main, 'nmts/**']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  workflows:
+    if: github.repository == 'tangxl00/NMTS'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate GitHub Actions workflows
+        uses: docker://rhysd/actionlint:1.7.7
+  source:
+    if: github.repository == 'tangxl00/NMTS'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check application identity and embedded secrets
+        run: python tools/check_nmts_independence.py
+      - name: Run release helper tests
+        run: python -m unittest discover -s tools -p 'test_*.py'
+      - name: Write verification provenance
+        if: always()
+        run: |
+          echo "Commit: $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          echo 'Checks ran only on this GitHub hosted runner. No app packages were downloaded.' >> "$GITHUB_STEP_SUMMARY"

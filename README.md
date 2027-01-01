@@ -1,176 +1,97 @@
-# 朝夕听书（Tingshu）
+<p align="center"><img src="docs/nmts-mark.svg" width="128" alt="牛马听书：书页与耳机"></p>
 
-![平台](https://img.shields.io/badge/platform-iOS%20%7C%20Android-blue)
-![最新版本](https://img.shields.io/github/v/release/tangxl00/tingshu)
-![协议](https://img.shields.io/badge/license-MIT-blue)
+# 牛马听书 · NMTS
 
-**自用听书软件**：iOS / Android 双端，免登录、无广告，聚合多个公开音源，专注长时间收听。
+忙完了，听一会儿。
 
-> 非官方个人项目，与任何内容平台无官方关联或背书。应用本身不存储、不修改、不二次分发任何音源内容。
->
-> 软件开通优化建议通道，在我的-建议反馈中进行反馈
+NMTS 是一个独立的 Android / iOS 听书应用，保留书架、章节续听与后台播放，让每次打开都能接着上次的故事。项目从 [tingshu](https://github.com/tangxl00/tingshu) 演变而来，使用自己的应用身份、更新入口和发布流程。
 
+[GitHub Releases](https://github.com/tangxl00/NMTS/releases) · [构建记录](https://github.com/tangxl00/NMTS/actions) · [云端接入说明](docs/nmts-cloud.md)
 
----
+当前源码版本为 **1.0.0（1）**。版本号表示源码目标；安装包是否可用、构建是否通过，以对应提交的 Actions 和正式 Release 为准。仓库中的历史 `v2.*` 文档记录了继承代码的历史，不是 NMTS 的发布承诺。
 
-## 朝夕听书 v2.8.2
+本次独立化仍在接入阶段：仓库尚未配置 `NMTS_CLOUD_BASE_URL`，独立云端服务尚未部署验证，真实音源与分类可用性也尚未验证。固定数据测试用于检查代码契约；实际部署、目录数据与播放能力需要各自的远端结果。
 
-[下载 Android 与 iOS 安装包](https://github.com/tangxl00/tingshu/releases/tag/v2.8.2) · [安装说明与更新规则](docs/v2.8.2.md) · [上一版更新](docs/v2.8.1.md)
+## 日常收听
 
-- iOS 缩短点击 B 站章节后的等待：优先加载当前章节，支持分段的音频从所需位置开始读取，保留原音质和续听进度。
-- iOS 在「播放器 → 设置 → 点章起播用时」显示 B 站和听友的近期起播耗时。
-- iOS 在 GitHub 接口暂不可用时可从备用渠道取得正式版校验信息。旧版若仍提示无法取得校验信息，请选「备用下载 → 在浏览器中下载」。
-- Android 同步版本号，本次播放和更新改进集中在 iOS。
-- Android 校验安装包后打开系统安装器。iOS 可在应用内下载并校验 IPA，保存到「文件」或交给自签工具。
-- [2.7.5](docs/v2.7.5.md) 加入的清空历史后保留书架续听进度功能仍然可用。
-- 从 [2.7.4](docs/v2.7.4.md) 起，后续正式版本发布后有 72 小时宽限期。到期并联网确认对应平台的安装包可用后，需要更新才能继续使用。
-- 断网、检查服务异常或未提供对应安装包时仍可使用。恢复联网后自动再查。更新页提供立即更新、备用下载和重新检查。
-- 2.7.3 及更早版本保留原有的更新提醒。上一版的搜索、追更及缓存改进见 [2.7.3 说明](docs/v2.7.3.md)。
+- **书架与续听**：收藏常听的作品，保留章节和播放位置。
+- **发现与搜索**：按音源和分类找内容；请求失败时保留重试入口。
+- **播放器**：章节切换、倍速、睡眠定时、后台与锁屏控制。
+- **独立外观**：深绿、薄荷与暖金组成的新书页耳机标识，双端使用新的开屏设计。
 
-> Android v2.7.1 至 v2.7.9 正式版可直接更新。v2.6.3 的签名不同，无法覆盖安装。卸载旧版可能清除收藏、收听进度和下载，请勿为更新直接卸载旧版。
+音源可用性取决于已配置的服务和内容授权。云端音源未配置时会提示配置状态；不会把登录失败、超时或上游错误显示为空分类。
 
-## 使用说明
+## 两个应用可以并存
 
-底部导航依次为书架、发现、热榜、我的，默认打开书架。发现页各音源的分类、热榜四个分榜、收听历史都用书籍宫格，手机常规字号每行三本。
+| 项目 | NMTS 配置 |
+|---|---|
+| 显示名称 | 牛马听书 |
+| Android 正式包名 | `com.tangxl00.nmts` |
+| Android CI 预览包名 | `com.tangxl00.nmts.preview` |
+| iOS Bundle ID | `com.tangxl00.nmts.ios` |
+| 深链协议 | `nmts://` |
+| 更新与正式安装包 | `tangxl00/NMTS` 的 Releases |
+| Android 正式附件 | `nmts-android-release.apk` |
+| iOS 正式附件 | `NMTS-unsigned-<版本>-<build>.ipa` |
 
-书架右上角「管理」可以切换列表或宫格、按时间或名字排序。长按书籍可选择一本或多本，点击空白处退出选择。确认删除后仅移除所选收藏，收听历史保留，支持撤销。
+NMTS 的应用标识与原版不同，安装后独立保存数据。不要将原版的安装包或签名配置作为 NMTS 更新。CI 预览版与正式版也使用不同的 Android 包名。iOS IPA 未签名，需要使用自己的签名方式安装。
 
-每次冷启动都会检查收藏更新，Wi-Fi 和蜂窝网络下均会自动缓存每本书最多 5 个新章。使用蜂窝网络时会消耗移动流量。
+## 音源和 Cookie 放在哪里
 
-「我的 → 常用」第一项是「听书历史」，下方是「启动页面」。播放器设置已移到完整播放器底栏。章节、换源候选、倍速和音源管理保留列表。书架外部导入和备份与同步入口已移除。移除入口不会主动清除数据。
-
-## 功能特性
-
-### 发现与搜索
-
-- 分类浏览支持按音源切换分类，例如听友的推荐、最新、热门、连载和评书。
-- 音源切换：发现页顶部「音源：」下拉可选全部已启用音源；新音源接入后自动登记、双端一致（由 `SourceRegistry.discoverSources` 统一驱动）。
-- 从底部「热榜」打开榜单，浏览热播、上升、完本和追更榜单。
-- 聚合搜索并行检索启用的音源，合并书名与已知作者一致的版本，支持单独重试失败音源。
-- 搜索书名、作者或主播后，点击结果可查看章节。同一作品有多个版本时，可先选择要听的版本。
-- 搜索历史：聚焦搜索框时展示，点填即搜，支持单条删除与一键清空。
-- 上拉分页加载，失败可一键重试；分类结果本地缓存，减少重复请求。
-- 音源管理：「我的 → 常用 → 音源管理」可独立启停各音源，至少保留一个启用源。
-
-### 播放器
-
-- 分 P 即章节：自动连播、上一章 / 下一章、章节面板（当前章居中、已听 ✓、时长展示）。
-- 每本书单独记忆倍速，0.5× 至 4× 共 11 档。支持续听回退和长按加速。底部工具依次为章节、换源、定时、倍速、设置。在完整播放器点爱心即可收藏。迷你播放器保留播放与暂停。
-- 书籍详情与播放器的章节列表取消搜索框。超过 100 章时显示可横向滑动的分段按钮，每 50 章一组，末组按实际章数显示。
-- 断点续播：退到后台、切章、退出应用均保存进度，历史精确到「第 N 章 MM:SS」。
-- 睡眠定时可选 5、10、15、30、45、60、90 分钟，指定时间或听完 1 至 3 章。
-- 后台播放与锁屏控制：iOS 使用 `AVPlayer` + 系统媒体中心，Android 使用前台服务 + 系统媒体会话。
-- 音频焦点：来电或其它应用播放时自动暂停，打断结束后自动续播；拔耳机自动暂停。
-- 后续 5 章预缓存：播放当前章时后台预取，切章命中本地缓存；缓存上限 10 个文件 / 300 MB，优先保留正在听的书，同等优先级下先清理旧缓存。
-- 取流容错：B 站提供镜像候选链，取流停滞或 TLS / 连接级失败时自动换源重试（最多 3 次），耗尽后才报错。
-
-### 离线与缓存（Android）
-
-- 单集缓存与多集批量缓存，开始后可离开页面，下载在后台继续。
-- 通知栏实时显示正在缓存的集名与百分比，完成后自动消失。
-- 下载队列落盘，App 被系统回收或手动划掉后，重启自动续传未完成项。
-- 失败集单独列出原因并支持一键重试；缓存按作品原本的章节顺序展示。
-- 「我的」页提供缓存清理：仅清理临时缓存（音频预取 / 封面 / 发现缓存），不触碰离线下载与收听记录。
-
-### 其它
-
-- 分开显示本章进度和全书已听完章节数。
-- 「我的 → 常用 → 听书历史」支持按记录续听、删除单条和确认清空。
-- 外观模式：跟随系统 / 浅色 / 深色。
-- 启动时自动检查更新，回到前台或恢复联网时重新核实更新要求。普通多源检查在回到前台时保留 30 分钟间隔。
-- 宽限期内可在「我的 → 检查更新」阅读说明和选择下载源。到期并确认需要更新时进入更新页。安装仍需用户确认，iOS 需自行签名。
-- 独立免责声明页，双端文案一致。
-- 授权码：在「我的 → 建议反馈」文本框直接粘贴 JWT（或 `tingshu://settoken` 深链），保存前严格校验 332 字符/三段 36-251-43，并做网关验签；输入时实时显示字符数与三段长度，一次保存长期生效。
-
-
-
----
-
-## 下载与安装
-
-前往 [Releases](https://github.com/tangxl00/tingshu/releases/latest) 下载最新版本。
-
-### Android
-
-- 下载 `tingyou-android-release.apk`，适用于 ARM64 设备。
-- 正式包名为 `dev.pages.tingyou`。本版已用正式证书签名，和 v2.6.3 的签名不同，无法覆盖安装该版本。
-- 应用内「我的 → 检查更新」可直接下载新版本，并可切换下载镜像解决国内直链慢或超时的问题。
-
-### iOS
-
-- 安装包：`TingYou-unsigned-<版本>-<build>.ipa`（未签名）。
-- 要求：iOS 17.0+（SwiftData 依赖）；Bundle ID `com.tingyou.app.ios`。
-- 未签名 IPA 无法直接安装，需自行用爱思助手 / AltStore / Sideloadly 等工具以**自己的 Apple ID** 签名；免费签名通常 7 天有效期，到期需重签（覆盖安装即可，无需卸载）。
-- 网络策略：全禁明文 HTTP（`NSAllowsArbitraryLoads = false`），出站请求受域名白名单约束。
-
----
-
-## 在 GitHub Actions 构建与测试
-
-在 [Android APK](https://github.com/tangxl00/tingshu/actions/workflows/android.yml) 或 [iOS Build & Test](https://github.com/tangxl00/tingshu/actions/workflows/ios.yml) 选择 **Run workflow**，选定目标分支后运行。依赖安装、编译、打包和所有检测只在 GitHub 托管的运行器上执行。iOS 使用 Apple Silicon。
-
-核对运行记录中的提交 SHA 和各步骤结果，尤其是独立运行的 iOS 模拟器测试和 Android 非阻断分析。产物与报告保留在 GitHub，交付时分享运行记录或 [Release](https://github.com/tangxl00/tingshu/releases) 链接。
-
----
-
-## 目录结构
+新增的云端音源接入按以下链路工作：
 
 ```text
-.
-├── .github/workflows/
-│   ├── android.yml          # Flutter 构建、单测、上传 APK、打 tag 发 Release
-│   └── ios.yml              # 构建、独立模拟器测试、打包未签名 IPA
-├── android_app/             # Android 端（Flutter / Dart）
-│   ├── lib/                 # core / data / models / player / services / pages / widgets
-│   ├── android/             # 原生通道、签名配置
-│   ├── assets/              # 图标、悦听本地索引
-│   └── docs/                # 截图与文档
-├── ios/tingshu/             # iOS 端（SwiftUI / Swift）
-│   ├── tingshu/             # App / Models / Data / Network / Playback / Services / UI / Resources
-│   ├── tingshuTests/        # XCTest 单元测试与源码级守卫测试
-│   └── tingshuUITests/      # XCUITest 界面测试
-└── tools/                   # 辅助脚本（图标生成等）
+NMTS 客户端 → NMTS 鉴权接口 → 已获授权的内容服务
+                              ↑
+                      云端运行时注入凭据
 ```
 
-子项目另有独立文档：[Android 端说明](android_app/README.md) · [iOS 端说明](ios/tingshu/README.md)。
+客户端只编入公开的 `NMTS_CLOUD_BASE_URL`，并在需要时使用用户单独配置、可撤销的访问授权码。内容服务的地址、服务令牌与可选 Cookie 仅在云端运行时配置；Cookie 不进入客户端、GitHub 构建参数或 Release 附件。旧的 `/xmly-session` 凭据下发接口永久返回 `410 Gone`。公开的 `/v1/sources` 仅提供 NMTS 单音源目录元数据。
 
----
+不要把 Cookie 粘贴到 Issue、PR、工作流输入、仓库变量、源码或构建日志中。曾经公开过的凭据应在原服务撤销并更换；新增忽略规则无法清除 Git 历史中的旧凭据。
 
-## 自动化测试与发布
+仓库还保留原项目的其他公开源适配代码及兼容配置。它们与新云端音源接入分别维护，不能据此推断所有遗留接口都已完成迁移。云端服务、分类检测的配置和限制见 [接入说明](docs/nmts-cloud.md)。
 
-**客户端更新** 普通版本查询使用 GitHub Releases API 和 gh-proxy.com 的 API 镜像。强制更新策略、音源和网关配置仍由自有接口独立刷新。客户端不通过腾讯云下载安装包，发布到 GitHub 即可。旧的[腾讯云静态下载页](docs/cloudbase-download.md)独立维护。
+## 构建、检测与发布
 
-- 自动模式先比较 gh-proxy.com、ghproxy.net 和 GitHub 直链，三条线路都失败才尝试 gh-proxy.org。手动选线只通过所选线路在应用内下载。
-- 取得可信大小和 SHA-256 后，安装包按 256 KiB 起步分片。传输快时逐步增至 1 MiB，慢时减半，最小 64 KiB。超时、连接中断或临时服务错误时最多连续重试两次，再换线续传。服务器不支持分片时可回退整包校验。
-- iOS 缺少可信摘要时不在应用内保存 IPA。Android 缺少摘要时仅整包下载，仍校验包名、版本和签名。
-- iOS 更新页提示无法获取校验信息时，可选「备用下载 → GitHub 备用直链」，在签名前对照正式版附件的 SHA-256。仅切换镜像再点「立即更新」也需要先取得可信摘要。
-- **IPA 校验记录**：新版客户端在缺少摘要时并行查询 GitHub 标签、仓库 `ipa-checksums` 分支中的同标签记录和自有更新接口。只接受与目标版本、文件名和完整地址匹配的正式发布信息。v2.8.1 及更早版本不会读取分支记录。
+所有依赖安装、图标生成、构建、打包、测试、lint、语法检查、静态分析、安全检查与运行验证，只能在 **GitHub Actions 的 GitHub 托管 runner** 上执行。产物和报告保留在 GitHub，不下载到本地作检查或交付。
 
-- **iOS** 在 GitHub 托管的 Apple Silicon 运行器上分别测试和归档。模拟器测试独立运行，打包后核对版本号、后台音频、网络配置、图标和启动屏。
-- **Android** 在 GitHub 上运行 Flutter 测试、静态分析和打包。正式构建校验 ARM64 包名、版本、架构和签名，并与上一版 APK 的证书比对。
-- **发布**：v2.8.2 使用 GitHub Actions 核对同一提交的双端构建、测试和线路验证结果，校验 APK 与未签名 IPA 后一起公开到 GitHub Releases，并触发 IPA 校验记录工作流。
-- 正式版两端附件就绪后，核对 **IPA update metadata** 工作流。使用工作流令牌发布时，发布流程应在最后显式触发 `gh workflow run ipa-metadata.yml --ref main`（需 `actions: write`），也可在 Actions 手动运行。它只为最新正式版新增校验记录，已存在的记录必须与 GitHub 完全一致，不能覆盖。
-- **版本约定**　Android 和 iOS 使用相同的版本号。末位逢十进一，例如 2.7.9 的下一版是 2.8.0。每次发版同步更新 README 中的版本号和功能说明。
+| 工作流 | 作用 |
+|---|---|
+| [NMTS source guards](https://github.com/tangxl00/NMTS/actions/workflows/independence.yml) | 检查应用身份、版本一致性、工作流与当前源码凭据模式 |
+| [NMTS cloud contracts](https://github.com/tangxl00/NMTS/actions/workflows/nmts-cloud.yml) | 用固定数据验证云端接口契约及凭据边界 |
+| [NMTS category metadata](https://github.com/tangxl00/NMTS/actions/workflows/nmts-categories.yml) | 手动检查已授权云端服务的分类元数据；未配置时明确跳过 |
+| [NMTS Android](https://github.com/tangxl00/NMTS/actions/workflows/android.yml) | Flutter 与原生测试、分析、ARM64 APK 构建及身份校验 |
+| [NMTS iOS](https://github.com/tangxl00/NMTS/actions/workflows/ios.yml) | 模拟器单元测试、设备归档及未签名 IPA |
+| [Prepare NMTS release draft](https://github.com/tangxl00/NMTS/actions/workflows/publish.yml) | 为同一提交运行验证，使用 NMTS 独立签名，准备双端 Release 草稿 |
+| [NMTS IPA metadata](https://github.com/tangxl00/NMTS/actions/workflows/ipa-metadata.yml) | 根据正式 Release 的元数据记录 IPA 校验信息 |
 
----
+普通 Android CI 产物是 `nmts-android-preview.apk`，用于单独安装的预览应用。只有发布工作流使用 NMTS 专属签名生成正式包；缺少签名时发布预检会明确失败。
 
-## 免责声明
+图标在 GitHub runner 上从 `tools/render_nmts_brand.py` 的书页耳机几何图形生成，覆盖双端主图标与备选图标。云端契约通过后才生成 `service.zip` 与 `SHA256SUMS.txt`，保存为同一提交的 Actions artifact；该工作流只准备部署包。
 
-1. 本应用为第三方个人开发的播放工具，与相关平台官方无任何关联，不代表、也不受官方授权或认可。
-2. 应用内所有音频、封面、文字等内容均来自第三方平台的公开链接，版权归原作者及相关权利人所有。本应用不存储、不修改、不二次分发任何内容。
-3. 内容仅供个人学习、研究与试听交流使用，请勿用于任何商业用途；请勿下载、录制或传播相关内容。
-4. 请在试听后支持正版：如喜欢某部作品，建议前往官方平台购买、订阅或支持作者。
-5. 若权利人认为本应用侵犯其合法权益，请告知开发者，我们将在核实后及时处理（包括但不限于移除相关入口）。
-6. 因使用本应用产生的任何直接或间接后果，由使用者自行承担。
+维护者先在仓库 **Variables** 配置公开 HTTPS 基址 `NMTS_CLOUD_BASE_URL`，再在 **Secrets** 配置下列四项独立 Android 签名凭据：
 
----
+- `NMTS_ANDROID_KEYSTORE_BASE64`
+- `NMTS_ANDROID_STORE_PASSWORD`
+- `NMTS_ANDROID_KEY_ALIAS`
+- `NMTS_ANDROID_KEY_PASSWORD`
 
-## 协议
+在 `main` 上手动运行发布草稿工作流，版本和 build 必须与双端源码一致。全部验证通过后，安装包、SHA-256 和提交出处保留在 GitHub Release 草稿中，审核后在 GitHub 发布。通过工作流令牌创建的发布事件可能不会触发后续工作流，正式发布后应核对或手动运行 IPA metadata 工作流。
 
-[MIT](android_app/LICENSE)
+## 代码目录
 
+```text
+android_app/          Flutter 客户端及 Android 原生能力
+ios/tingshu/          SwiftUI 客户端与测试；保留内部工程目录名
+tingyou-update-proxy/ NMTS 服务接口及兼容更新服务
+.github/workflows/   GitHub 托管构建、验证和发布流程
+tools/               只在 GitHub runner 处理的生成与发布工具
+docs/                云端契约、新标识及历史版本说明
+```
 
+## 内容与开源
 
-## 致谢
+仅接入用户自有或取得使用授权的内容。Cookie 存在云端并不代表获得内容权益；平台账号的订阅或购买权限仍由内容服务校验。本项目与相关内容平台无官方关联。
 
-参考与借鉴了以下开源项目的思路：PiliPlus、biu、bbplayer、bili-music、BiliPai 等。
+代码沿用 [MIT 协议](android_app/LICENSE)。感谢原项目及其引用的开源工作。

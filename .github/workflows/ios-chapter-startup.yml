@@ -1,80 +1,15 @@
-name: iOS chapter startup comparison
+name: Legacy iOS chapter startup comparison (disabled)
 
 on:
-  push:
-    branches: [perf/bili-startup, 'release/2.8.2']
-    paths:
-      - '.github/workflows/publish-282.yml'
-      - '.github/workflows/ios-chapter-startup.yml'
-      - 'ios/tingshu/tingshuTests/ChapterStartupBenchmark.swift'
-      - 'ios/tingshu/tingshu/Playback/**'
-      - 'ios/tingshu/tingshu/Services/BiliAdapter.swift'
   workflow_dispatch:
-
-concurrency:
-  group: chapter-startup-${{ github.ref }}
-  cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
-  compare:
-    runs-on: macos-15
-    timeout-minutes: 25
-    defaults:
-      run:
-        working-directory: ios/tingshu
+  disabled:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: Prepare Apple Silicon simulator project
-        run: |
-          set -euo pipefail
-          test "$(uname -m)" = arm64
-          if [[ -d /Applications/Xcode_26.3.app ]]; then
-            sudo xcode-select -s /Applications/Xcode_26.3.app
-          fi
-          if ! brew list xcodegen >/dev/null 2>&1; then
-            brew install xcodegen
-          fi
-          xcodegen generate
-          python3 - <<'PY'
-          import xml.etree.ElementTree as ET
-          path = 'tingshu.xcodeproj/xcshareddata/xcschemes/tingshu.xcscheme'
-          tree = ET.parse(path)
-          action = tree.find('TestAction')
-          action.set('shouldUseLaunchSchemeArgsEnv', 'NO')
-          env = action.find('EnvironmentVariables')
-          if env is None:
-              env = ET.SubElement(action, 'EnvironmentVariables')
-          ET.SubElement(env, 'EnvironmentVariable', key='MEASURE_CHAPTER_STARTUP', value='1', isEnabled='YES')
-          tree.write(path, encoding='utf-8', xml_declaration=True)
-          PY
-      - name: Measure chapter selection to advancing playback clock
-        env:
-          TEST_RUNNER_MEASURE_CHAPTER_STARTUP: '1'
-        run: |
-          set -euo pipefail
-          SIM_UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for rt,devs in json.load(sys.stdin)["devices"].items() if ".iOS-" in rt for d in devs if d["name"].startswith("iPhone")))')
-          log="$RUNNER_TEMP/measure.log"
-          rc=0
-          xcodebuild -project tingshu.xcodeproj -scheme tingshu -configuration Debug \
-            -destination "id=$SIM_UDID" -destination-timeout 120 -derivedDataPath "$RUNNER_TEMP/build" \
-            -parallel-testing-enabled NO CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=YES \
-            -only-testing:tingshuTests/BiliSegmentIndexTests -only-testing:tingshuTests/ChapterLoopbackTests \
-            -only-testing:tingshuTests/Build59CrossChapterSelfHealTests \
-            -only-testing:tingshuTests/ChapterStartupBenchmark test > "$log" 2>&1 || rc=$?
-          grep -E 'STARTUP_BENCH|: error:|^\*\* TEST' "$log" | tail -70 || true
-          if [[ $rc != 0 ]]; then exit "$rc"; fi
-          if ! grep -q 'STARTUP_BENCH stage=summary ' "$log"; then
-            echo '::error::No simulator measurement summary was produced.'
-            exit 1
-          fi
-          echo '### iOS 模拟器：点章到播放时钟推进（毫秒）' >> "$GITHUB_STEP_SUMMARY"
-          echo '仅比较两边都起播的轮次。差值为 B 站减听友；无配对时不计算。' >> "$GITHUB_STEP_SUMMARY"
-          grep 'STARTUP_BENCH stage=' "$log" | sed 's/.*STARTUP_BENCH /    /' >> "$GITHUB_STEP_SUMMARY"
-          if grep -q 'stage=summary status=no_pairs' "$log"; then
-            echo '::warning::No paired starts. The speed difference is unknown.'
-          fi
+      - name: Explain the disabled inherited benchmark
+        run: echo 'The inherited simulator benchmark using live provider audio is disabled for NMTS.' >> "$GITHUB_STEP_SUMMARY"

@@ -19,7 +19,7 @@ import org.junit.rules.TemporaryFolder
 
 class ApkDownloadTest {
     @get:Rule val tmp = TemporaryFolder()
-    private val github = "https://github.com/tangxl00/tingshu/releases/download/v1.0.0/tingyou-android-release.apk"
+    private val github = "https://github.com/tangxl00/NMTS/releases/download/v1.0.0/nmts-android-release.apk"
     private val mirror = "https://gh-proxy.com/$github"
     private val backup = "https://gh-proxy.org/$github"
     private val apk = byteArrayOf(0x50, 0x4b, 3, 4) + ByteArray(65536) { it.toByte() }
@@ -35,16 +35,16 @@ class ApkDownloadTest {
         val installed = key("2.9.3")
         val pending = key("2.10.0")
         val remove = listOf(
-            "$installed-tingyou-update-2.9.3.apk", "$installed.part.apk",
-            "$installed.full.part.apk", "2.8.9-null-null-tingyou-update.apk",
-            "2.9.2-65540-null-tingyou-android-release.apk"
+            "$installed-nmts-update-2.9.3.apk", "$installed.part.apk",
+            "$installed.full.part.apk", "2.8.9-null-null-nmts-update.apk",
+            "2.9.2-65540-null-nmts-android-release.apk"
         )
         val keep = listOf(
-            "$pending-tingyou-update-2.10.0.apk", "$pending.part.apk",
-            "$installed-tingyou-update-2.10.0.apk", "$installed-foreign.apk",
+            "$pending-nmts-update-2.10.0.apk", "$pending.part.apk",
+            "$installed-nmts-update-2.10.0.apk", "$installed-foreign.apk",
             "episode.mp3", "2.9.3-not-an-update.apk"
         )
-        val folder = dir.resolve("$installed-tingyou-update.apk").apply { mkdir() }
+        val folder = dir.resolve("$installed-nmts-update.apk").apply { mkdir() }
         val outside = tmp.newFile("$installed.part.apk")
         (remove + keep).forEach { dir.resolve(it).writeText("data") }
         ApkDownload.cleanupInstalled(dir, "unknown")

@@ -1,16 +1,16 @@
-# 朝夕听书 iOS（com.tingyou.app.ios）
+# NMTS iOS（com.tangxl00.nmts.ios）
 
 iOS 原生 SwiftUI 移植版，与安卓 v1.3.3（com.tingyou.app）功能对齐。沙箱内仅完成源码编写，编译与测试由 GitHub Actions macOS runner 执行。
 
 > **版本状态（以本节为准）**：当前版本 **2.3.1 (build 100)**。本文件下方 §1–§10 写于 v1.3.3/build 27 时期，其中版本号、测试数量、音源清单等历史口径已过时；§11 及之后各 build 章节按时间追加，记录了后续变更。**凡与本节冲突之处，以本节及 `ios/tingshu/project.yml`、`Info.plist` 为准。**
 >
-> - 真实版本号：`project.yml` 的 `MARKETING_VERSION: 1.4.4` / `CURRENT_PROJECT_VERSION: 59`，CI 打包产物名由归档 Info.plist 动态生成（`TingYou-unsigned-1.4.4-59.ipa`），不再硬编码。
+> - 真实版本号：`project.yml` 的 `MARKETING_VERSION: 1.4.4` / `CURRENT_PROJECT_VERSION: 59`，CI 打包产物名由归档 Info.plist 动态生成（`NMTS-unsigned-1.4.4-59.ipa`），不再硬编码。
 > - 在役音源：听友 FM（tingyou）、B 站（bili）、易听书（yitingshu）。ting15 / ting08 / ting59 / mekui / aikeu / 悦听（ytysxs）已陆续下架，§7 中的相关描述为历史状态。
 > - 测试规模：38 个单测文件 / 46 个 XCTestCase 类 / 358 个 `func test`，另有 2 个 UI 测试文件 / 10 个 UI 用例（以源码 grep 实数为准，§8 的计数已过时；云同步功能移除后同步删除 31 个相关用例）。
 
 ## 1. 关键信息
 
-- **Bundle ID**：`com.tingyou.app.ios`
+- **Bundle ID**：`com.tangxl00.nmts.ios`
 - **CFBundleShortVersionString**：`1.4.4`（历史文档中的 1.3.3 已过时）
 - **CFBundleVersion**：`59`（历史文档中的 27 已过时）
 - **最低系统**：iOS 17.0（SwiftData 依赖）
@@ -43,7 +43,7 @@ ios/tingshu/
 
 ## 3. 提交构建与测试
 
-打开 [iOS Build & Test](https://github.com/tangxl00/tingshu/actions/workflows/ios.yml)，选择 **Run workflow** 和目标分支。依赖安装、项目生成、编译、模拟器测试和打包仅在 GitHub 托管的 Apple Silicon 运行器上执行。
+打开 [iOS Build & Test](https://github.com/tangxl00/NMTS/actions/workflows/ios.yml)，选择 **Run workflow** 和目标分支。依赖安装、项目生成、编译、模拟器测试和打包仅在 GitHub 托管的 Apple Silicon 运行器上执行。
 
 ## 4. 查看 GitHub Actions 结果
 
@@ -56,7 +56,7 @@ ios/tingshu/
 
 ## 5. 自签安装（iPhone 用户）
 
-正式版入口：[GitHub Releases](https://github.com/tangxl00/tingshu/releases)。iOS 17 及以上用户可按对应版本说明，用自己的 Apple ID 通过爱思助手、AltStore 或 Sideloadly 为正式版 IPA 签名安装。续签时保持相同账号和应用标识，直接覆盖安装，避免丢失数据。
+正式版入口：[GitHub Releases](https://github.com/tangxl00/NMTS/releases)。iOS 17 及以上用户可按对应版本说明，用自己的 Apple ID 通过爱思助手、AltStore 或 Sideloadly 为正式版 IPA 签名安装。续签时保持相同账号和应用标识，直接覆盖安装，避免丢失数据。
 
 ## 6. 出站 TLS 校验与域名白名单
 
@@ -297,7 +297,7 @@ b48 真机复测反馈两项遗留问题，本 build 修复。
 ## 15. v2.2.6 · build 95：配置驱动的付费网关链路
 
 - 新增 `WuyuGateway.swift`（iOS）/ `wuyu_gateway.dart`（Android）：付费网关客户端。网关地址、解析路径、请求方法、鉴权头、响应字段路径全部由云函数 `/latest` 的 `gateway` 配置下发（`GatewayConfigStore` / `GatewayConfigStore`），App 不写死任何端点——第三方网关 HTTP→HTTPS、`/bp/url2` 改版等变化只改云端配置即可生效，无需重发版。
-- Bearer JWT 鉴权：token 为服务端 HS256 签发、App 端不能本地生成；通过 `tingshu://settoken?jwt=...` 深链写入（iOS `HomeShortcuts.gatewayToken` + `ContentView.onOpenURL`；Android Manifest scheme + `MainActivity.consumeGatewayToken` + `tingyou/deeplink` Channel），并在「我的 → 网关鉴权 Token」提供手动粘贴入口。双端 token 各自存 UserDefaults / SharedPreferences。
+- Bearer JWT 鉴权：token 为服务端 HS256 签发、App 端不能本地生成；通过 `nmts://settoken?jwt=...` 深链写入（iOS `HomeShortcuts.gatewayToken` + `ContentView.onOpenURL`；Android Manifest scheme + `MainActivity.consumeGatewayToken` + `tingyou/deeplink` Channel），并在「我的 → 网关鉴权 Token」提供手动粘贴入口。双端 token 各自存 UserDefaults / SharedPreferences。
 - 付费章节分流：`PlaybackRepository`（iOS）/ `SourceRouter`（Android）对 `isPaid` 章节先尝试网关解析；网关未配置 / 未授权 / 解析失败一律回落原 `PaidError` / `QingtingPaidException` 提示（「到 App 内收听」），免费章节与既往行为完全一致。
 - `PinnedDomainAllowlist.isAllowed` 在 fail-closed 前提下合并网关配置下发的 `allowHosts`（后缀匹配），无配置时为空、行为不变。Android 走 HTTPS 默认网络策略，无需改 network_security_config。
 - 云函数 `index.js`：`/latest` 新增 `gateway: GATEWAY_CONFIG`，默认 `enabled: false`，待抓包拿到新协议与有效 token 后仅需更新云函数配置。
@@ -308,7 +308,7 @@ b48 真机复测反馈两项遗留问题，本 build 修复。
 
 - 「我的」页新增「授权 → 授权码」独立入口（iOS `GatewayTokenScreen` / Android `GatewayTokenScreen`），不再只能在「建议反馈」里粘贴长 JWT。
 - 输入时即时显示识别到的字符数、三段长度、uid 尾号与结构校验结果；保存前仍走 JWT 结构校验 + 网关第一跳验签，无效不保存。
-- 支持查看当前已保存状态（尾号）与一键清除；原「建议反馈」粘贴、`tingshu://settoken?jwt=` 深链继续兼容。
+- 支持查看当前已保存状态（尾号）与一键清除；原「建议反馈」粘贴、`nmts://settoken?jwt=` 深链继续兼容。
 - 鉴权失败文案统一指向「我的 → 授权码」。
 - 版本落点：MARKETING_VERSION 2.2.9 / CURRENT_PROJECT_VERSION 98 / Android 2.2.9+47；新增 Build98FeatureTests 双端守卫。
 
@@ -316,7 +316,7 @@ b48 真机复测反馈两项遗留问题，本 build 修复。
 ## 17. v2.3.0 · build 99：更新红点修复 + 授权码回归反馈框
 
 - 「我的」Tab 更新红点由 tabItem 内 overlay 自绘圆点（iOS 17 会被 UITabBar 裁剪而不可见）改为系统原生 `.badge(hasUpdateBadge ? 1 : nil)`，挂在 tab 内容视图上，随 `@AppStorage updateAvailableVersion` 自动刷新。Android 端继续用 Material 3 `Badge` 角标。
-- 撤销 v2.2.9 新增的独立「授权码」入口：iOS `GatewayTokenScreen` / Android `GatewayTokenScreen` 均移除；授权码回归「我的 → 建议反馈」文本框粘贴，`tingshu://settoken?jwt=` 深链继续兼容。
+- 撤销 v2.2.9 新增的独立「授权码」入口：iOS `GatewayTokenScreen` / Android `GatewayTokenScreen` 均移除；授权码回归「我的 → 建议反馈」文本框粘贴，`nmts://settoken?jwt=` 深链继续兼容。
 - `GatewayTokenStore.isExact(_:)` / `GatewayTokenStore.isExact(String:)`：严格长度校验（332 字符 + 三段 36/251/43），在网关验签前拦截 331 错版；`diagnostic` 实时回显字符数与三段长度，反馈框粘贴时即标红提示。
 - 鉴权失败文案统一改回「我的 → 建议反馈」。
 - 版本落点：MARKETING_VERSION 2.3.0 / CURRENT_PROJECT_VERSION 99 / Android 2.3.0+48；改写 Build83（红点写法）与 Build98（入口回归/严格校验/版本）守卫。

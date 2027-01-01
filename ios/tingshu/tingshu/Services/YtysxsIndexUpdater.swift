@@ -9,13 +9,14 @@ import Foundation
 /// - 冷启动窗口内经 LaunchPreloader 调用；测试宿主跳过真网络（与 LaunchPreloader 同口径）。
 enum YtysxsIndexUpdater {
 
-    static let endpoint = "https://1519991450-0vywqjh2s7.ap-guangzhou.tencentscf.com/ytysxs-index"
+    static var endpoint: String { NMTSCloud.metadataURL("ytysxs-index") }
     private static let lastCheckKey = "ytysxsIndexLastCheckAt"
     private static let lastVersionKey = "ytysxsIndexLastVersion"
     private static let checkInterval: TimeInterval = 24 * 3600
 
     /// 每日一次检查。冷启动调用；节流未到 / 测试宿主直接返回。
     static func refreshIfNeeded(diskCache: YtysxsDiskCache? = nil) async {
+        guard NMTSCloud.baseURL != nil else { return }
         let defaults = UserDefaults.standard
         let now = Date().timeIntervalSince1970
         let last = defaults.double(forKey: lastCheckKey)

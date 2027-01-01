@@ -12,7 +12,7 @@ final class Build93FeatureTests: XCTestCase {
 
         let search = SourceEnabledStore.searchSources
         XCTAssertEqual(search, [SourceRegistry.XIMALAYA_FM],
-                       "v2.8.3（牛马听书）：搜索清单仅喜马拉雅FM")
+                       "v2.8.3（NMTS）：搜索清单仅喜马拉雅FM")
         XCTAssertFalse(search.contains(SourceRegistry.WUYU_QINGTING))
         XCTAssertFalse(search.contains(SourceRegistry.QINGTING),
                        "旧蜻蜓源已移出搜索清单（常量/适配器保留）")
@@ -94,10 +94,10 @@ final class Build93FeatureTests: XCTestCase {
 
     func testBuildNumber() throws {
         let plist = try Self.source("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>145</string>"),
-                      "Info.plist CFBundleVersion 必须为 145")
-        XCTAssertTrue(plist.contains("<string>2.8.2</string>"),
-                      "CFBundleShortVersionString 必须为 2.8.2")
+        XCTAssertTrue(plist.contains("<string>1</string>"),
+                      "Info.plist CFBundleVersion 必须为 1")
+        XCTAssertTrue(plist.contains("<string>1.0.0</string>"),
+                      "CFBundleShortVersionString 必须为 1.0.0")
     }
 
     // MARK: - 工具

@@ -13,6 +13,7 @@ import '../services/wuyu_gateway.dart';
 import 'apk_update_actions.dart';
 import 'existing_books.dart';
 import 'cache_cleaner.dart';
+import 'cloud_authorization_screen.dart';
 import 'disclaimer_screen.dart';
 import 'history_screen.dart';
 import 'listening_trend_screen.dart';
@@ -101,7 +102,7 @@ class _MineScreenState extends State<MineScreen> {
     // 冷启动/开屏预加载已检测到新版本（红点）→ 进入「我的」自动展开页内卡片。
     // 用户点过「暂不更新」的同版本不自动展开；每个页面实例只自动展开一次。
     // v2.4.2：暂不更新改为内存态（_dismissedVersion），重新进入 App 后失效。
-    if (!const bool.fromEnvironment('TINGSHU_PREVIEW') &&
+    if (!const bool.fromEnvironment('NMTS_PREVIEW') &&
         v.isNotEmpty &&
         v != AppMeta.version &&
         !_didAutoPresentUpdate &&
@@ -489,6 +490,16 @@ class _MineScreenState extends State<MineScreen> {
             onTap: () => _clearCache(context),
           ),
           ListTile(
+            title: const Text('云端授权'),
+            subtitle: const Text('设置 NMTS 个人云端授权码'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const CloudAuthorizationScreen(),
+              ),
+            ),
+          ),
+          ListTile(
             title: const Text('建议反馈'),
             subtitle: const Text('想法与问题，欢迎反馈'),
             trailing: const Icon(Icons.chevron_right),
@@ -500,7 +511,7 @@ class _MineScreenState extends State<MineScreen> {
             child:
                 Text('关于', style: Theme.of(context).textTheme.labelLarge),
           ),
-          if (const bool.fromEnvironment('TINGSHU_PREVIEW'))
+          if (const bool.fromEnvironment('NMTS_PREVIEW'))
             const ListTile(title: Text('当前版本'), trailing: Text('v${AppMeta.version}-preview'))
           else ListTile(
             title: Row(
@@ -536,7 +547,7 @@ class _MineScreenState extends State<MineScreen> {
                 : const Icon(Icons.chevron_right),
             onTap: () => _checkUpdate(context, manual: true),
           ),
-          if (!const bool.fromEnvironment('TINGSHU_PREVIEW') &&
+          if (!const bool.fromEnvironment('NMTS_PREVIEW') &&
               _updatePanelOpen && _updateResult != null)
             OptionalUpdatePanel(
               info: _updateResult!,

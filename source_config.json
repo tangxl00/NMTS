@@ -1,5 +1,5 @@
 {
-  "_comment": "听友FM 音源配置单一真源。改这里后运行 python tools/gen_source_config.py 重新生成双端内置基线；运行时云函数 /latest 会下发同构配置覆盖内置值，换域只需改云函数配置并部署，已安装用户无需更新 App。音频直链域随 play_url 变化，必须保留在 allowedHosts。",
+  "_comment": "遗留公开源兼容配置，不保存NMTS云端音源的私有地址、服务令牌或Cookie。需更新内置兼容基线时，仅在GitHub托管Actions runner运行 tools/gen_source_config.py；新增NMTS音源通过公开NMTS_CLOUD_BASE_URL访问，真实上游与凭据只在云端运行时配置。",
   "version": 2,
   "tingyou": {
     "apiBase": "https://tingyouba.com/listening-api/",

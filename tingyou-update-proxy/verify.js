@@ -1,10 +1,11 @@
 'use strict';
 
 // Only CloudBase can establish the caller's identity. Never inspect unverified JWT claims.
-const ENV = 'tingshu-d2gjera4688800c8e';
+const ENV = (process.env.NMTS_AUTH_ENV_ID || '').trim();
 const INTROSPECT = 'https://' + ENV + '.api.tcloudbasegateway.com/auth/v1/token/introspect';
 
 exports.verify = async function verify(authorization, request = globalThis.fetch, admin = false) {
+  if (!ENV) return 503;
   if (typeof authorization !== 'string' || !/^Bearer [A-Za-z0-9._~+/-]+=*$/i.test(authorization)) return 401;
   try {
     const result = await request(INTROSPECT, {
@@ -35,3 +36,15 @@ exports.verify = async function verify(authorization, request = globalThis.fetch
 };
 
 exports.verifyAdmin = authorization => exports.verify(authorization, globalThis.fetch, true);
+
+// Individually issued, revocable access codes. Only their digests live in runtime config.
+// Existing app access-code UI sends the user's code; no code is baked into a build.
+exports.verifyAudio = async function (authorization) {
+  const hashes = (process.env.NMTS_AUDIO_CLIENT_TOKEN_SHA256S || '').split(',').map(s => s.trim()).filter(Boolean);
+  if (!hashes.length) return exports.verify(authorization);
+  if (typeof authorization !== 'string' || !/^Bearer [A-Za-z0-9._~-]{24,256}$/.test(authorization)) return 401;
+  const { createHash, timingSafeEqual } = require('node:crypto');
+  const digest = createHash('sha256').update(authorization.slice(7)).digest();
+  return hashes.some(hash => /^[a-f0-9]{64}$/.test(hash) &&
+    timingSafeEqual(digest, Buffer.from(hash, 'hex'))) ? 200 : 401;
+};

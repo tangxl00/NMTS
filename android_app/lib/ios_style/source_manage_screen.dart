@@ -4,7 +4,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-
+import 'cloud_authorization_screen.dart';
 import 'source_registry.dart';
 import 'source_router.dart';
 import 'storage.dart';
@@ -21,11 +21,12 @@ class SourceManageScreen extends StatefulWidget {
 class _SourceManageScreenState extends State<SourceManageScreen> {
   final Map<String, ProbeState> _probes = {};
   final Map<String, int> _latency = {};
+  final Map<String, String> _probeErrors = {};
   bool _rejected = false;
 
   // v2.8.3（牛马听书）：仅保留喜马拉雅FM；导入为本地功能入口。
   static const _rows = <({String id, String name, String? note})>[
-    (id: SourceRegistry.ximalayaFm, name: '喜马拉雅FM', note: 'VIP（云端登录态）'),
+    (id: SourceRegistry.ximalayaFm, name: '喜马拉雅FM', note: '个人云端授权'),
     (
       id: SourceRegistry.importSource,
       name: '导入',
@@ -40,7 +41,7 @@ class _SourceManageScreenState extends State<SourceManageScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _probeAll());
   }
 
-  void _changed() => setState(() { _probes.clear(); });
+  void _changed() => setState(() { _probes.clear(); _probeErrors.clear(); });
   @override
   void dispose() {
     RemoteSources.revision.removeListener(_changed);
@@ -70,6 +71,7 @@ class _SourceManageScreenState extends State<SourceManageScreen> {
       _checking = true;
       for (final id in targets) {
         _probes[id] = ProbeState.checking;
+        _probeErrors.remove(id);
       }
     });
     await Future.wait(targets.map((id) async {
@@ -77,6 +79,7 @@ class _SourceManageScreenState extends State<SourceManageScreen> {
       // v2.3.2：瞬时抖动不再直接标红——失败后重试一次，
       // 两次都失败才判「不可用」，避免用户看到误报后反复手动点检测。
       var ok = false;
+      String? errorMessage;
       final attempts = id == SourceRegistry.tingyou ? 1 : 2;
       for (var attempt = 0; attempt < attempts && !ok; attempt++) {
         try {
@@ -87,7 +90,8 @@ class _SourceManageScreenState extends State<SourceManageScreen> {
                 .timeout(const Duration(seconds: 10));
           }
           ok = true;
-        } catch (_) {
+        } catch (error) {
+          errorMessage = '$error';
           if (attempt + 1 < attempts) {
             await Future<void>.delayed(const Duration(milliseconds: 400));
           }
@@ -100,6 +104,7 @@ class _SourceManageScreenState extends State<SourceManageScreen> {
           _latency[id] = DateTime.now().millisecondsSinceEpoch - started;
         } else {
           _probes[id] = ProbeState.unavailable;
+          _probeErrors[id] = errorMessage ?? '云音源暂不可用，请稍后重试';
         }
       });
     }));
@@ -122,7 +127,7 @@ class _SourceManageScreenState extends State<SourceManageScreen> {
       case SourceRegistry.tingyouQingting:
         return 'recommend'; // v2.3.9：teller 分离源显式列出，避免后续分类扩展时错配
       case SourceRegistry.ximalayaFm:
-        return 'novel'; // 喜马拉雅FM：分类关键词搜索探测
+        return '3'; // 使用云端真实数字分类，避免无效分类被当成空结果成功。
       default:
         return 'recommend';
     }
@@ -172,6 +177,19 @@ class _SourceManageScreenState extends State<SourceManageScreen> {
               child: Text(_refreshing ? '刷新中…' : _checking ? '检测中…' : '刷新'),
             ),
           ),
+          ListTile(
+            title: const Text('云端授权'),
+            subtitle: const Text('设置 NMTS 个人云端授权码'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: _checking ? null : () async {
+              await Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const CloudAuthorizationScreen(),
+                ),
+              );
+              if (mounted) await _probeAll();
+            },
+          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
             child: Text('选择搜索时使用的音源',
@@ -194,7 +212,7 @@ class _SourceManageScreenState extends State<SourceManageScreen> {
                   _badge(row.id),
                 ],
               ),
-              subtitle:row.id==SourceRegistry.importSource?null:Text(switch(SourceRouter.lastSearchMs[row.id]){
+              subtitle:row.id==SourceRegistry.importSource?null:Text(_probeErrors[row.id] ?? switch(SourceRouter.lastSearchMs[row.id]){
                 null=>'本次尚未搜索',-1=>'上次搜索不可用',final ms=>'上次搜索 $ms ms'
               }),
               trailing: Switch(

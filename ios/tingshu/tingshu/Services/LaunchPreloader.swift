@@ -12,13 +12,10 @@ import Foundation
 @MainActor
 enum LaunchPreloader {
 
-    /// 并发预热两源发现页第一页（听友FM / 悦听）。
+    /// 仅预热当前 NMTS 云端源；旧源保留历史书架兼容，不参与启动请求。
     static func run(container: AppContainer) async {
-        async let a: Void = warm(container, SourceRegistry.TINGYOU, "recommend")
-        async let b: Void = warm(container, SourceRegistry.YTYSXS, "yanqing")
-        // v2.4.1：每日一次拉取悦听远程索引（新书无需等发版，失败静默回退随包）。
-        async let d: Void = YtysxsIndexUpdater.refreshIfNeeded()
-        _ = await (a, b, d)
+        guard NMTSCloud.baseURL != nil, NMTSAccessCodeStore.token != nil else { return }
+        await warm(container, SourceRegistry.XIMALAYA_FM, "3")
     }
 
     private static func warm(_ container: AppContainer,

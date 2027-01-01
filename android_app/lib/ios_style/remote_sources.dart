@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../services/nmts_cloud.dart';
+
 class SourceUnavailable implements Exception {
   @override
   String toString() => '音源或专辑已下架';
@@ -11,7 +13,7 @@ class SourceUnavailable implements Exception {
 
 class RemoteSources {
   static const host = '1519991450-0vywqjh2s7.ap-guangzhou.tencentscf.com';
-  static const _key = 'sourceCatalogV1';
+  static const _key = 'nmtsSourceCatalogV1';
   static const _native = {
     'tingyou',
     'bili',
@@ -39,10 +41,12 @@ class RemoteSources {
   }
 
   static List<String> ordered(List<String> fallback, {bool discover = false}) {
+    // 清单只调整本版本启用的音源，旧源和动态行不可重新进入自动发现或搜索。
+    fallback = fallback.where((id) => id == 'ximalaya_fm').toList();
     if (revision.value == 0) return fallback;
     final order = discover ? 'discoverOrder' : 'searchOrder';
     final ids = _rows.keys
-        .where((id) => _rows[id]!['enabled'] == true)
+        .where((id) => fallback.contains(id) && _rows[id]!['enabled'] == true)
         .toList();
     ids.sort((a, b) {
       final diff = (_rows[a]![order] as int).compareTo(_rows[b]![order] as int);
@@ -152,8 +156,10 @@ class RemoteSources {
 
   static Future<bool> refresh() async {
     try {
+      final endpoint = NmtsCloud.endpoint('v1/sources');
+      if (endpoint == null) return false;
       final prefs = await SharedPreferences.getInstance();
-      final text = utf8.decode(await download(Uri.https(host, '/v1/sources')));
+      final text = utf8.decode(await download(Uri.parse(endpoint)));
       final previous = revision.value;
       if (!apply(text)) return false;
       return revision.value == previous || await prefs.setString(_key, text);

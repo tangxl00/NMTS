@@ -24,9 +24,34 @@ struct SourceManageScreen: View {
     @AppStorage(RemoteSources.revisionKey) private var revision = 0
     @State private var refreshing = false
     @State private var message = ""
+    @State private var accessCode = ""
+    @State private var hasSavedAccessCode = false
+    @State private var accessCodeMessage = ""
+    @State private var savingAccessCode = false
 
     var body: some View {
         List {
+            Section {
+                SecureField(hasSavedAccessCode ? "已保存，输入新授权码可替换" : "输入个人云端授权码", text: $accessCode)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .privacySensitive()
+                HStack {
+                    Button(savingAccessCode ? "正在验证…" : "验证并保存") { saveAccessCode() }
+                        .disabled(savingAccessCode || !NMTSAccessCodeStore.isValid(accessCode.trimmingCharacters(in: .whitespacesAndNewlines)))
+                    Spacer()
+                    Button("清空", role: .destructive) { clearAccessCode() }
+                        .disabled(savingAccessCode || (!hasSavedAccessCode && accessCode.isEmpty))
+                }
+                .buttonStyle(.borderless)
+                Text(accessCodeMessage.isEmpty ? (hasSavedAccessCode ? "已保存个人云端授权" : "尚未保存云端授权") : accessCodeMessage)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            } header: {
+                Text("个人云端授权")
+            } footer: {
+                Text("使用为你单独签发的授权码。授权码仅保存在本机钥匙串，可随时清空。")
+            }
             Section {
                 Button {
                     refreshing = true
@@ -95,9 +120,42 @@ struct SourceManageScreen: View {
             }
         }
         .task {
+            hasSavedAccessCode = NMTSAccessCodeStore.token != nil
             guard !didAutoProbe else { return }
             didAutoProbe = true
             startProbing()
+        }
+    }
+
+    private func saveAccessCode() {
+        let candidate = accessCode.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !savingAccessCode, NMTSAccessCodeStore.isValid(candidate) else { return }
+        savingAccessCode = true
+        Task { @MainActor in
+            defer { savingAccessCode = false }
+            do {
+                _ = try await NMTSCloud.request("audio/v1/browse", query: ["category": "3", "page": "1"], token: candidate)
+                try NMTSAccessCodeStore.save(candidate)
+                accessCode = ""
+                hasSavedAccessCode = true
+                accessCodeMessage = "云端授权已验证并保存"
+                startProbing()
+            } catch let error as NMTSCloud.ServiceError {
+                accessCodeMessage = error.localizedDescription
+            } catch {
+                accessCodeMessage = "云端授权暂时无法验证，原有授权保持不变"
+            }
+        }
+    }
+
+    private func clearAccessCode() {
+        do {
+            try NMTSAccessCodeStore.clear()
+            accessCode = ""
+            hasSavedAccessCode = false
+            accessCodeMessage = "云端授权已清空"
+        } catch {
+            accessCodeMessage = "授权码清空失败，请重试"
         }
     }
 
@@ -155,9 +213,9 @@ final class SourceManageModel {
             Row(id: id, name: SourceRegistry.displayName(src: id), note: defaults.first { $0.id == id }?.note)
         }
     }
-    // v2.8.3（牛马听书）：仅保留喜马拉雅FM；导入为本地功能入口。
+    // v2.8.3（NMTS）：仅保留喜马拉雅FM；导入为本地功能入口。
     private let defaults: [Row] = [
-        Row(id: SourceRegistry.XIMALAYA_FM, name: "喜马拉雅FM", note: "VIP（云端登录态）"),
+        Row(id: SourceRegistry.XIMALAYA_FM, name: "喜马拉雅FM", note: "个人云端授权"),
         Row(id: SourceRegistry.IMPORT, name: "导入", note: "不参与搜索与检测"),
     ]
 
@@ -248,7 +306,7 @@ final class SourceManageModel {
                         // 导致音源检测恒显示「不可用」（Android 同链路走 discoverCategory）。
                         _ = try await router.discoverCategory(src: id, categoryId: "recommend", page: 1)
                     case SourceRegistry.XIMALAYA_FM:
-                        _ = try await router.discoverCategory(src: id, categoryId: "novel", page: 1)
+                        _ = try await router.discoverCategory(src: id, categoryId: "3", page: 1)
                     default:
                         return .failed
                     }

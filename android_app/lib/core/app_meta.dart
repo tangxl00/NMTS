@@ -6,16 +6,16 @@ class AppMeta {
   AppMeta._();
 
   static const String name = '牛马听书';
-  static const String version = '2.8.2';
+  static const String version = '1.0.0';
 
   /// 副标题 / 一句话介绍
-  static const String tagline = '免登录、无广告、专注收听的有声书播放器';
+  static const String tagline = '云端授权、无广告、专注收听的有声书播放器';
 
   /// 开源仓库
-  static const String repoUrl = 'https://github.com/tangxl00/tingshu';
+  static const String repoUrl = 'https://github.com/tangxl00/NMTS';
 
   /// 官网
-  static const String siteUrl = 'https://github.com/tangxl00/tingshu';
+  static const String siteUrl = 'https://github.com/tangxl00/NMTS';
 
   /// 开源协议
   static const String licenseUrl = '$repoUrl/blob/main/LICENSE';

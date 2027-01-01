@@ -85,7 +85,7 @@ class _ApkUpdateActionsState extends State<ApkUpdateActions> {
       final download = await ApkInstaller.download(
         directUrl: directUrl,
         urls: urls,
-        fileName: 'tingyou-update-$version.apk',
+        fileName: 'nmts-update-$version.apk',
         expectedVersion: version,
         expectedSize: target.expectedSize,
         sha256: target.sha256,

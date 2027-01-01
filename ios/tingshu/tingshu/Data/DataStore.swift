@@ -197,7 +197,7 @@ final class SourceEnabledStore {
     ///（与 PC 端 v1.1.13 音源清单对齐：tingyou / bili / yitingshu）。
     /// v2.0.2 · 悦听（ytysxs）重新接入，2 → 3 源（本地索引搜索，参与聚合）。
     /// 听友FM网站（tingyou_web）已从搜索聚合移除；常量/适配器/路由保留供儿童源与存量书架。
-    /// v2.8.3（牛马听书）：仅接入喜马拉雅FM；旧源适配器保留供存量书架。
+    /// v2.8.3（NMTS）：仅接入喜马拉雅FM；旧源适配器保留供存量书架。
     static let searchSources: [String] = [
         SourceRegistry.XIMALAYA_FM,
     ]

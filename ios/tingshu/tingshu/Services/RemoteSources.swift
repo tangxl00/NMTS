@@ -3,9 +3,10 @@ import Foundation
 /// Only typed data from our HTTPS service. No executable rules or custom request endpoints.
 final class RemoteSources: @unchecked Sendable {
     static let shared = RemoteSources()
-    static let base = "https://1519991450-0vywqjh2s7.ap-guangzhou.tencentscf.com/v1/"
-    static let revisionKey = "catalogRevisionV1"
-    private let dataKey = "sourceCatalogV1"
+    static var base: String { NMTSCloud.metadataURL("v1") + "/" }
+    static let revisionKey = "nmtsCatalogRevisionV1"
+    private let dataKey = "nmtsSourceCatalogV1"
+    private static let allowedSourceIDs: Set<String> = [SourceRegistry.XIMALAYA_FM]
     private let lock = NSLock()
     private var value: Catalog?
     var current: Catalog? { lock.withLock { value } }
@@ -24,7 +25,7 @@ final class RemoteSources: @unchecked Sendable {
         let sources: [Source]
         func row(_ id: String) -> Source? { sources.first { $0.id == id } }
         func ordered(discover: Bool) -> [String] {
-            var ids = sources.filter(\.enabled).sorted {
+            var ids = sources.filter { $0.enabled && RemoteSources.allowedSourceIDs.contains($0.id) }.sorted {
                 let a = discover ? $0.discoverOrder : $0.searchOrder
                 let b = discover ? $1.discoverOrder : $1.searchOrder
                 return a == b ? $0.id < $1.id : a < b
@@ -40,6 +41,7 @@ final class RemoteSources: @unchecked Sendable {
     }
 
     static func check(_ id: String) throws {
+        guard allowedSourceIDs.contains(id) else { throw URLError(.unsupportedURL) }
         if let catalog = shared.current, SourceRegistry.discoverSources.contains(id) || id.hasPrefix("gw_") {
             if let row = catalog.row(id) {
                 guard row.enabled else { throw URLError(.unsupportedURL) }
@@ -105,7 +107,7 @@ final class RemoteSources: @unchecked Sendable {
     @discardableResult
     func refresh() async -> Bool {
         do {
-            let data = try await PublicRSS.download(URL(string: Self.base + "sources")!)
+            let data = try await NMTSCloud.request("v1/sources", token: nil)
             let next = try Self.decode(data)
             return lock.withLock {
                 let revision = value?.revision ?? 0

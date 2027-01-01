@@ -442,7 +442,7 @@ struct IPAUpdateActions: View {
                 Button("在浏览器中下载") {
                     openDownload(for: info, browser: true)
                 }
-                if info.htmlUrl.hasPrefix("https://github.com/tangxl00/tingshu/releases/"),
+                if info.htmlUrl.hasPrefix("https://github.com/tangxl00/NMTS/releases/"),
                    let page = URL(string: info.htmlUrl) {
                     Link("查看发布说明", destination: page)
                 }

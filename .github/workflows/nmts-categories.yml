@@ -1,0 +1,55 @@
+name: NMTS category metadata
+
+on:
+  push:
+    branches: [main, 'nmts/**']
+    paths:
+      - 'tingyou-update-proxy/category-check.mjs'
+      - 'android_app/lib/ios_style/ximalaya_catalog.dart'
+      - 'ios/tingshu/tingshu/Services/XimalayaCatalog.swift'
+      - '.github/workflows/nmts-categories.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  metadata:
+    if: github.repository == 'tangxl00/NMTS'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      NMTS_CLOUD_BASE_URL: ${{ vars.NMTS_CLOUD_BASE_URL }}
+      NMTS_AUDIO_CHECK_TOKEN: ${{ secrets.NMTS_AUDIO_CHECK_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Determine whether authorized metadata checks are configured
+        id: configuration
+        run: |
+          if [[ -n "$NMTS_CLOUD_BASE_URL" && -n "$NMTS_AUDIO_CHECK_TOKEN" ]]; then
+            echo 'configured=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'configured=false' >> "$GITHUB_OUTPUT"
+            {
+              echo '## NMTS category metadata: skipped'
+              echo "Commit: $GITHUB_SHA"
+              echo 'Configure the public NMTS_CLOUD_BASE_URL variable and a separately authorized NMTS_AUDIO_CHECK_TOKEN secret before rerunning.'
+              echo 'No content requests were made. Skipped checks do not establish availability.'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Check authorized catalog metadata only
+        working-directory: tingyou-update-proxy
+        run: node category-check.mjs
+      - name: Record verification scope
+        if: always() && steps.configuration.outputs.configured == 'true'
+        run: |
+          {
+            echo "Metadata check commit: $GITHUB_SHA"
+            echo 'This check requests catalog metadata only. It does not call play, download media, or validate audio playback.'
+            echo 'Consult the category results and actual job outcome before treating any category as available.'
+          } >> "$GITHUB_STEP_SUMMARY"

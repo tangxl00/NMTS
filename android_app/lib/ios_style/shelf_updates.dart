@@ -41,7 +41,7 @@ class ShelfUpdates {
     }
   }
 
-  Future<void> run() async {
+  Future<void> run({Set<String>? sources}) async {
     var downloads = Future<void>.value();
     final histories = store.histories;
     final priority = AudioCache.instance.priorityAlbum ??
@@ -54,7 +54,9 @@ class ShelfUpdates {
     final checked = <String>{};
     for (final entry in snapshot.entries) {
       final book = entry.key;
-      if (!checked.add(book.key) || !_eligible(book)) continue;
+      if (!checked.add(book.key) ||
+          (sources != null && !sources.contains(book.source)) ||
+          !_eligible(book)) continue;
       try {
         final chapters = await router
             .chapters(book.toAlbum(), forceRefresh: true)

@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -8,7 +7,6 @@ import 'package:flutter/services.dart';
 import 'source_registry.dart';
 import 'source_router.dart';
 import 'storage.dart';
-import 'ytysxs_index_updater.dart';
 import 'zhaoxi_art.dart';
 
 /// 每次创建启动页只抽取一次。保留预加载和更新流程，动画不阻塞进入首页。
@@ -86,15 +84,7 @@ class _LaunchSplashState extends State<LaunchSplash>
     final router = SourceRouter(
       importedBooks: () => LocalStore.instance.importedBooks,
     );
-    await Future.wait([
-      _warm(router, SourceRegistry.tingyou, 'recommend'),
-      _warm(router, SourceRegistry.ytysxs, 'yanqing'),
-    ]);
-    // v2.4.1：每日一次拉取悦听远程索引（新书无需等发版）。非阻塞、测试宿主跳过，
-    // 不拖慢开屏、不污染 CI；失败静默回退随包索引。
-    if (!Platform.environment.containsKey('FLUTTER_TEST')) {
-      unawaited(YtysxsIndexUpdater.refreshIfNeeded());
-    }
+    await _warm(router, SourceRegistry.ximalayaFm, '3');
   }
 
   Future<void> _warm(

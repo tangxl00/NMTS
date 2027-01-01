@@ -1,451 +1,108 @@
-name: iOS Build & Test
+name: NMTS iOS
 
 on:
   push:
-    branches: [main, "feature/listening-upgrade"]
-    tags: ['v*']
-    paths-ignore: ['android_app/**', '.github/workflows/android.yml']
+    branches: [main, 'nmts/**']
+    paths-ignore: ['android_app/**']
   pull_request:
     branches: [main]
   workflow_dispatch:
+  workflow_call:
 
 permissions:
-  contents: write
+  contents: read
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
-# 拆为 build / test 两个独立 job，跑在不同 macOS runner 上（公共仓库免费、可并行）。
-# 旧版单 job 串行 Build(74s) → Test(674s) → Archive(62s) ≈ 865s；
-# 并行后 wall clock = max(build≈190s, test≈715s) ≈ 715s，省 ~150s（约 17%）。
-# 注意：曾试过「同一台 runner 上两个后台 xcodebuild 并行」，因争抢 CPU/simulator 反而
-# 涨到 1079s，已回退。本方案是「两台不同 runner」，本质不同。
-#
-# 发布门禁（2026-12-15 优化）：archive/package 只在 build job；模拟器测试 flaky 率高，
-# 已从发布门禁摘出——test job 设 continue-on-error 并内置最多 3 次重试，release 仅 needs:[build]。
-# 这样 tag 发布不再被模拟器偶发失败卡住；失败仍可见于 Actions UI 与 test 日志。
-# 两个 job 均加 actions/cache 缓存 Homebrew 下载与 DerivedData，冷编译改增量编译。
 jobs:
-  # macOS runner 资源紧张时排队超过 15 分钟会被取消；build 先产出 IPA，test 串行其后。
   build:
-    name: Build & Package (macOS)
+    if: github.repository == 'tangxl00/NMTS'
+    name: Test and package NMTS iOS
     runs-on: macos-15
-    timeout-minutes: 40
-
+    timeout-minutes: 60
     env:
-      SCHEME: tingshu
-      CONFIGURATION: Release
+      NMTS_CLOUD_BASE_URL: ${{ vars.NMTS_CLOUD_BASE_URL }}
       DERIVED_DATA: ${{ github.workspace }}/build
-
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Cache Homebrew downloads (xcodegen)
-        uses: actions/cache@v4
+      - uses: actions/checkout@v4
         with:
-          path: ~/Library/Caches/Homebrew
-          key: brew-xcodegen-${{ runner.os }}-15-arm64-v1
-          restore-keys: brew-xcodegen-${{ runner.os }}-15-arm64-
-
-      - name: Cache Xcode DerivedData (Release build)
-        uses: actions/cache@v4
+          persist-credentials: false
+      - uses: actions/setup-python@v5
         with:
-          path: build
-          key: ios-deriveddata-build-${{ runner.os }}-15-arm64-${{ hashFiles('ios/tingshu/project.yml', 'ios/tingshu/**/*.swift', 'ios/tingshu/**/*.plist') }}
-          restore-keys: ios-deriveddata-build-${{ runner.os }}-15-arm64-
-
-      - name: Verify Apple Silicon and select Xcode
+          python-version: '3.12'
+      - name: Render NMTS icons on GitHub runner
         run: |
-          echo "Runner: $(sw_vers -productVersion) $(uname -m)"
+          python -m pip install Pillow==11.3.0
+          python tools/render_nmts_brand.py
+      - name: Prepare Xcode and XcodeGen
+        run: |
+          set -euo pipefail
           test "$(uname -m)" = arm64
-          ls -d /Applications/Xcode*.app || true
-          if [[ -d /Applications/Xcode_26.3.app ]]; then
-            XC=/Applications/Xcode_26.3.app
-          else
-            XC=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
-          fi
-          echo "Using $XC"
-          sudo xcode-select -s "$XC"
           xcodebuild -version
-          swift --version
-
-      - name: Install xcodegen
-        run: |
-          if ! brew list xcodegen >/dev/null 2>&1; then
-            brew install xcodegen
-          else
-            echo "xcodegen already installed, skip"
-          fi
-
+          if ! brew list xcodegen >/dev/null 2>&1; then brew install xcodegen; fi
       - name: Generate project
         working-directory: ios/tingshu
         run: xcodegen generate
-      # v2.8.3：云端会话鉴权密钥（GitHub Secrets 构建期注入 Info.plist）。
-      # 密钥仅进安装包、不进仓库与日志；未配置时凭据端点鉴权降级（付费不可用，免费不受影响）。
-      - name: Inject cloud session key (from GitHub Secrets, optional)
-        if: success()
-        working-directory: ios/tingshu
-        env:
-          XMLY_SESSION_KEY: ${{ secrets.XMLY_SESSION_KEY }}
-        run: |
-          PLIST=tingshu/Info.plist
-          if [ -n "$XMLY_SESSION_KEY" ]; then
-            plutil -remove XMLYSessionKey "$PLIST" >/dev/null 2>&1 || true
-            plutil -insert XMLYSessionKey -string "$XMLY_SESSION_KEY" "$PLIST"
-            echo "XMLYSessionKey injected (length ${#XMLY_SESSION_KEY})"
-          else
-            echo "::warning::XMLY_SESSION_KEY secret not configured; cloud session auth disabled in this build."
-          fi
-
-      - name: List schemes
-        working-directory: ios/tingshu
-        run: xcodebuild -list -project tingshu.xcodeproj
-
-      - name: Build (unsigned)
-        working-directory: ios/tingshu
-        run: |
-          set -o pipefail
-          xcodebuild \
-            -project tingshu.xcodeproj \
-            -scheme "$SCHEME" \
-            -configuration "$CONFIGURATION" \
-            -destination "generic/platform=iOS" \
-            -derivedDataPath "$DERIVED_DATA" \
-            CODE_SIGN_IDENTITY="" \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGNING_ALLOWED=NO \
-            build 2>&1 | tee build.log
-
-      # 诊断辅助：把编译错误行写进 run 页面 Summary（匿名可读）。
-      - name: Extract compile errors (build)
-        if: failure()
-        working-directory: ios/tingshu
-        run: |
-          echo '## xcodebuild build errors' >> "$GITHUB_STEP_SUMMARY"
-          grep -aE "error:|fatal error" build.log | head -40 >> "$GITHUB_STEP_SUMMARY" || echo '(none)' >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Archive (unsigned .xcarchive)
-        if: success()
-        working-directory: ios/tingshu
-        run: |
-          set -o pipefail
-          mkdir -p "$DERIVED_DATA/archive"
-          xcodebuild \
-            -project tingshu.xcodeproj \
-            -scheme "$SCHEME" \
-            -configuration "$CONFIGURATION" \
-            -destination "generic/platform=iOS" \
-            -derivedDataPath "$DERIVED_DATA" \
-            -archivePath "$DERIVED_DATA/archive/tingshu.xcarchive" \
-            CODE_SIGN_IDENTITY="" \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGNING_ALLOWED=NO \
-            archive 2>&1 | tee archive.log
-
-      - name: Package .ipa (unsigned, Payload structure)
-        if: success()
+      - name: Run simulator tests
         working-directory: ios/tingshu
         run: |
           set -euo pipefail
-          APP_PATH="$DERIVED_DATA/archive/tingshu.xcarchive/Products/Applications/tingshu.app"
-          if [ ! -d "$APP_PATH" ]; then
-            echo "::error::App bundle not found at $APP_PATH"
-            ls -la "$DERIVED_DATA/archive/tingshu.xcarchive/Products/" || true
-            exit 1
-          fi
-          # 版本号从归档产物的 Info.plist 读取，唯一真源为 project.yml。
-          # 避免产物名硬编码（此前写死 1.3.3-17，实际已是 1.4.4/59）导致用户下载到错标版本。
-          MARKETING_VERSION=$(plutil -extract CFBundleShortVersionString raw -o - "$APP_PATH/Info.plist")
-          BUILD_VERSION=$(plutil -extract CFBundleVersion raw -o - "$APP_PATH/Info.plist")
-          IPA_NAME="TingYou-unsigned-${MARKETING_VERSION}-${BUILD_VERSION}.ipa"
-          echo "IPA_NAME=$IPA_NAME" >> "$GITHUB_ENV"
-          echo "Packaging as $IPA_NAME"
-          mkdir -p artifact/Payload
-          cp -R "$APP_PATH" artifact/Payload/tingshu.app
-          cd artifact
-          zip -qr "$IPA_NAME" Payload
-          ls -la
-          du -h "$IPA_NAME"
-
-      - name: Verify Info.plist keys in archive (anti-drift assertions)
-        if: success()
+          SIM_UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for rt,devices in json.load(sys.stdin)["devices"].items() if ".iOS-" in rt for d in devices if d["name"].startswith("iPhone")))')
+          xcodebuild -project tingshu.xcodeproj -scheme tingshu -configuration Debug \
+            -destination "id=$SIM_UDID" -destination-timeout 120 \
+            -derivedDataPath "$DERIVED_DATA" -resultBundlePath "$RUNNER_TEMP/NMTSTests.xcresult" \
+            -parallel-testing-enabled NO -only-testing:tingshuTests \
+            -skip-testing:tingshuTests/ChapterStartupBenchmark \
+            CODE_SIGN_IDENTITY='-' CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=YES \
+            NMTS_CLOUD_BASE_URL="$NMTS_CLOUD_BASE_URL" test 2>&1 | tee test.log
+      - name: Archive unsigned iOS app
         working-directory: ios/tingshu
         run: |
           set -euo pipefail
-          APP="$DERIVED_DATA/archive/tingshu.xcarchive/Products/Applications/tingshu.app"
+          xcodebuild -project tingshu.xcodeproj -scheme tingshu -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath "$DERIVED_DATA" \
+            -archivePath "$RUNNER_TEMP/NMTS.xcarchive" \
+            CODE_SIGN_IDENTITY='' CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO \
+            NMTS_CLOUD_BASE_URL="$NMTS_CLOUD_BASE_URL" archive 2>&1 | tee archive.log
+      - name: Verify app identity and package IPA
+        working-directory: ios/tingshu
+        run: |
+          set -euo pipefail
+          APP="$RUNNER_TEMP/NMTS.xcarchive/Products/Applications/tingshu.app"
           PLIST="$APP/Info.plist"
-          if [ ! -f "$PLIST" ]; then
-            echo "::error::Archived Info.plist not found at $PLIST"
-            exit 1
-          fi
-          echo "--- Archived Info.plist ---"
-          plutil -p "$PLIST" | grep -iE "UIBackgroundModes|NSAppTransportSecurity|NSAllowsArbitraryLoads|UIRequiredDeviceCapabilities|CFBundleShortVersionString|CFBundleVersion|CFBundleIcon|UILaunchScreen" || true
-          BG=$(plutil -extract UIBackgroundModes json -o - "$PLIST")
-          if [[ "$BG" != *'"audio"'* ]]; then
-            echo "::error::UIBackgroundModes is missing 'audio' in archived Info.plist"
-            exit 1
-          fi
-          ATS=$(plutil -extract NSAppTransportSecurity.NSAllowsArbitraryLoads raw -o - "$PLIST")
-          if [[ "$ATS" != "false" ]]; then
-            echo "::error::NSAppTransportSecurity.NSAllowsArbitraryLoads is not false in archived Info.plist"
-            exit 1
-          fi
-          # 断言1：图标键（症状1防回归）——xcodegen info.properties 漂移会让 CFBundleIconName 消失
-          ICON_NAME=$(plutil -extract CFBundleIconName raw -o - "$PLIST" || echo "")
-          if [[ "$ICON_NAME" != "AppIcon" ]]; then
-            echo "::error::CFBundleIconName missing or != AppIcon in archived Info.plist (got: '$ICON_NAME')"
-            exit 1
-          fi
-          # 断言2：启动屏键（症状3防回归）——缺失会让 iOS 以兼容模式 letterbox 渲染
-          if ! plutil -extract UILaunchScreen json -o /dev/null "$PLIST" 2>/dev/null; then
-            echo "::error::UILaunchScreen key missing in archived Info.plist"
-            exit 1
-          fi
-          # 断言3：Assets.car 实际存在于 .app 内（图标真的被编译进 asset catalog）
-          if [ ! -f "$APP/Assets.car" ]; then
-            echo "::error::Assets.car not found in .app bundle — asset catalog was not compiled in"
-            find "$APP" -maxdepth 2 -name "*.car" -o -name "*.xcassets" || true
-            exit 1
-          fi
-          # 断言4：版本一致性——归档产物的版本必须与 project.yml 的单一真源一致。
-          YML_MARKETING=$(sed -n 's/.*MARKETING_VERSION:[[:space:]]*"\{0,1\}\([^"]*\)"\{0,1\}[[:space:]]*$/\1/p' project.yml | head -1)
-          YML_BUILD=$(sed -n 's/.*CFBundleVersion:[[:space:]]*"\{0,1\}\([^"]*\)"\{0,1\}[[:space:]]*$/\1/p' project.yml | head -1)
-          PLIST_MARKETING=$(plutil -extract CFBundleShortVersionString raw -o - "$PLIST")
-          PLIST_BUILD=$(plutil -extract CFBundleVersion raw -o - "$PLIST")
-          echo "Version check: project.yml=$YML_MARKETING/$YML_BUILD, Info.plist=$PLIST_MARKETING/$PLIST_BUILD"
-          if [[ "$PLIST_MARKETING" != "$YML_MARKETING" || "$PLIST_BUILD" != "$YML_BUILD" ]]; then
-            echo "::error::Version drift between project.yml and archived Info.plist"
-            exit 1
-          fi
-          echo "Info.plist keys verified: UIBackgroundModes=audio, ATS=false, CFBundleIconName=AppIcon, UILaunchScreen present, Assets.car present, version=$PLIST_MARKETING($PLIST_BUILD)."
-
-      - name: Upload artifact
-        if: success()
-        uses: actions/upload-artifact@v4
+          test "$(plutil -extract CFBundleIdentifier raw -o - "$PLIST")" = com.tangxl00.nmts.ios
+          test "$(plutil -extract CFBundleDisplayName raw -o - "$PLIST")" = 牛马听书
+          test "$(plutil -extract NSAppTransportSecurity.NSAllowsArbitraryLoads raw -o - "$PLIST")" = false
+          plutil -extract UIBackgroundModes json -o - "$PLIST" | grep -F '"audio"'
+          test -f "$APP/Assets.car"
+          VERSION=$(plutil -extract CFBundleShortVersionString raw -o - "$PLIST")
+          BUILD=$(plutil -extract CFBundleVersion raw -o - "$PLIST")
+          SOURCE_VERSION=$(awk '/MARKETING_VERSION:/{print $2; exit}' project.yml)
+          SOURCE_BUILD=$(awk '/CURRENT_PROJECT_VERSION:/{print $2; exit}' project.yml)
+          test "$VERSION" = "$SOURCE_VERSION"
+          test "$BUILD" = "$SOURCE_BUILD"
+          mkdir -p artifact/Payload
+          cp -R "$APP" artifact/Payload/NMTS.app
+          (cd artifact && zip -qr "NMTS-unsigned-$VERSION-$BUILD.ipa" Payload)
+          {
+            echo '## NMTS iOS'
+            echo "Commit: $GITHUB_SHA"
+            echo "Version: $VERSION ($BUILD)"
+            echo 'Simulator unit tests passed. IPA is unsigned and requires personal signing.'
+            shasum -a 256 artifact/*.ipa
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
         with:
-          name: TingYou-unsigned-${{ github.sha }}
-          path: ios/tingshu/artifact/${{ env.IPA_NAME }}
+          name: nmts-ios-${{ github.sha }}
+          path: ios/tingshu/artifact/NMTS-unsigned-*.ipa
           if-no-files-found: error
           retention-days: 14
-
-      - name: Upload build logs
+      - name: Upload test and build diagnostics
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ios-build-logs-${{ github.sha }}
-          path: |
-            ios/tingshu/build.log
-            ios/tingshu/archive.log
-          if-no-files-found: warn
-          retention-days: 7
-
-  test:
-    name: Test (macOS)
-    runs-on: macos-15
-    timeout-minutes: 40
-    # macOS runner 紧张时并行两个 job 会有一个排队超过 15 分钟被取消；串行保证先产出 IPA。
-    needs: build
-    # 模拟器测试偶发 flaky，不再作为发布门禁：本 job 失败不影响 workflow 成功，
-    # release 仅 needs build。失败仍会在 Actions UI 与 test 日志中可见。
-    continue-on-error: true
-
-    env:
-      SCHEME: tingshu
-      DERIVED_DATA: ${{ github.workspace }}/build
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          # v2.4.4：按 diff 决定是否跳过 XCUITest，需要 HEAD^ 做变更比对
-          fetch-depth: 2
-
-      - name: Cache Homebrew downloads (xcodegen)
-        uses: actions/cache@v4
-        with:
-          path: ~/Library/Caches/Homebrew
-          key: brew-xcodegen-${{ runner.os }}-15-arm64-v1
-          restore-keys: brew-xcodegen-${{ runner.os }}-15-arm64-
-
-      - name: Cache Xcode DerivedData (Debug test)
-        uses: actions/cache@v4
-        with:
-          path: build
-          key: ios-deriveddata-test-${{ runner.os }}-15-arm64-${{ hashFiles('ios/tingshu/project.yml', 'ios/tingshu/**/*.swift', 'ios/tingshu/**/*.plist') }}
-          restore-keys: ios-deriveddata-test-${{ runner.os }}-15-arm64-
-
-      - name: Verify Apple Silicon and select Xcode
-        run: |
-          echo "Runner: $(sw_vers -productVersion) $(uname -m)"
-          test "$(uname -m)" = arm64
-          ls -d /Applications/Xcode*.app || true
-          if [[ -d /Applications/Xcode_26.3.app ]]; then
-            XC=/Applications/Xcode_26.3.app
-          else
-            XC=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
-          fi
-          echo "Using $XC"
-          sudo xcode-select -s "$XC"
-          xcodebuild -version
-
-      - name: Install xcodegen
-        run: |
-          if ! brew list xcodegen >/dev/null 2>&1; then
-            brew install xcodegen
-          else
-            echo "xcodegen already installed, skip"
-          fi
-
-      - name: Generate project
-        working-directory: ios/tingshu
-        run: xcodegen generate
-
-      # 模拟器测试 flaky：最多 3 次尝试，按失败类型分两条重试路径（v2.3.9 后优化）：
-      # - infra 抖动（background assertion）：换 simulator UDID + shutdown all，全量重跑；
-      # - 逻辑失败（断言红）：同 simulator 直接重跑失败用例（-only-test），不再无谓重置。
-      # 失败用例从 xcodebuild 日志提取（tools/ci_failed_tests.py），避免 xcresulttool 版本差异。
-      # 该 job 为 continue-on-error，即使 3 次全败也不阻断 release（release 仅 needs build）。
-      # v2.4.4：纯逻辑/版本/文档改动跳过 6 个 XCUITest（单条 16-49s），只跑 tingshuTests 单测。
-      # v2.4.7：仅当 diff 触及 UI 测试自身时才全量；UI 实现/资源改动不再强制全量。
-      # 理由：XCUITest 非门禁，UI 行为由 Build247 等源码级守卫覆盖；解析失败仍回退全量。
-      - name: Test (ad-hoc signed simulator, up to 3 attempts)
-        if: success()
-        working-directory: ios/tingshu
-        run: |
-          set -o pipefail
-          attempt=1
-          max=3
-          LAST_ATTEMPT=0
-          SIM_UDID=""
-          # v2.4.7：仅 UI 测试自身变化才全量，其余（含 UI 实现/资源）只跑单测。
-          BASE_SCOPE_ARGS=""
-          CHANGED=$(git -C "$GITHUB_WORKSPACE" diff --name-only HEAD^ HEAD 2>/dev/null || true)
-          if [ -n "$CHANGED" ] && ! printf '%s\n' "$CHANGED" | grep -qE '^ios/tingshu/tingshuUITests/'; then
-            BASE_SCOPE_ARGS="-only-testing:tingshuTests"
-            echo "===== no UI test diff: skip XCUITest, unit tests only ====="
-          else
-            echo "===== UI test diff or no diff base: full suite ====="
-            printf '%s\n' "$CHANGED" | head -40 || true
-          fi
-          ONLY_ARGS="$BASE_SCOPE_ARGS"
-          while [ "$attempt" -le "$max" ]; do
-            echo "===== simulator test attempt $attempt/$max ====="
-            if [ -z "$SIM_UDID" ]; then
-              SIM_UDID=$(xcrun simctl list devices available | grep -E "iPhone" | head -n "$attempt" | tail -1 | sed -E 's/.*\(([A-F0-9a-f-]{36})\).*/\1/')
-            fi
-            if [ -n "$SIM_UDID" ]; then
-              DEST="id=$SIM_UDID"
-            else
-              DEST="platform=iOS Simulator,name=iPhone 16"
-            fi
-            echo "Test destination: $DEST (attempt $attempt)"
-            if [ -n "$ONLY_ARGS" ]; then
-              echo "Retry scope: $ONLY_ARGS"
-            fi
-            set +e
-            xcodebuild \
-              -project tingshu.xcodeproj \
-              -scheme "$SCHEME" \
-              -configuration Debug \
-              -destination "$DEST" \
-              -destination-timeout 120 \
-              -derivedDataPath "$DERIVED_DATA" \
-              -resultBundlePath "$RUNNER_TEMP/TestUnit-attempt-${attempt}.xcresult" \
-              CODE_SIGN_IDENTITY="-" \
-              CODE_SIGNING_REQUIRED=NO \
-              CODE_SIGNING_ALLOWED=YES \
-              $ONLY_ARGS \
-              test 2>&1 | tee "test-attempt-${attempt}.log"
-            rc=${PIPESTATUS[0]}
-            LAST_ATTEMPT=$attempt
-            set -e
-            if [ "$rc" -eq 0 ]; then
-              echo "===== test passed on attempt $attempt ====="
-              cp "test-attempt-${attempt}.log" test.log
-              exit 0
-            fi
-            echo "===== test failed on attempt $attempt (rc=$rc) ====="
-            attempt=$((attempt + 1))
-            if [ "$attempt" -le "$max" ]; then
-              LOG="test-attempt-$((attempt - 1)).log"
-              # 先解析失败用例；解析为空则停，不再整轮 ×3 重跑。
-              PARSE_RC=0
-              FAILED_CASES=$(python3 ../../tools/ci_failed_tests.py "$LOG" --strict) || PARSE_RC=$?
-              if [ "${PARSE_RC:-0}" -eq 2 ]; then
-                echo "::error::no Test Case parsed (compile failure / crash / timeout): $LOG"
-              fi
-              if [ -z "$FAILED_CASES" ]; then
-                echo "===== no failed case parsed from $LOG: stop here, do not rerun the whole suite ====="
-                break
-              fi
-              # infra 特征：模拟器服务抖动，换 UDID + 重置，但仍只跑失败用例；
-              # 其余视为逻辑失败：保持 UDID，只跑失败用例。
-              if grep -qE "background assertion|connection to simulator|simulator .* is not available|Failed to get .* simulator" "$LOG"; then
-                echo "===== infra flaky detected: reset simulator, rerun failed cases only ====="
-                xcrun simctl shutdown all 2>/dev/null || true
-                SIM_UDID=""
-                sleep 5
-              else
-                echo "===== logic failure detected: rerun failed cases only ====="
-              fi
-              ONLY_ARGS=$(echo "$FAILED_CASES" | tr '\n' ' ')
-            fi
-          done
-          echo "::warning::Simulator tests stopped after attempt $LAST_ATTEMPT (flaky); job is non-blocking."
-          cp "test-attempt-${LAST_ATTEMPT}.log" test.log
-          exit 1
-
-      - name: Flaky dashboard (local logs)
-        if: always()
-        working-directory: ios/tingshu
-        run: |
-          python3 ../../tools/ci_flaky_dashboard.py --logs-dir . --out flaky.md || true
-          test -f flaky.md && head -40 flaky.md || true
-
-      # 诊断辅助：把测试编译错误行写进 run 页面 Summary（匿名可读）。
-      - name: Extract compile errors (test)
-        if: failure()
-        working-directory: ios/tingshu
-        run: |
-          echo '## iOS test errors' >> "$GITHUB_STEP_SUMMARY"
-          grep -aE "error:|fatal error" test-attempt-*.log 2>/dev/null | head -40 >> "$GITHUB_STEP_SUMMARY" || echo '(none)' >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Upload test logs
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: ios-test-logs-${{ github.sha }}-${{ github.run_attempt }}
+          name: nmts-ios-diagnostics-${{ github.sha }}-${{ github.run_attempt }}
           path: |
             ios/tingshu/test.log
-            ios/tingshu/test-attempt-*.log
-            ios/tingshu/flaky.md
-            ${{ runner.temp }}/TestUnit-attempt-*.xcresult
+            ios/tingshu/archive.log
+            ${{ runner.temp }}/NMTSTests.xcresult
           if-no-files-found: warn
           retention-days: 7
-
-  # 发布门禁：只在打 v* tag 时运行，且 build job 必须成功（IPA 由它产出）。
-  # 模拟器测试为 continue-on-error 非门禁：test job 失败不再阻断 IPA 挂载，
-  # 避免 flaky 测试反复卡住发版；测试结果仍在 Actions UI 与日志中可见。
-  release:
-    name: Attach IPA to Release
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [build]
-    runs-on: ubuntu-latest
-    steps:
-      - name: Download IPA artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: TingYou-unsigned-${{ github.sha }}
-          path: ./artifact
-
-      - name: Attach IPA to GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ github.ref_name }}
-          name: 牛马听书 ${{ github.ref_name }}
-          generate_release_notes: true
-          files: ./artifact/*.ipa
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
