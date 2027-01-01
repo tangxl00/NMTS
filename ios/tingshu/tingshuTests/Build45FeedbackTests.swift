@@ -142,22 +142,26 @@ final class Build45FeedbackTests: XCTestCase {
     /// 允许宽度任意压缩 + LazyVGrid adaptive 塌缩 → 单字宽逐字竖排。
     /// 修复形态 = lineLimit(1) + chip 整体 .fixedSize()（与 SearchScreen
     /// 已验证形态一致）。守卫两者：竖排形态必须消失、横排形态必须在。
-    func testHistoryChipsHorizontalLayoutGuard() {
+    func testHistoryChipsHorizontalLayoutGuard() throws {
         let src = Self.codeOnly("tingshu/UI/Discover/DiscoverScreen.swift")
-        XCTAssertFalse(src.contains("fixedSize(horizontal: false, vertical: true)"),
+        let historyStart = try XCTUnwrap(src.range(of: "private var historySection:"))
+        let historyEnd = try XCTUnwrap(src.range(of: "private func loadCurrent()",
+            range: historyStart.upperBound..<src.endIndex))
+        let history = String(src[historyStart.lowerBound..<historyEnd.lowerBound])
+        XCTAssertFalse(history.contains("fixedSize(horizontal: false, vertical: true)"),
                        "竖排根因形态必须消失（b44 回归：宽度塌缩成单字宽逐字换行）")
-        XCTAssertTrue(src.contains(".lineLimit(1)"), "历史词条必须 lineLimit(1) 单行截断")
-        XCTAssertTrue(src.contains(".fixedSize()"), "chip 整体必须 .fixedSize()（按内容自适应宽度，不塌缩）")
+        XCTAssertTrue(history.contains(".lineLimit(1)"), "历史词条必须 lineLimit(1) 单行截断")
+        XCTAssertTrue(history.contains(".fixedSize()"), "chip 整体必须 .fixedSize()（按内容自适应宽度，不塌缩）")
         XCTAssertTrue(src.contains(".toolbar(.hidden, for: .navigationBar)"),
                       "发现页搜索框上方不能保留空标题栏")
         XCTAssertFalse(src.contains(".navigationTitle(\"发现\")"))
         // build 48 · 需求 1：历史区全量换行显示——按条数分流与 160pt 限高
         // 两个截断形态必须消失（b47 形态回归即失配）。
-        XCTAssertFalse(src.contains("history.count <= 8"),
+        XCTAssertFalse(history.contains("history.count <= 8"),
                        "历史区不得再按条数分流（build 48 需求 1：全量换行显示）")
-        XCTAssertFalse(src.contains("frame(height: 160)"),
+        XCTAssertFalse(history.contains("frame(height: 160)"),
                        "历史区不得再固定 160pt 限高（build 48 需求 1：全量换行显示）")
-        XCTAssertFalse(src.contains("maxHeight:"),
+        XCTAssertFalse(history.contains("maxHeight:"),
                        "maxHeight 贪婪形态不得回归（内容再少也占满上限，撑出空白）")
     }
 

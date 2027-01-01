@@ -82,6 +82,10 @@ final class Build32RegressionTests: XCTestCase {
     func testDiscoverHistoryVisibilityFocusDriven() throws {
         let source = try loadSource("DiscoverScreen")
         let code = Self.codeOnly(source)
+        let historyStart = try XCTUnwrap(code.range(of: "private var historySection:"))
+        let historyEnd = try XCTUnwrap(code.range(of: "private func loadCurrent()",
+            range: historyStart.upperBound..<code.endIndex))
+        let historyCode = String(code[historyStart.lowerBound..<historyEnd.lowerBound])
         // 焦点态：1 处状态声明 + 2 处 FocusState.Binding 下发（叶子隔离）
         XCTAssertTrue(code.contains("@FocusState private var searchFieldFocused: Bool"),
                       "发现页必须保留聚焦态（build 48 需求 1：聚焦才显示历史区）")
@@ -95,20 +99,20 @@ final class Build32RegressionTests: XCTestCase {
         XCTAssertFalse(code.contains("if searchFieldFocused"),
                        "主视图不得直接以 searchFieldFocused 参与条件判断（焦点读隔离）")
         // 全量换行显示：截断形态全部消失
-        XCTAssertFalse(code.contains("history.count <= 8"),
+        XCTAssertFalse(historyCode.contains("history.count <= 8"),
                        "不得再按条数分流（build 48 需求 1：历史条目全量显示）")
-        XCTAssertFalse(code.contains("frame(height: 160)"),
+        XCTAssertFalse(historyCode.contains("frame(height: 160)"),
                        "不得再固定 160pt 限高（build 48 需求 1：全量换行显示）")
-        XCTAssertFalse(code.contains("ScrollView { historyList }"),
+        XCTAssertFalse(historyCode.contains("ScrollView { historyList }"),
                        "不得再包内嵌 ScrollView（build 48 需求 1：全量换行显示）")
-        XCTAssertFalse(code.contains("maxHeight:"),
+        XCTAssertFalse(historyCode.contains("maxHeight:"),
                        "maxHeight 贪婪形态不得回归（少历史时撑出空白）")
         // chip 流式换行布局保留
         // build 49 · 问题 2：LazyVGrid adaptive 等宽列 + chip .fixedSize() 固有宽度
         // → 相邻列 chip 横向叠压（真机取证：两词条叠进同一胶囊），改为 FlowLayout。
-        XCTAssertTrue(code.contains("FlowLayout(horizontalSpacing: 8, verticalSpacing: 6)"),
+        XCTAssertTrue(historyCode.contains("FlowLayout(horizontalSpacing: 8, verticalSpacing: 6)"),
                       "历史词条必须保留流式换行布局（build 49 起 FlowLayout，多行排布不叠压）")
-        XCTAssertFalse(code.contains("GridItem(.adaptive(minimum: 44)"),
+        XCTAssertFalse(historyCode.contains("GridItem(.adaptive(minimum: 44)"),
                        "LazyVGrid adaptive 等宽列形态不得回归（fixedSize chip 溢出叠压根因）")
         // 无条件的常驻挂载形态应已消失（旧形态为「historySection\n                    libraryContent」紧邻）
         XCTAssertFalse(source.contains("                    historySection\n                    libraryContent"),

@@ -34,8 +34,18 @@ final class Build80FeatureTests: XCTestCase {
 
     func testIOSScreenRetryOnFailedState() throws {
         let src = try Self.source("tingshu/UI/Discover/DiscoverScreen.swift")
-        XCTAssertTrue(src.contains("if viewModel.albums.isEmpty || viewModel.loadError != nil"),
-                      "缓存非空但上次失败时仍须触发首屏加载")
+        let taskStart = try XCTUnwrap(src.range(of: ".task(id: selectedCategoryId)"))
+        let taskEnd = try XCTUnwrap(src.range(of: "private func performSearch()",
+            range: taskStart.upperBound..<src.endIndex))
+        let loadTask = String(src[taskStart.lowerBound..<taskEnd.lowerBound])
+        XCTAssertTrue(loadTask.contains("let requestedCategory = selectedCategoryId"),
+                      "分类加载任务须捕获本次选中的分类")
+        XCTAssertTrue(loadTask.contains("await viewModel.load(target: .category("),
+                      "进入发现页或切换分类时应执行加载，不受缓存是否非空限制")
+        XCTAssertFalse(loadTask.contains("albums.isEmpty"),
+                       "缓存非空不能阻止新任务刷新上次失败的分类")
+        XCTAssertTrue(src.contains("Button(\"重试\") { Task { await loadCurrent() } }"),
+                      "加载失败后仍须提供重新加载当前分类的入口")
     }
 
     // MARK: - Android 源码守卫（双端对称）
