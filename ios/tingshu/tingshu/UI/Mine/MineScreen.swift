@@ -64,6 +64,12 @@ struct MineScreen: View {
                 }
 
                 Section("常用") {
+                    NavigationLink {
+                        SourceManageScreen()
+                    } label: {
+                        Label("云端授权", systemImage: "key.horizontal")
+                    }
+                    .accessibilityIdentifier("mine_cloud_authorization")
                     NavigationLink("听书历史") {
                         HistoryScreen()
                     }.accessibilityIdentifier("mine_history")
@@ -134,7 +140,7 @@ struct MineScreen: View {
                             if checkingUpdate {
                                 ProgressView()
                             } else {
-                                Text("当前 v\(UpdateInfo.currentVersion)")
+                                Text("当前 v\(Self.displayVersion)")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }

@@ -4,7 +4,7 @@ import { appendFile } from 'node:fs/promises';
 assert.equal(process.env.GITHUB_ACTIONS, 'true');
 assert.equal(process.env.RUNNER_ENVIRONMENT, 'github-hosted');
 assert.equal(process.env.GITHUB_REPOSITORY, 'tangxl00/NMTS');
-const expected = process.env.GITHUB_SHA;
+const expected = process.env.NMTS_DEPLOYED_SHA;
 assert.match(expected, /^[a-f0-9]{40}$/);
 const base = new URL(process.env.NMTS_CLOUD_BASE_URL);
 assert.ok(base.protocol === 'https:' && !base.username && !base.password && !base.search && !base.hash);
@@ -27,9 +27,21 @@ const unauthorized = await fetch(endpoint('audio/v1/browse?category=3'), {
 });
 assert.equal(unauthorized.status, 401);
 assert.ok(unauthorized.headers.get('cache-control')?.split(',').map(part => part.trim()).includes('no-store'));
+const anonymous = await request('audio/v1/browse?category=3');
+assert.equal(anonymous.status, 401, 'A configured private source must deny anonymous access');
+const metadataToken = process.env.NMTS_AUDIO_CHECK_TOKEN;
+assert.ok(metadataToken, 'Metadata-only check credential must be configured');
+const browse = await fetch(endpoint('audio/v1/browse?category=3&page=1'), {
+  headers: { Authorization: 'Bearer ' + metadataToken, Accept: 'application/json' },
+  redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(20000)
+});
+assert.equal(browse.status, 200);
+assert.ok(Array.isArray((await browse.json()).items), 'Authorized catalog response must contain an items array');
 console.log('NMTS deployed transport, source provenance, retired cookie route and unauthorized browse passed.');
 await appendFile(process.env.GITHUB_STEP_SUMMARY, [
   '## NMTS 云端部署验证', '', '实际部署提交：`' + expected + '`',
+  '检查代码提交：`' + process.env.GITHUB_SHA + '`（客户端更新不改变已部署后端）。',
   '独立函数健康检查、GET/POST 旧凭据接口 410、无效授权码被拒绝、响应禁止缓存：通过。',
-  '本检查没有用户授权码，不请求已授权目录或播放地址；不证明真实音源已配置。', ''
+  '匿名访问拒绝、专用只读目录凭据和目录 JSON 结构：通过。',
+  '未使用个人授权码，不请求播放地址或媒体；不证明个人摘要配置与真实播放成功。', ''
 ].join('\n'));

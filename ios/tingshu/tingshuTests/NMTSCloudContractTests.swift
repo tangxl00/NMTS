@@ -2,6 +2,40 @@ import XCTest
 @testable import tingshu
 
 final class NMTSCloudContractTests: XCTestCase {
+    func testInstalledBundleContainsTheConfiguredHTTPSService() throws {
+        let configured = try XCTUnwrap(Bundle.main.object(forInfoDictionaryKey: "NMTSCloudBaseURL") as? String)
+        XCTAssertNotNil(NMTSCloud.parseBaseURL(configured))
+        XCTAssertNotNil(NMTSCloud.baseURL, "CI 传入的地址必须真正进入 App Info.plist")
+        XCTAssertFalse(configured.contains("$("))
+    }
+
+    func testAccessCodeValidationRejectsUnauthorizedAndMalformedSuccess() async throws {
+        RetryStubURLProtocol.reset()
+        let session = RetryStubURLProtocol.makeSession()
+        defer { session.invalidateAndCancel(); RetryStubURLProtocol.reset() }
+        let base = URL(string: "https://nmts.example/nmts")!
+        let fixture = String(repeating: "a", count: 32)
+        RetryStubURLProtocol.handler = { request in
+            XCTAssertEqual(request.url?.path, "/nmts/audio/v1/browse")
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer " + fixture)
+            XCTAssertNil(request.value(forHTTPHeaderField: "Cookie"))
+            return (401, Data())
+        }
+        do {
+            try await XimalayaAdapter.validateAccessCode(fixture, baseURL: base, session: session)
+            XCTFail("无效授权必须拒绝")
+        } catch let error as NMTSCloud.ServiceError {
+            XCTAssertEqual(error.status, 401)
+        }
+        RetryStubURLProtocol.handler = { _ in (200, Data("<html>login</html>".utf8)) }
+        do {
+            try await XimalayaAdapter.validateAccessCode(fixture, baseURL: base, session: session)
+            XCTFail("登录页不能被视为授权成功")
+        } catch is DecodingError {}
+        RetryStubURLProtocol.handler = { _ in (200, Data(#"{"items":[],"hasMore":false}"#.utf8)) }
+        try await XimalayaAdapter.validateAccessCode(fixture, baseURL: base, session: session)
+    }
+
     func testConfirmedEmptyCategoriesAreHiddenWithoutLosingRecoverableDefinitions() {
         let visible = XimalayaCatalog.groups.flatMap(\.categories)
         XCTAssertEqual(Set(visible.map(\.id)), Set([3, 2, 12, 4, 6, 9, 8, 13, 5, 15]))

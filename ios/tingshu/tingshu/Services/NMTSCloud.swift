@@ -7,7 +7,7 @@ enum NMTSCloud {
         var errorDescription: String? {
             switch status {
             case 0: return "尚未配置 NMTS 云端服务"
-            case 401: return "请在音源管理中填写有效的云端授权码"
+            case 401: return "请到「我的 → 云端授权」填写有效的授权码"
             case 403: return "当前账号没有此内容的访问权限"
             case 404: return "云端暂未提供此内容"
             case 429: return "请求较多，请稍后重试"
@@ -27,6 +27,15 @@ enum NMTSCloud {
 
     static var baseURL: URL? {
         parseBaseURL(Bundle.main.object(forInfoDictionaryKey: "NMTSCloudBaseURL") as? String)
+    }
+
+    /// 仅 Debug UI 测试禁用网络；仍使用真实磁盘书架，不注入收藏或授权。
+    static var isOfflineUITest: Bool {
+        #if DEBUG
+        ProcessInfo.processInfo.environment["NMTS_UI_TEST_OFFLINE"] == "1"
+        #else
+        false
+        #endif
     }
 
     static func endpoint(_ path: String) -> URL? { baseURL?.appendingPathComponent(path) }
@@ -77,6 +86,7 @@ enum NMTSCloud {
             guard NMTSAccessCodeStore.isValid(token) else { throw ServiceError(status: 401) }
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
+        guard !isOfflineUITest else { throw URLError(.notConnectedToInternet) }
         let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
             throw ServiceError(status: (response as? HTTPURLResponse)?.statusCode ?? 500)

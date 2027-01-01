@@ -7,12 +7,12 @@ on:
         description: 'Version matching both clients (without v)'
         type: string
         required: true
-        default: '1.0.0'
+        default: '1.0.1'
       build:
         description: 'Build number matching both clients'
         type: string
         required: true
-        default: '1'
+        default: '2'
   workflow_call:
     inputs:
       version:

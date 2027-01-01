@@ -32,6 +32,14 @@ enum XimalayaAdapter {
         }
     }
     private struct Page: Decodable { let items: [AlbumDTO]; let hasMore: Bool? }
+
+    /// 成功响应还须符合真实目录结构，避免把 HTML 或错误 JSON 当成授权成功。
+    static func validateAccessCode(_ candidate: String, baseURL: URL? = NMTSCloud.baseURL,
+                                   session: URLSession = NMTSCloud.session) async throws {
+        let data = try await NMTSCloud.request("audio/v1/browse",
+            query: ["category": "3", "page": "1"], baseURL: baseURL, token: candidate, session: session)
+        _ = try JSONDecoder().decode(Page.self, from: data)
+    }
     private struct Detail: Decodable { let album: AlbumDTO? }
     private struct ChapterDTO: Decodable {
         let chapterId: Int64

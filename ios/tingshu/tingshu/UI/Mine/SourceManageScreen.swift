@@ -36,21 +36,25 @@ struct SourceManageScreen: View {
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .privacySensitive()
+                    .accessibilityIdentifier("cloud_access_code")
                 HStack {
                     Button(savingAccessCode ? "正在验证…" : "验证并保存") { saveAccessCode() }
+                        .accessibilityIdentifier("cloud_access_save")
                         .disabled(savingAccessCode || !NMTSAccessCodeStore.isValid(accessCode.trimmingCharacters(in: .whitespacesAndNewlines)))
                     Spacer()
                     Button("清空", role: .destructive) { clearAccessCode() }
+                        .accessibilityIdentifier("cloud_access_clear")
                         .disabled(savingAccessCode || (!hasSavedAccessCode && accessCode.isEmpty))
                 }
                 .buttonStyle(.borderless)
                 Text(accessCodeMessage.isEmpty ? (hasSavedAccessCode ? "已保存个人云端授权" : "尚未保存云端授权") : accessCodeMessage)
+                    .accessibilityIdentifier("cloud_access_status")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             } header: {
                 Text("个人云端授权")
             } footer: {
-                Text("公开内容无需授权码。受保护的云端服务使用为你单独签发的授权码，仅保存在本机钥匙串，可随时清空。")
+                Text("填写 Cloud Shell 输出的「手机授权码」，不要填 64 位云端摘要或 Cookie。验证成功后保存在本机钥匙串。")
             }
             Section {
                 Button {
@@ -111,7 +115,8 @@ struct SourceManageScreen: View {
                 }
             }
         }
-        .navigationTitle("音源管理")
+        .navigationTitle("云端授权")
+        .toolbar(.visible, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("检测") {
@@ -121,7 +126,7 @@ struct SourceManageScreen: View {
         }
         .task {
             hasSavedAccessCode = NMTSAccessCodeStore.token != nil
-            guard !didAutoProbe else { return }
+            guard !didAutoProbe, hasSavedAccessCode, !NMTSCloud.isOfflineUITest else { return }
             didAutoProbe = true
             startProbing()
         }
@@ -134,7 +139,7 @@ struct SourceManageScreen: View {
         Task { @MainActor in
             defer { savingAccessCode = false }
             do {
-                _ = try await NMTSCloud.request("audio/v1/browse", query: ["category": "3", "page": "1"], token: candidate)
+                try await XimalayaAdapter.validateAccessCode(candidate)
                 try NMTSAccessCodeStore.save(candidate)
                 accessCode = ""
                 hasSavedAccessCode = true
@@ -160,7 +165,7 @@ struct SourceManageScreen: View {
     }
 
     private func startProbing() {
-        guard let container = appContainer else { return }
+        guard !NMTSCloud.isOfflineUITest, let container = appContainer else { return }
         Task {
             await model.probeAll(router: container.sourceRouter)
             // v2.3.2：瞬时抖动不再直接标红——

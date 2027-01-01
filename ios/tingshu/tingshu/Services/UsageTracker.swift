@@ -94,7 +94,7 @@ final class UsageTracker {
 
     /// 只在主队列管理计时器。测试宿主跳过。
     func start() {
-        guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
+        guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil && !NMTSCloud.isOfflineUITest else { return }
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             guard self.isEnabled else {

@@ -22,6 +22,8 @@ def main():
             failures.append(name + ': independent app identity missing')
     android = (ROOT / 'android_app/pubspec.yaml').read_text(encoding='utf-8')
     ios = (ROOT / 'ios/tingshu/project.yml').read_text(encoding='utf-8')
+    if 'NMTSCloudBaseURL: "$(NMTS_CLOUD_BASE_URL)"' not in ios:
+        failures.append('The iOS public endpoint must be mapped into the generated Info.plist')
     android_version = re.search(r'^version: ([0-9]+\.[0-9]+\.[0-9]+)\+([1-9][0-9]*)$', android, re.M)
     ios_version = re.search(r'^\s*MARKETING_VERSION: ([0-9]+\.[0-9]+\.[0-9]+)$', ios, re.M)
     ios_build = re.search(r'^\s*CURRENT_PROJECT_VERSION: ([1-9][0-9]*)$', ios, re.M)
