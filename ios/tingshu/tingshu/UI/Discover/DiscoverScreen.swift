@@ -357,7 +357,7 @@ struct DiscoverScreen: View {
         }
     }
 
-    /// 分类宫格首页：官方 5 组 28 个分类。
+    /// 分类宫格首页：隐藏复核为空的入口，并移除空分组。
     private var categoryGrid: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 10) {

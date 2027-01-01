@@ -2,6 +2,15 @@ import XCTest
 @testable import tingshu
 
 final class NMTSCloudContractTests: XCTestCase {
+    func testConfirmedEmptyCategoriesAreHiddenWithoutLosingRecoverableDefinitions() {
+        let visible = XimalayaCatalog.groups.flatMap(\.categories)
+        XCTAssertEqual(Set(visible.map(\.id)), Set([3, 2, 12, 4, 6, 9, 8, 13, 5, 15]))
+        XCTAssertTrue(XimalayaCatalog.groups.allSatisfy { !$0.categories.isEmpty })
+        XCTAssertTrue(visible.allSatisfy { $0.subs.count == 8 })
+        XCTAssertEqual(XimalayaCatalog.allGroups.flatMap(\.categories).count, 28)
+        XCTAssertEqual(XimalayaCatalog.find(48)?.name, "段子")
+    }
+
     func testBrowseSeparatesNumericCategoryAndSubcategory() throws {
         XCTAssertEqual(try XimalayaAdapter.browseQuery(categoryId: "3|文学", page: 2),
                        ["category": "3", "subcategory": "文学", "page": "2"])

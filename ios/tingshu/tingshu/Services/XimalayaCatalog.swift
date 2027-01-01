@@ -27,7 +27,16 @@ struct XimalayaRankBoard: Sendable, Identifiable {
 }
 
 enum XimalayaCatalog {
-    static let groups: [XimalayaCategoryGroup] = [
+    // Confirmed empty in two successful metadata runs; retain definitions for restoration.
+    // GitHub Actions 53090506256 / 53091208663. Request errors never hide categories.
+    static let hiddenEmptyCategoryIds: Set<Int> = [
+        48, 10, 23, 39, 18, 92, 1, 24, 16, 22, 7, 31, 44, 50, 17, 42, 21, 84,
+    ]
+    static let groups: [XimalayaCategoryGroup] = allGroups.compactMap { group in
+        let categories = group.categories.filter { !hiddenEmptyCategoryIds.contains($0.id) }
+        return categories.isEmpty ? nil : XimalayaCategoryGroup(id: group.id, name: group.name, categories: categories)
+    }
+    static let allGroups: [XimalayaCategoryGroup] = [
         XimalayaCategoryGroup(id: "有声小说", name: "有声小说", categories: [
             XimalayaCategory(id: 3, name: "有声书", icon: "📖", subs: [XimalayaSubCategory(value: "文学", name: "文学"), XimalayaSubCategory(value: "生活", name: "生活"), XimalayaSubCategory(value: "教材", name: "教材"), XimalayaSubCategory(value: "经典", name: "经典"), XimalayaSubCategory(value: "童书", name: "童书"), XimalayaSubCategory(value: "励志", name: "成长"), XimalayaSubCategory(value: "社科", name: "社科"), XimalayaSubCategory(value: "商业", name: "商业")]),
         ]),
@@ -69,7 +78,7 @@ enum XimalayaCatalog {
     ]
 
     static func find(_ id: Int) -> XimalayaCategory? {
-        for group in groups {
+        for group in allGroups {
             if let cat = group.categories.first(where: { $0.id == id }) { return cat }
         }
         return nil
