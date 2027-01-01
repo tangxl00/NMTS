@@ -37,11 +37,11 @@ final class Build244FeatureTests: XCTestCase {
         let ios = try Self.source("tingshu/Services/AppUpdate.swift")
         XCTAssertTrue(ios.contains("X-Private-Device-Id"), "iOS 须上报匿名设备 ID")
         XCTAssertTrue(ios.contains("url.scheme?.lowercased() == \"https\""))
-        XCTAssertTrue(ios.contains("url.host?.lowercased() == \"1519991450-0vywqjh2s7.ap-guangzhou.tencentscf.com\""))
-        XCTAssertTrue(ios.contains("url.absoluteString == policyURL"))
+        XCTAssertTrue(ios.contains("url.host?.lowercased() == cloudHost"))
+        XCTAssertTrue(ios.contains("url == cloudBaseURL?.appendingPathComponent(\"latest\")"))
         let and = try Self.source("../../android_app/lib/services/app_update.dart")
         XCTAssertTrue(and.contains("X-Private-Device-Id"), "Android 须上报匿名设备 ID")
-        XCTAssertTrue(and.contains("'1519991450-0vywqjh2s7.ap-guangzhou.tencentscf.com'"),
+        XCTAssertTrue(and.contains("NmtsCloud.endpoint('latest')"),
                       "Android 仅对自有云函数源带设备头")
     }
 

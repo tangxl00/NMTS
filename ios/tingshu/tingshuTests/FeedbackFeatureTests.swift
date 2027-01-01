@@ -24,14 +24,14 @@ final class FeedbackFeatureTests: XCTestCase {
 
     func testNMTSDisplayNameOnBothPlatforms() throws {
         let yml = try Self.source("project.yml")
-        XCTAssertTrue(yml.contains("CFBundleDisplayName: NMTS"),
-                      "XcodeGen 配置必须固定显示名为NMTS")
+        XCTAssertTrue(yml.contains("CFBundleDisplayName: 牛马听书"),
+                      "XcodeGen 配置必须固定中文显示名")
         let plist = try Self.source("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>NMTS</string>"), "iOS 显示名必须固定为NMTS")
+        XCTAssertTrue(plist.contains("<string>牛马听书</string>"), "iOS 显示名必须为牛马听书")
         let manifest = try Self.source("../../android_app/android/app/src/main/AndroidManifest.xml")
         let gradle = try Self.source("../../android_app/android/app/build.gradle.kts")
         XCTAssertTrue(manifest.contains("android:label=\"${appLabel}\""))
-        XCTAssertTrue(gradle.contains("manifestPlaceholders[\"appLabel\"] = if (preview) \"NMTS Preview\" else \"NMTS\""))
+        XCTAssertTrue(gradle.contains("manifestPlaceholders[\"appLabel\"] = if (preview) \"牛马听书 预览\" else \"牛马听书\""))
     }
 
     func testIndependentBundleAndIPAAsset() throws {
@@ -40,9 +40,9 @@ final class FeedbackFeatureTests: XCTestCase {
         XCTAssertTrue(yml.contains("PRODUCT_BUNDLE_IDENTIFIER: com.tangxl00.nmts.ios"),
                       "NMTS 必须使用独立 bundle id 以支持与原版并存")
         let workflow = try Self.source("../../.github/workflows/ios.yml")
-        XCTAssertTrue(workflow.contains("SCHEME: tingshu"), "CI scheme 必须同步为 tingshu")
-        XCTAssertTrue(workflow.contains("IPA_NAME=\"NMTS-unsigned-${MARKETING_VERSION}-${BUILD_VERSION}.ipa\""),
-                      "IPA 资产名前缀必须保持 TingYou-unsigned")
+        XCTAssertTrue(workflow.contains("-scheme tingshu"), "CI scheme 必须同步为 tingshu")
+        XCTAssertTrue(workflow.contains("NMTS-unsigned-$VERSION-$BUILD.ipa"),
+                      "IPA 资产名须使用 NMTS 独立前缀")
     }
 
     private static func source(_ rel: String) throws -> String {

@@ -112,11 +112,11 @@ final class Build258FeatureTests: XCTestCase {
                       "Android 热门推荐须按播放量取热门版本")
 
         let andVM = try Self.source("../../android_app/lib/ios_style/discover_screen.dart")
-        XCTAssertTrue(andVM.contains("BiliHotIps.cacheToken"),
-                      "Android 热门缓存键须带混排签名")
-        XCTAssertTrue(andVM.contains("if (source == SourceRegistry.bili) BiliHotIps.rotate();"),
-                      "Android 切到 B站音源须换组")
+        XCTAssertFalse(andVM.contains("BiliHotIps.cacheToken"),
+                       "NMTS 发现页只使用云端分类")
+        XCTAssertFalse(andVM.contains("if (source == SourceRegistry.bili) BiliHotIps.rotate();"),
+                       "NMTS 不在发现页启用旧源")
         let andApp = try Self.source("../../android_app/lib/ios_style/app.dart")
-        XCTAssertTrue(andApp.contains("BiliHotIps.rotate();"), "Android 冷启动须换组")
+        XCTAssertFalse(andApp.contains("BiliHotIps.rotate();"), "NMTS 冷启动不预热旧源")
     }
 }

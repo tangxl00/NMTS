@@ -146,7 +146,7 @@ final class ListeningUpgradeTests: XCTestCase {
         XCTAssertFalse(shelf.contains("moreMenu"))
         XCTAssertFalse(shelf.contains(".topBarLeading"))
         XCTAssertTrue(try source(ios + "ContentView.swift").contains("shelfUpdates.startIfNeeded"))
-        XCTAssertTrue(try source(android + "app.dart").contains("ShelfUpdates(LocalStore.instance, router).run()"))
+        XCTAssertTrue(try source(android + "app.dart").contains("ShelfUpdates(LocalStore.instance, router).run("))
         XCTAssertTrue(try source("tingshu/Playback/PlaybackManager.swift").contains("request.allowsCellularAccess = true"))
     }
 

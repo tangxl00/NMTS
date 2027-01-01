@@ -123,7 +123,7 @@ jobs:
           assert info['CFBundleShortVersionString'] == version
           assert str(info['CFBundleVersion']) == build
           PY
-          (cd packages && sha256sum *.apk *.ipa > SHA256SUMS.txt)
+          (cd packages && sha256sum ./*.apk ./*.ipa > SHA256SUMS.txt)
       - name: Create draft after all verification gates pass
         env:
           GH_TOKEN: ${{ github.token }}

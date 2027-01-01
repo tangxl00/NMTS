@@ -191,7 +191,7 @@ class MainActivity : AudioServiceActivity() {
         // v2.2.6：网关 token 深链消费（Dart 冷启动主动拉取一次）
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
-            "tingyou/deeplink",
+            "nmts/deeplink",
         ).setMethodCallHandler { call, result ->
             when (call.method) {
                 "consumeGatewayToken" -> {

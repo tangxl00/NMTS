@@ -114,17 +114,17 @@ function fixture(t, {
     latest: (deviceId, deviceAlias) => invoke({ path: '/latest', deviceId, deviceAlias }),
     report: (id, migration, data = { sourcePlays: { tingyou: 1 } }) => invoke({
       path: '/usage', httpMethod: 'POST', body: JSON.stringify(data),
-      headers: { 'User-Agent': 'TingYou/2.7.4', 'X-Device-Id': id, 'X-Device-Alias': migration },
+      headers: { 'User-Agent': 'NMTS/2.7.4', 'X-Device-Id': id, 'X-Device-Alias': migration },
     }),
   };
 }
 
 function asset(name) {
   return { name, state: 'uploaded', size: 4096,
-    browser_download_url: 'https://github.com/tangxl00/tingshu/releases/download/v2.7.5/' + name };
+    browser_download_url: 'https://github.com/tangxl00/NMTS/releases/download/v2.7.5/' + name };
 }
-const apk = asset('tingyou-android-release.apk');
-const ipa = asset('TingYou-unsigned-2.7.5-138.ipa');
+const apk = asset('nmts-android-release.apk');
+const ipa = asset('NMTS-unsigned-2.7.5-138.ipa');
 const published = {
   tag_name: 'v2.7.5', draft: false, prerelease: false,
   published_at: '2026-12-28T16:00:00Z', assets: [apk, ipa],
@@ -214,9 +214,9 @@ test('only uploaded official assets of the same release qualify for each platfor
   const cases = [
     [[apk], { android: rule }],
     [[ipa], { ios: rule }],
-    [[asset('TingYou-unsigned-2.7.5.ipa')], { ios: rule }],
-    [[asset('TingYou-unsigned-2.7.5-0.ipa'), asset('TingYou-unsigned-2.7.5-0138.ipa')], {}],
-    [[asset('tingshu-preview.apk'), asset('TingYou-unsigned-2.7.50-138.ipa')], {}],
+    [[asset('NMTS-unsigned-2.7.5.ipa')], { ios: rule }],
+    [[asset('NMTS-unsigned-2.7.5-0.ipa'), asset('NMTS-unsigned-2.7.5-0138.ipa')], {}],
+    [[asset('tingshu-preview.apk'), asset('NMTS-unsigned-2.7.50-138.ipa')], {}],
     [[{ ...apk, size: 0 }, { ...ipa, size: '4096' }], {}],
     [[{ ...apk, state: 'starter' }, { ...ipa, state: undefined }], {}],
     [[{ ...apk, browser_download_url: apk.browser_download_url.replace('v2.7.5', 'v2.7.4') },

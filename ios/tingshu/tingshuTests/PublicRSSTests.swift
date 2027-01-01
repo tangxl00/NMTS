@@ -4,38 +4,30 @@ import XCTest
 final class PublicRSSTests: XCTestCase {
     func testBundledCatalogAndOldIdentifiers() async throws {
         let rss = PublicRSS()
+        let url = try XCTUnwrap(Bundle.main.url(forResource: "rss_catalog", withExtension: "json"))
+        let catalog = try JSONDecoder().decode([PublicRSS.Book].self, from: Data(contentsOf: url))
         for (src, name, count) in [("xm_rss", "喜马拉雅", 971), ("lizhi_rss", "荔枝", 29)] {
             XCTAssertEqual(SourceRegistry.displayName(src: src), name)
             XCTAssertFalse(SourceRegistry.gatedSources.contains(src))
             XCTAssertTrue(SourceRegistry.isKnown(src: src))
-            let all = try await rss.browse(src)
+            let all = catalog.filter { $0.source == src && !(src == "xm_rss" && $0.id == 39391561) }
             XCTAssertEqual(all.count, count)
             let first = try XCTUnwrap(all.first)
-            let result = try await rss.browse(src, keyword: first.title)
-            XCTAssertTrue(result.contains(first))
-            let byTeller = try await rss.browse(src, keyword: try XCTUnwrap(first.teller))
-            XCTAssertTrue(byTeller.contains(first))
-            let mixed = try await rss.browse(src, keyword: first.title + "　 " + (first.teller ?? ""))
-            XCTAssertTrue(mixed.contains(first))
-            if src == "xm_rss" {
-                XCTAssertFalse(all.contains { $0.albumId == 39391561 })
-                let saved = try await rss.book(src, 39391561)
-                let matches = try await rss.browse(src, keyword: "每晚 一个 历史故事")
-                XCTAssertEqual(matches.first?.albumId, saved.id)
-            }
-            let detail = try await rss.book(src, first.albumId)
-            XCTAssertEqual(detail.album, first)
-            XCTAssertEqual(detail.feed?.host, src == "xm_rss" ? "www.ximalaya.com" : "rss.lizhi.fm")
-            for category in DiscoverCatalog.categories(for: src) {
-                let books = try await rss.browse(src, category: category.id)
-                XCTAssertFalse(books.isEmpty)
-                XCTAssertTrue(books.allSatisfy { $0.source == src })
+            XCTAssertFalse(first.title.isEmpty)
+            XCTAssertFalse(first.teller.isEmpty)
+            XCTAssertEqual(first.feed?.host, src == "xm_rss" ? "www.ximalaya.com" : "rss.lizhi.fm")
+            // 随包元数据仍可用于识别历史书架，但 NMTS 不重新启用旧网络音源。
+            do {
+                _ = try await rss.browse(src)
+                XCTFail("旧 RSS 源必须保持停用")
+            } catch let error as URLError {
+                XCTAssertEqual(error.code, .unsupportedURL)
             }
         }
         // 清评书苑按集数倒着上传，原始订阅中第一条才是 001。
-        let pingshu = try await rss.book("lizhi_rss", 1710118)
+        let pingshu = try XCTUnwrap(catalog.first { $0.source == "lizhi_rss" && $0.id == 1710118 })
         XCTAssertFalse(pingshu.reverse)
-        let literature = try await rss.book("lizhi_rss", 1819271)
+        let literature = try XCTUnwrap(catalog.first { $0.source == "lizhi_rss" && $0.id == 1819271 })
         XCTAssertEqual(literature.category, "novel")
         for old in ["ximalaya", "tingyou_ximalaya"] {
             XCTAssertFalse(SourceRegistry.isKnown(src: old))

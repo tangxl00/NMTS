@@ -17,6 +17,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget<TextField>(find.byType(TextField)).obscureText, isTrue);
     await tester.enterText(find.byType(TextField), '  new-personal-code-for-nmts-user-0001  ');
+    await tester.pump();
+    await tester.ensureVisible(find.widgetWithText(FilledButton, '验证并保存'));
     await tester.tap(find.widgetWithText(FilledButton, '验证并保存'));
     await tester.pumpAndSettle();
     expect(validated, 'new-personal-code-for-nmts-user-0001');
@@ -33,6 +35,8 @@ void main() {
     )));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'invalid-code-for-nmts-user-0001');
+    await tester.pump();
+    await tester.ensureVisible(find.widgetWithText(FilledButton, '验证并保存'));
     await tester.tap(find.widgetWithText(FilledButton, '验证并保存'));
     await tester.pumpAndSettle();
     expect(await NmtsCloudSession.read(), 'old-personal-code-for-nmts-user-0001');
@@ -48,6 +52,8 @@ void main() {
     )));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'bad code');
+    await tester.pump();
+    await tester.ensureVisible(find.widgetWithText(FilledButton, '验证并保存'));
     await tester.tap(find.widgetWithText(FilledButton, '验证并保存'));
     await tester.pumpAndSettle();
     expect(validations, 0);

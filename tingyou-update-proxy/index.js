@@ -206,7 +206,7 @@ function recordUsage(body, rawDeviceId, userAgent, alias) {
   const d = pendingUsage.days[todayCN()] ||= emptyUsageDay();
   addCounts(d, body || {});
   if (!d.devices.includes(id)) d.devices.push(id);
-  const version = String(userAgent || '').match(/^TingYou\/([0-9.]+)(?:\s|$)/);
+  const version = String(userAgent || '').match(/^NMTS\/([0-9.]+)(?:\s|$)/);
   if (version && /^\d{1,5}\.\d{1,5}\.\d{1,5}$/.test(version[1])) {
     const v = version[1];
     pendingUsage.versions[v] = count(pendingUsage.versions[v]) + 1;
@@ -270,7 +270,7 @@ function githubRequest(method, url, bodyObj, token = GITHUB_TOKEN) {
   return new Promise((resolve, reject) => {
     const headers = {
       'Accept': 'application/vnd.github+json',
-      'User-Agent': 'TingYou-Update-Proxy/2.0',
+      'User-Agent': 'NMTS-Update-Proxy/2.0',
       'X-GitHub-Api-Version': '2022-11-28'
     };
     if (token) headers['Authorization'] = 'Bearer ' + token;
@@ -424,7 +424,7 @@ function fetchLatest() {
   return new Promise((resolve, reject) => {
     const headers = {
       'Accept': 'application/vnd.github+json',
-      'User-Agent': 'TingYou-Update-Proxy/1.0',
+      'User-Agent': 'NMTS-Update-Proxy/1.0',
       'X-GitHub-Api-Version': '2022-11-28'
     };
     if (GITHUB_TOKEN) headers['Authorization'] = 'Bearer ' + GITHUB_TOKEN;
@@ -466,11 +466,11 @@ function releaseResponse(release, now, stale = false) {
   const version = tag.slice(1);
   const prefix = 'https://github.com/' + REPO_OWNER + '/' + REPO_NAME + '/releases/download/' + tag + '/';
   const rule = { minimum_version: version, enforce_at: new Date(published + UPDATE_GRACE_MS).toISOString() };
-  const ipaPrefix = 'TingYou-unsigned-' + version;
+  const ipaPrefix = 'NMTS-unsigned-' + version;
   for (const asset of release.assets) {
     if (asset.state !== 'uploaded' || !Number.isSafeInteger(asset.size) || asset.size <= 0 ||
         typeof asset.name !== 'string' || asset.browser_download_url !== prefix + asset.name) continue;
-    if (asset.name === 'tingyou-android-release.apk' && process.env.FORCE_UPDATE_ANDROID !== 'off') {
+    if (asset.name === 'nmts-android-release.apk' && process.env.FORCE_UPDATE_ANDROID !== 'off') {
       policy.android = rule;
     }
     if (asset.name.startsWith(ipaPrefix) && /^(?:-[1-9]\d{0,9})?\.ipa$/.test(asset.name.slice(ipaPrefix.length)) &&

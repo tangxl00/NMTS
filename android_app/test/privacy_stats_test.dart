@@ -79,7 +79,7 @@ void main() {
     for (final url in [
       ...AppUpdate.apiUrls,
       latest.replaceFirst('https:', 'http:'),
-      latest.replaceFirst('.com/', '.com.example.org/'),
+      latest.replaceFirst('.example/', '.example.evil.test/'),
       '$latest/extra',
       'https://example.org/?target=$latest',
     ]) {

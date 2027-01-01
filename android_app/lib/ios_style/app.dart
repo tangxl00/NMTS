@@ -45,7 +45,7 @@ Future<void> bootstrap() async {
   // v2.2.6：加载网关配置 + 消费深链带来的 token（nmts://settoken?jwt=...）。
   await GatewayConfigStore.load();
   try {
-    final deepLinkToken = await const MethodChannel('tingyou/deeplink')
+    final deepLinkToken = await const MethodChannel('nmts/deeplink')
         .invokeMethod<String>('consumeGatewayToken');
     if (deepLinkToken != null && deepLinkToken.isNotEmpty) {
       // v2.3.4：深链 token 用本地强校验 isExact 通过即保存，验签不阻断。
