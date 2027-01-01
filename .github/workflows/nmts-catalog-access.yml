@@ -1,0 +1,39 @@
+name: Initialize NMTS metadata-only check access
+on:
+  push:
+    branches: ['setup/nmts-signing']
+    paths: ['.github/workflows/nmts-catalog-access.yml']
+permissions:
+  contents: read
+jobs:
+  prepare:
+    if: github.repository == 'tangxl00/NMTS'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install PyNaCl==1.6.2
+      - name: Create metadata-only check access and seal it for repository Secrets
+        env:
+          REPOSITORY_PUBLIC_KEY: ${{ vars.NMTS_SIGNING_PUBLIC_KEY }}
+          REPOSITORY_PUBLIC_KEY_ID: ${{ vars.NMTS_SIGNING_PUBLIC_KEY_ID }}
+          EXISTING_CHECK_TOKEN: ${{ secrets.NMTS_AUDIO_CHECK_TOKEN }}
+        run: |
+          python - <<'PY'
+          import base64, hashlib, json, os, secrets
+          from nacl.public import PublicKey, SealedBox
+          if os.environ.get('RUNNER_ENVIRONMENT') != 'github-hosted' or os.environ.get('GITHUB_REPOSITORY') != 'tangxl00/NMTS':
+              raise SystemExit('GitHub hosted NMTS runner required')
+          if os.environ.get('EXISTING_CHECK_TOKEN'):
+              raise SystemExit('An existing check token must not be overwritten')
+          token = secrets.token_urlsafe(48)
+          sealed = SealedBox(PublicKey(base64.b64decode(os.environ['REPOSITORY_PUBLIC_KEY'], validate=True))).encrypt(token.encode())
+          record = {'repository': os.environ['GITHUB_REPOSITORY'], 'source_sha': os.environ['GITHUB_SHA'],
+                    'key_id': os.environ['REPOSITORY_PUBLIC_KEY_ID'], 'digest': hashlib.sha256(token.encode()).hexdigest(),
+                    'encrypted_value': base64.b64encode(sealed).decode('ascii')}
+          print('NMTS_METADATA_SEALED_JSON=' + json.dumps(record, separators=(',', ':')))
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
+              summary.write('Created a dedicated browse-only check credential; only its digest goes to the NMTS function. No provider Cookie or provider token was used.\n')
+          PY
