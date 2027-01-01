@@ -110,10 +110,24 @@ class _LaunchSplashState extends State<LaunchSplash>
         label: '牛马听书',
         image: true,
         child: RepaintBoundary(
-          child: CustomPaint(
-            painter: ZhaoxiArt(_variant, reduced ? null : _clock),
-            size: Size.infinite,
-            willChange: !reduced,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              CustomPaint(
+                painter: ZhaoxiArt(_variant, reduced ? null : _clock),
+                size: Size.infinite,
+                willChange: !reduced,
+              ),
+              Align(
+                alignment: const Alignment(0, -0.62),
+                child: ExcludeSemantics(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(28),
+                    child: Image.asset('assets/logo.png', width: 128, height: 128),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),

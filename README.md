@@ -17,7 +17,7 @@ NMTS 是一个独立的 Android / iOS 听书应用，保留书架、章节续听
 - **书架与续听**：收藏常听的作品，保留章节和播放位置。
 - **发现与搜索**：按音源和分类找内容；请求失败时保留重试入口。
 - **播放器**：章节切换、倍速、睡眠定时、后台与锁屏控制。
-- **独立外观**：深绿、薄荷与暖金组成的新书页耳机标识，双端使用新的开屏设计。
+- **独立外观**：当前暂用「奶油贴纸」牛马双角色、薄荷绿耳机与书页标识，双端使用新的开屏设计。
 
 音源可用性取决于已配置的服务和内容授权。云端音源未配置时会提示配置状态；不会把登录失败、超时或上游错误显示为空分类。
 
@@ -68,7 +68,7 @@ NMTS 客户端 → NMTS 鉴权接口 → 已获授权的内容服务
 
 普通 Android CI 产物是 `nmts-android-preview.apk`，用于单独安装的预览应用。只有发布工作流使用 NMTS 专属签名生成正式包；缺少签名时发布预检会明确失败。
 
-图标在 GitHub runner 上从 `tools/render_nmts_brand.py` 的书页耳机几何图形生成，覆盖双端主图标与备选图标。云端契约通过后才生成 `service.zip` 与 `SHA256SUMS.txt`，保存为同一提交的 Actions artifact；该工作流只准备部署包。
+图标在 GitHub runner 上由 `tools/render_nmts_brand.py` 从 `docs/branding/nmts-cream.svg` 生成，覆盖双端主图标、备选图标及图标选择缩略图。此版为用户暂定设计，保留继续调整的空间。云端契约通过后才生成 `service.zip` 与 `SHA256SUMS.txt`，保存为同一提交的 Actions artifact；该工作流只准备部署包。
 
 维护者先在仓库 **Variables** 配置公开 HTTPS 基址 `NMTS_CLOUD_BASE_URL`，再在 **Secrets** 配置下列四项独立 Android 签名凭据：
 

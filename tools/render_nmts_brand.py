@@ -1,43 +1,49 @@
-"""Render NMTS's original book/headphone mark on GitHub-hosted runners only."""
+"""Render the provisional cream mascot assets on GitHub hosted runners only."""
+import io
 import json
 import os
+from functools import lru_cache
 from pathlib import Path
+from xml.etree import ElementTree as ET
 
-from PIL import Image, ImageDraw
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 PALETTES = {
-    'default': ('#183638', '#F8C98A', '#F4F5E8', '#8DD6C3'),
-    'dark': ('#101F25', '#F8C98A', '#F4F5E8', '#8DD6C3'),
-    'orange': ('#52301F', '#FFBE78', '#FFF1D9', '#E6A56B'),
-    'pink': ('#552D42', '#F5B8D3', '#FFF0F4', '#DD90B8'),
-    'cyan': ('#123F4A', '#7ED5E6', '#ECFCFF', '#8DD6C3'),
-    'purple': ('#392D53', '#C9B2F5', '#F8F2FF', '#B5D7F0'),
-    'colorful': ('#253655', '#FFCD81', '#FFF3E1', '#8FDFBE'),
+    'default': '#F4D67A',
+    'dark': '#333C36',
+    'orange': '#F1B76C',
+    'pink': '#F2CDD5',
+    'cyan': '#BDE4DD',
+    'purple': '#D7CCED',
+    'colorful': '#D4DF9C',
 }
 
 
+@lru_cache(maxsize=None)
+def master(foreground=False, variant='default'):
+    import cairosvg
+
+    svg = ET.fromstring((ROOT / 'docs/branding/nmts-cream.svg').read_bytes())
+    background = svg.find('{http://www.w3.org/2000/svg}rect')
+    if foreground:
+        svg.remove(background)
+    else:
+        background.set('rx', '0')
+        background.set('fill', PALETTES[variant])
+    png = cairosvg.svg2png(bytestring=ET.tostring(svg), output_width=1024, output_height=1024)
+    art = Image.open(io.BytesIO(png)).convert('RGBA')
+    if foreground:
+        # Keep the cow, horse, headphones and book inside adaptive icon masks.
+        safe = Image.new('RGBA', (1024, 1024), (0, 0, 0, 0))
+        inset = art.resize((778, 778), Image.Resampling.LANCZOS)
+        safe.alpha_composite(inset, (123, 123))
+        return safe
+    return art.convert('RGB')
+
+
 def icon(size, foreground=False, variant='default'):
-    background, accent, left, right = PALETTES[variant]
-    canvas = Image.new('RGBA' if foreground else 'RGB', (1024, 1024),
-                       (0, 0, 0, 0) if foreground else background)
-    draw = ImageDraw.Draw(canvas)
-    # An open book nested in headphones. Geometry avoids platform font dependencies.
-    offset = 128 if foreground else 0
-    scale = 0.75 if foreground else 1
-
-    def points(values):
-        return [(round(x * scale + offset), round(y * scale + offset)) for x, y in values]
-
-    def box(values):
-        return tuple(round(v * scale + offset) for v in values)
-
-    draw.arc(box((220, 180, 804, 800)), 180, 360, fill=accent, width=round(52 * scale))
-    draw.rounded_rectangle(box((188, 466, 286, 712)), radius=round(40 * scale), fill=accent)
-    draw.rounded_rectangle(box((738, 466, 836, 712)), radius=round(40 * scale), fill=accent)
-    draw.polygon(points(((326, 408), (490, 458), (490, 768), (326, 716))), fill=left)
-    draw.polygon(points(((534, 458), (698, 408), (698, 716), (534, 768))), fill=right)
-    return canvas.resize((size, size), Image.Resampling.LANCZOS)
+    return master(foreground, variant).resize((size, size), Image.Resampling.LANCZOS)
 
 
 def variant_for(name):
@@ -48,20 +54,29 @@ def variant_for(name):
 
 def main():
     if os.environ.get('GITHUB_ACTIONS') != 'true' or os.environ.get('RUNNER_ENVIRONMENT') != 'github-hosted':
-        raise SystemExit('Rendering is allowed only on GitHub-hosted Actions runners.')
+        raise SystemExit('Rendering is allowed only on GitHub hosted Actions runners.')
     assets = ROOT / 'ios/tingshu/tingshu/Resources/Assets.xcassets'
-    for asset in assets.glob('*.appiconset'):
+    for asset in assets.iterdir():
+        if not (asset.name.endswith('.appiconset') or asset.name.startswith('IconThumb')):
+            continue
         entries = json.loads((asset / 'Contents.json').read_text(encoding='utf-8'))
         for entry in entries.get('images', []):
             if 'filename' not in entry:
                 continue
-            size = round(float(entry['size'].split('x')[0]) * float(entry['scale'].rstrip('x')))
+            size = (round(float(entry['size'].split('x')[0]) * float(entry['scale'].rstrip('x')))
+                    if 'size' in entry else int(Path(entry['filename']).stem.split('-')[-1]))
             icon(size, variant=variant_for(asset.name)).save(asset / entry['filename'])
+    mark = assets / 'NMTSMark.imageset'
+    mark.mkdir(exist_ok=True)
+    icon(1024).save(mark / 'nmts-mark.png')
+    (mark / 'Contents.json').write_text(json.dumps({
+        'images': [{'filename': 'nmts-mark.png', 'idiom': 'universal'}],
+        'info': {'author': 'xcode', 'version': 1}
+    }), encoding='utf-8')
     res = ROOT / 'android_app/android/app/src/main/res'
     density = {'mdpi': 48, 'hdpi': 72, 'xhdpi': 96, 'xxhdpi': 144, 'xxxhdpi': 192}
     for name, size in density.items():
-        folder = res / ('mipmap-' + name)
-        for path in folder.glob('*.png'):
+        for path in (res / ('mipmap-' + name)).glob('*.png'):
             foreground = path.stem.endswith('_foreground')
             icon(round(size * 2.25) if foreground else size, foreground,
                  variant_for(path.stem)).save(path)
@@ -70,9 +85,10 @@ def main():
         if target.exists():
             icon(1024).save(target)
     for target in res.glob('drawable*/tv_banner.png'):
-        banner = Image.new('RGB', (320, 180), PALETTES['default'][0])
+        banner = Image.new('RGB', (320, 180), PALETTES['default'])
         banner.paste(icon(180), (70, 0))
         banner.save(target)
+    print('Rendered the provisional NMTS cream mascot for both clients on ' + os.environ['GITHUB_SHA'])
 
 
 if __name__ == '__main__':

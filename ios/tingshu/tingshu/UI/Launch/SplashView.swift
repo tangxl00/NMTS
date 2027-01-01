@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// NMTS 独立启动画面。原生绘制且静默，不影响收听音频会话。
+/// NMTS 独立启动画面。使用暂定角色标识并保持静默。
 struct SplashView: View {
     let onDone: () -> Void
     @Binding var isReady: Bool
@@ -12,32 +12,29 @@ struct SplashView: View {
 
     var body: some View {
         ZStack {
-            LinearGradient(colors: [Color(red: 0.04, green: 0.10, blue: 0.16),
-                                    Color(red: 0.02, green: 0.24, blue: 0.28)],
+            LinearGradient(colors: [Color(red: 1.0, green: 0.98, blue: 0.92),
+                                    Color(red: 0.96, green: 0.89, blue: 0.71)],
                            startPoint: .topLeading, endPoint: .bottomTrailing)
             VStack(spacing: 24) {
-                Image(systemName: "book.closed.fill")
-                    .font(.system(size: 76, weight: .medium))
-                    .foregroundStyle(Color(red: 0.33, green: 0.89, blue: 0.77))
-                    .overlay(alignment: .bottomTrailing) {
-                        Image(systemName: "headphones")
-                            .font(.system(size: 42, weight: .bold))
-                            .foregroundStyle(.white)
-                            .offset(x: 24, y: 13)
-                    }
+                Image("NMTSMark")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 164, height: 164)
+                    .clipShape(RoundedRectangle(cornerRadius: 36, style: .continuous))
+                    .shadow(color: .brown.opacity(0.12), radius: 20, y: 10)
                     .rotationEffect(.degrees(reduceMotion ? 0 : appeared ? 3 : -3))
                     .scaleEffect(reduceMotion ? 1 : appeared ? 1.04 : 0.94)
                     .animation(reduceMotion ? nil : .easeInOut(duration: 1.2).repeatForever(autoreverses: true), value: appeared)
                 Text("NMTS")
                     .font(.system(size: 34, weight: .semibold, design: .rounded))
                     .tracking(6)
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Color(red: 0.29, green: 0.22, blue: 0.18))
                 Text("牛马听书")
                     .font(.title3.weight(.medium))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Color(red: 0.29, green: 0.22, blue: 0.18))
                 Text(["忙完了，听一会儿", "让故事陪你慢下来", "听见每一页", "今天的故事，接着听"][variant])
                     .font(.subheadline)
-                    .foregroundStyle(.white.opacity(0.7))
+                    .foregroundStyle(Color(red: 0.45, green: 0.40, blue: 0.33))
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("牛马听书 NMTS")

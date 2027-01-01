@@ -33,8 +33,11 @@ jobs:
         with:
           python-version: '3.12'
       - name: Render NMTS icons on GitHub runner
+        env:
+          DYLD_FALLBACK_LIBRARY_PATH: /opt/homebrew/lib:/usr/local/lib
         run: |
-          python -m pip install Pillow==11.3.0
+          if ! brew list cairo >/dev/null 2>&1; then brew install cairo; fi
+          python -m pip install Pillow==11.3.0 CairoSVG==2.7.1
           python tools/render_nmts_brand.py
       - name: Prepare Xcode and XcodeGen
         run: |

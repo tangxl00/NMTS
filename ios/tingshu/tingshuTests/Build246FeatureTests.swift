@@ -67,7 +67,7 @@ final class Build246FeatureTests: XCTestCase {
         XCTAssertTrue(js.contains("function recordUsage"), "须有 usage 计数函数")
         XCTAssertTrue(js.contains("function currentUsage"), "须有 usage 读函数")
         XCTAssertTrue(js.contains("usage: await currentUsage()"), "/stats 须返回 usage")
-        XCTAssertTrue(js.contains("TingYou\\/([0-9.]+)"), "版本分布从 UA 提取")
+        XCTAssertTrue(js.contains("NMTS\\/([0-9.]+)"), "版本分布从 NMTS UA 提取")
         XCTAssertTrue(js.contains("hashDevice(rawDeviceId)"), "设备只存摘要")
         XCTAssertFalse(js.contains("searchTerm"), "不得上报搜索词")
     }
