@@ -14,8 +14,8 @@ import SwiftData
 struct DiscoverScreen: View {
     @Environment(\.appContainer) private var appContainer
     @State private var viewModel = DiscoverViewModel()
-    /// 当前选中的喜马拉雅分类，空串 = 分类宫格首页；格式 "3" 或 "3|文学"。
-    @State private var selectedCategoryId = ""
+    /// 默认有声书；格式 "3" 或 "3|文学"，顶部分类始终可见。
+    @State private var selectedCategoryId = "3"
     @FocusState private var searchFieldFocused: Bool
     @State private var keyword = ""
     @State private var searchMode = false
@@ -251,15 +251,9 @@ struct DiscoverScreen: View {
         await viewModel.load(target: .category(src: SourceRegistry.XIMALAYA_FM, categoryId: selectedCategoryId))
     }
 
-    /// 打开某分类（可带二级分类值）。分类 id 形如 "3" 或 "3|文学"。
+    /// 顶部菜单与三级筛选共用分类标识，例如 "3" 或 "3|文学"。
     private func openCategory(_ id: Int, sub: String? = nil) {
         selectedCategoryId = (sub?.isEmpty == false) ? "\(id)|\(sub!)" : "\(id)"
-        Task { await loadCurrent() }
-    }
-
-    /// 返回分类宫格首页。
-    private func backToGrid() {
-        selectedCategoryId = ""
     }
 
     @ViewBuilder
@@ -348,157 +342,120 @@ struct DiscoverScreen: View {
         )
     }
 
-    @ViewBuilder
     private var libraryContent: some View {
-        if selectedCategoryId.isEmpty {
-            categoryGrid
-        } else {
-            categoryAlbums
-        }
-    }
-
-    /// 分类宫格首页：隐藏复核为空的入口，并移除空分组。
-    private var categoryGrid: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 10) {
-                ForEach(XimalayaCatalog.groups) { group in
-                    Text(group.name)
-                        .font(.headline)
-                        .padding(.horizontal, 4)
-                        .padding(.top, 8)
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4), spacing: 10) {
-                        ForEach(group.categories) { cat in
-                            Button {
-                                openCategory(cat.id)
-                            } label: {
-                                VStack(spacing: 6) {
-                                    Text(cat.icon).font(.system(size: 26))
-                                    Text(cat.name)
-                                        .font(.caption.weight(.semibold))
-                                        .foregroundStyle(.primary)
-                                        .lineLimit(1)
-                                }
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 12)
-                                .background(Color(.systemGray6), in: RoundedRectangle(cornerRadius: 12))
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityIdentifier("ximalaya_category_\(cat.id)")
-                        }
-                    }
-                }
-            }
-            .padding(.horizontal)
-            .padding(.bottom, 84)
-        }
-        .scrollDismissesKeyboard(.immediately)
-    }
-
-    /// 分类详情：返回 + 分类名 + 二级筛选 chips + 专辑宫格。
-    private var categoryAlbums: some View {
-        let parts = selectedCategoryId
-            .split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false)
-            .map(String.init)
-        let catId = Int(parts.first ?? "") ?? 0
-        let cat = XimalayaCatalog.find(catId)
-        let currentSub = parts.count > 1 ? parts[1] : ""
+        let parts = selectedCategoryId.split(separator: "|", maxSplits: 1).map(String.init)
+        let categoryID = Int(parts.first ?? "3") ?? 3
+        let category = XimalayaCatalog.find(categoryID)
+        let subValue = parts.count > 1 ? parts[1] : ""
+        let subName = category?.subs.first(where: { $0.value == subValue })?.name ?? "全部"
         return VStack(spacing: 0) {
-            HStack(spacing: 6) {
-                Button {
-                    backToGrid()
-                } label: {
-                    Image(systemName: "chevron.left")
-                        .font(.body.weight(.semibold))
-                        .frame(width: 32, height: 32)
-                }
-                .accessibilityIdentifier("ximalaya_category_back")
-                Text(cat?.name ?? "分类")
-                    .font(.headline)
-                Spacer()
-            }
-            .padding(.horizontal)
-            .padding(.vertical, 4)
-
-            if let cat, !cat.subs.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        subChip(title: "全部", selected: currentSub.isEmpty) {
-                            openCategory(catId)
-                        }
-                        ForEach(cat.subs, id: \.value) { sub in
-                            subChip(title: sub.name, selected: currentSub == sub.value) {
-                                openCategory(catId, sub: sub.value)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 12) {
+                    ForEach(XimalayaCatalog.discoveryCategories) { item in
+                        Button { openCategory(item.id) } label: {
+                            VStack(spacing: 9) {
+                                Text(item.name)
+                                    .font(.subheadline.weight(categoryID == item.id ? .bold : .medium))
+                                    .foregroundStyle(categoryID == item.id ? Color.accentColor : Color.primary)
+                                    .fixedSize()
+                                Capsule().fill(categoryID == item.id ? Color.accentColor : Color.clear)
+                                    .frame(height: 3)
                             }
+                            .padding(.horizontal, 4).padding(.top, 12).padding(.bottom, 3)
+                            .contentShape(Rectangle())
                         }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("ximalaya_category_\(item.id)")
+                        .accessibilityAddTraits(categoryID == item.id ? .isSelected : [])
                     }
-                    .padding(.horizontal)
-                    .padding(.vertical, 6)
-                }
+                }.padding(.horizontal, 16)
             }
-
-            if let error = viewModel.loadError {
-                VStack(spacing: 12) {
-                    Spacer()
-                    Text(error).foregroundStyle(.secondary)
+            .accessibilityIdentifier("discover_category_tabs")
+            HStack {
+                Text("三级分类").font(.footnote).foregroundStyle(.secondary)
+                Spacer()
+                Menu {
+                    Button("全部") { openCategory(categoryID) }
+                    ForEach(category?.subs ?? [], id: \.value) { sub in
+                        Button(sub.name) { openCategory(categoryID, sub: sub.value) }
+                    }
+                } label: {
+                    HStack(spacing: 7) {
+                        Text(subName).lineLimit(1)
+                        Image(systemName: "chevron.down").font(.caption.weight(.semibold))
+                    }
+                    .font(.subheadline.weight(.medium))
+                    .padding(.horizontal, 12).frame(minHeight: 44)
+                    .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10))
+                }
+                .accessibilityIdentifier("discover_subcategory_menu")
+                .accessibilityValue(subName)
+            }.padding(.horizontal, 16).padding(.vertical, 8)
+            Divider().padding(.bottom, 8)
+            if let error = viewModel.loadError, viewModel.albums.isEmpty {
+                ContentUnavailableView {
+                    Label("暂时无法加载", systemImage: "wifi.exclamationmark")
+                } description: {
+                    Text(error)
+                } actions: {
                     Button("重试") { Task { await loadCurrent() } }
-                    Spacer()
+                }
+            } else if viewModel.albums.isEmpty {
+                if viewModel.isLoading {
+                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    ContentUnavailableView("暂无内容", systemImage: "books.vertical", description: Text("试试其他三级分类"))
                 }
             } else {
                 ScrollView {
+                    if let error = viewModel.loadError {
+                        HStack(alignment: .top, spacing: 12) {
+                            Label(error, systemImage: "exclamationmark.triangle")
+                                .font(.footnote).foregroundStyle(.secondary)
+                            Spacer(minLength: 0)
+                            Button("重试") { Task { await loadCurrent() } }
+                                .font(.footnote)
+                        }.padding(.horizontal, 16).padding(.bottom, 8)
+                    }
                     BookGrid {
                         ForEach(Array(viewModel.albums.enumerated()), id: \.element.id) { idx, album in
-                            NavigationLink {
-                                AlbumScreen(album: album)
-                            } label: {
-                                BookTile(book: album)
-                            }.buttonStyle(.plain)
-                            .accessibilityIdentifier("discover_album_row_\(idx)")
+                            NavigationLink { AlbumScreen(album: album) } label: { BookTile(book: album) }
+                                .buttonStyle(.plain)
+                                .accessibilityIdentifier("discover_album_row_\(idx)")
                         }
-                    }.padding(.horizontal).padding(.bottom, 72)
+                    }.padding(.horizontal, 16)
                     if viewModel.loadMoreFailed {
-                        HStack(spacing: 8) {
-                            Text("加载更多失败").font(.caption).foregroundStyle(.orange)
-                            Button("重试") { Task { await viewModel.loadMore() } }
-                                .font(.caption)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8)
+                        Button("加载更多失败，点此重试") { Task { await viewModel.loadMore() } }
+                            .font(.footnote).padding()
                     } else if viewModel.hasMore {
-                        ProgressView()
-                            .onAppear {
-                                Task { await viewModel.loadMore() }
-                            }
+                        ProgressView().padding().onAppear { Task { await viewModel.loadMore() } }
                     }
+                    Color.clear.frame(height: 72)
                 }
+                .id(selectedCategoryId)
+                .accessibilityIdentifier("discover_books_grid")
                 .refreshable { await loadCurrent() }
                 .scrollDismissesKeyboard(.immediately)
             }
         }
-        .task {
+        .task(id: selectedCategoryId) {
+            #if DEBUG
+            if NMTSDiscoveryFixture.isEnabled {
+                viewModel.attach(loader: NMTSDiscoveryFixture(), cache: nil)
+            }
+            #endif
             if let container = appContainer {
-                viewModel.attach(apiClient: container.apiClient,
-                                 sourceRouter: container.sourceRouter)
+                viewModel.attach(apiClient: container.apiClient, sourceRouter: container.sourceRouter)
             }
+            // 分类切换会取消此 .task；独立请求由 ViewModel 排队与丢弃旧响应，
+            // 避免 SwiftUI 取消传播使刚选中的分类停留在空白或加载中。
+            let requestedCategory = selectedCategoryId
             Task {
-                if viewModel.albums.isEmpty || viewModel.loadError != nil {
-                    await loadCurrent()
-                }
+                await viewModel.load(target: .category(
+                    src: SourceRegistry.XIMALAYA_FM, categoryId: requestedCategory))
             }
         }
     }
-
-    private func subChip(title: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.subheadline.weight(selected ? .semibold : .regular))
-                .foregroundStyle(selected ? Color.white : Color.primary)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(Capsule().fill(selected ? Color.accentColor : Color(.systemGray6)))
-        }
-        .buttonStyle(.plain)
-    }
-
     /// build 41 · 收焦实现（build 43 沿用）：UIKit resignFirstResponder 零重渲染。
     /// build 45 · 反馈 4：五处局部挂载全删后已无调用点，方法一并移除——
     /// 全局收焦走 GlobalKeyboardDismiss（window 级 endEditing）。

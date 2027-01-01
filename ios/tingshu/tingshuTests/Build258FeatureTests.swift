@@ -28,10 +28,11 @@ final class Build258FeatureTests: XCTestCase {
     func testIosDiscardsStaleResultAfterSourceSwitch() throws {
         let vm = try Self.source("tingshu/UI/Discover/DiscoverViewModel.swift")
 
-        // 完成 / 失败 / 翻页三条路径都须检查排队中的新目标
+        // 首屏完成 / 首屏失败 / 翻页完成 / 翻页失败均须保护排队中的新目标。
+        // 允许后续增加保护点；新增错误路径不能令旧守卫因精确计数失配。
         let guardCount = vm.components(separatedBy: "pendingTarget == nil || pendingTarget == target").count - 1
-        XCTAssertEqual(guardCount, 3,
-                       "iOS 过期结果保护须覆盖完成、失败、翻页三条路径")
+        XCTAssertGreaterThanOrEqual(guardCount, 4,
+                       "iOS 过期结果保护须覆盖首屏和翻页的完成、失败四条路径")
 
         // 排队新目标仍存在（切源不丢用户操作）
         XCTAssertTrue(vm.contains("pendingTarget = target"),

@@ -6,7 +6,7 @@ class AppMeta {
   AppMeta._();
 
   static const String name = '牛马听书';
-  static const String version = '1.0.1';
+  static const String version = '1.0.2';
 
   /// 副标题 / 一句话介绍
   static const String tagline = '云端授权、无广告、专注收听的有声书播放器';

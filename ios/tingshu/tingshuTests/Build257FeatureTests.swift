@@ -14,13 +14,13 @@ final class Build257FeatureTests: XCTestCase {
 
     func testIosSubChipsAreMutuallyExclusive() throws {
         let ios = try Self.source("tingshu/UI/Discover/DiscoverScreen.swift")
-        XCTAssertTrue(ios.contains("let currentSub = parts.count > 1 ? parts[1] : \"\""),
+        XCTAssertTrue(ios.contains("let subValue = parts.count > 1 ? parts[1] : \"\""),
                       "iOS 须从 categoryId 解析当前二级分类")
-        XCTAssertTrue(ios.contains("subChip(title: \"全部\", selected: currentSub.isEmpty)"),
+        XCTAssertTrue(ios.contains("Button(\"全部\")"),
                       "「全部」chip 仅在无二级筛选时选中")
-        XCTAssertTrue(ios.contains("subChip(title: sub.name, selected: currentSub == sub.value)"),
+        XCTAssertTrue(ios.contains("accessibilityValue(subName)"),
                       "子分类 chip 按 value 精确匹配选中")
-        XCTAssertTrue(ios.contains("openCategory(catId, sub: sub.value)"),
+        XCTAssertTrue(ios.contains("openCategory(categoryID, sub: sub.value)"),
                       "点选子分类须带 sub 重新加载")
         XCTAssertFalse(ios.contains("manualLabels"),
                        "旧胶囊标签字典已随发现页改版移除")
@@ -30,11 +30,11 @@ final class Build257FeatureTests: XCTestCase {
         let and = try Self.source("../../android_app/lib/ios_style/discover_screen.dart")
         XCTAssertTrue(and.contains("final currentSub = parts.length > 1 ? parts[1] : '';"),
                       "Android 须从 _category 解析当前二级分类")
-        XCTAssertTrue(and.contains("selected: currentSub.isEmpty"),
+        XCTAssertTrue(and.contains("value: currentSub"),
                       "「全部」chip 仅在无二级筛选时选中")
-        XCTAssertTrue(and.contains("selected: currentSub == s.value"),
+        XCTAssertTrue(and.contains("DropdownButton<String>"),
                       "子分类 chip 按 value 精确匹配选中")
-        XCTAssertTrue(and.contains("_openCategory(id, sub: s.value)"),
+        XCTAssertTrue(and.contains("_openCategory(id, sub: value)"),
                       "点选子分类须带 sub 重新加载")
         XCTAssertFalse(and.contains("_manualLabels"),
                        "旧胶囊标签字典已随发现页改版移除")

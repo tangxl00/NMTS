@@ -37,6 +37,7 @@ final class NMTSCloudContractTests: XCTestCase {
     }
 
     func testConfirmedEmptyCategoriesAreHiddenWithoutLosingRecoverableDefinitions() {
+        XCTAssertEqual(XimalayaCatalog.discoveryCategories.map(\.id), [3, 12, 6, 9, 15])
         let visible = XimalayaCatalog.groups.flatMap(\.categories)
         XCTAssertEqual(Set(visible.map(\.id)), Set([3, 2, 12, 4, 6, 9, 8, 13, 5, 15]))
         XCTAssertTrue(XimalayaCatalog.groups.allSatisfy { !$0.categories.isEmpty })
@@ -75,5 +76,40 @@ final class NMTSCloudContractTests: XCTestCase {
         XCTAssertFalse(NMTSAccessCodeStore.isValid("short"))
         XCTAssertFalse(NMTSAccessCodeStore.isValid(String(repeating: "a", count: 24) + "\r\n"))
         XCTAssertFalse(NMTSAccessCodeStore.isValid("Bearer " + String(repeating: "a", count: 24)))
+    }
+
+    func testAuthorizationInputReportsMalformedPasteInsteadOfSilentlyIgnoringIt() throws {
+        let fixture = String(repeating: "a", count: 32)
+        XCTAssertEqual(try NMTSAccessCodeStore.validatedInput(" \n" + fixture + "\n "), fixture)
+        for raw in ["", " \n", "short", "手机授权码：" + fixture, "“" + fixture + "”", fixture + " more"] {
+            XCTAssertThrowsError(try NMTSAccessCodeStore.validatedInput(raw)) { error in
+                XCTAssertTrue(error is NMTSAccessCodeStore.InputError)
+                XCTAssertFalse(error.localizedDescription.contains(fixture))
+            }
+        }
+        XCTAssertTrue(NMTSAccessCodeStore.InputError.malformed.localizedDescription.contains("授权码格式不完整"))
+    }
+
+    func testMalformedAuthorizationNeverReachesTheNetwork() async throws {
+        RetryStubURLProtocol.reset()
+        let session = RetryStubURLProtocol.makeSession()
+        defer { session.invalidateAndCancel(); RetryStubURLProtocol.reset() }
+        RetryStubURLProtocol.handler = { _ in
+            XCTFail("格式无效的授权码不能发送到云端")
+            return (200, Data(#"{"items":[],"hasMore":false}"#.utf8))
+        }
+        do {
+            try await XimalayaAdapter.validateAccessCode("short",
+                baseURL: URL(string: "https://nmts.example/nmts")!, session: session)
+            XCTFail("格式无效的授权码必须被拒绝")
+        } catch let error as NMTSCloud.ServiceError {
+            XCTAssertEqual(error.status, 401)
+        }
+    }
+
+    func testAuthorizationDiagnosticsSeparateNetworkAndKeychainFailures() {
+        XCTAssertTrue(NMTSCloud.networkFailureMessage(URLError(.notConnectedToInternet)).contains("联网"))
+        XCTAssertTrue(NMTSCloud.networkFailureMessage(URLError(.timedOut)).contains("超时"))
+        XCTAssertTrue(NMTSAccessCodeStore.KeychainError(status: -34018).localizedDescription.contains("钥匙串"))
     }
 }

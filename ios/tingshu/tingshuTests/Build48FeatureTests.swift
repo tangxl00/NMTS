@@ -29,15 +29,15 @@ final class Build48FeatureTests: XCTestCase {
         XCTAssertFalse(src.contains("Text(\"分类："),
                        "「分类：xxx」入口按钮必须已删除（build 48 需求 2）")
         // v2.8.3：发现页首屏改为喜马拉雅分类宫格，分类页提供二级 chip 筛选。
-        XCTAssertTrue(src.contains("ForEach(XimalayaCatalog.groups)"),
+        XCTAssertTrue(src.contains("ForEach(XimalayaCatalog.discoveryCategories)"),
                       "首屏须为喜马拉雅分类宫格")
-        XCTAssertTrue(src.contains("openCategory(cat.id)"),
+        XCTAssertTrue(src.contains("openCategory(item.id)"),
                       "点宫格须进入分类页")
-        XCTAssertTrue(src.contains("accessibilityIdentifier(\"ximalaya_category_\\(cat.id)\")"),
+        XCTAssertTrue(src.contains("accessibilityIdentifier(\"ximalaya_category_\\(item.id)\")"),
                       "宫格项须有可测标识")
-        XCTAssertTrue(src.contains("ximalaya_category_back"),
+        XCTAssertTrue(src.contains("discover_subcategory_menu"),
                       "分类页须有返回宫格按钮")
-        XCTAssertTrue(src.contains("subChip("),
+        XCTAssertTrue(src.contains("Menu {"),
                       "分类页须有二级 chip")
     }
 

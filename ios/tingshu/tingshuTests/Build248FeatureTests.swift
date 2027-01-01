@@ -17,17 +17,17 @@ final class Build248FeatureTests: XCTestCase {
         // v2.8.3：发现页不再有音源标签与分段 Menu，改为宫格 + 分类页二级 chip。
         XCTAssertFalse(ios.contains("browseSource"))
         XCTAssertFalse(ios.contains("Text(\"音源："))
-        XCTAssertTrue(ios.contains("ForEach(XimalayaCatalog.groups)"),
+        XCTAssertTrue(ios.contains("ForEach(XimalayaCatalog.discoveryCategories)"),
                       "首屏须为分类宫格")
-        XCTAssertTrue(ios.contains("ximalaya_category_back"),
+        XCTAssertTrue(ios.contains("discover_subcategory_menu"),
                       "分类页须有返回按钮")
 
         let and = try Self.source("../../android_app/lib/ios_style/discover_screen.dart")
         XCTAssertFalse(and.contains("_browseSources"))
         XCTAssertFalse(and.contains("Text('音源："))
-        XCTAssertTrue(and.contains("XimalayaCatalog.groups"),
+        XCTAssertTrue(and.contains("XimalayaCatalog.discoveryCategories"),
                       "首屏须为分类宫格")
-        XCTAssertTrue(and.contains("ximalaya_category_back"),
+        XCTAssertTrue(and.contains("discover_subcategory_menu"),
                       "分类页须有返回按钮")
     }
 
@@ -80,14 +80,14 @@ final class Build248FeatureTests: XCTestCase {
 
     func testVersionLanding() throws {
         let yml = try Self.source("../../ios/tingshu/project.yml")
-        XCTAssertTrue(yml.contains("MARKETING_VERSION: 1.0.1"))
-        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 2"))
+        XCTAssertTrue(yml.contains("MARKETING_VERSION: 1.0.2"))
+        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 3"))
         let plist = try Self.source("../../ios/tingshu/tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>1.0.1</string>"))
-        XCTAssertTrue(plist.contains("<string>2</string>"))
+        XCTAssertTrue(plist.contains("<string>1.0.2</string>"))
+        XCTAssertTrue(plist.contains("<string>3</string>"))
         let pubspec = try Self.source("../../android_app/pubspec.yaml")
-        XCTAssertTrue(pubspec.contains("version: 1.0.1+2"))
+        XCTAssertTrue(pubspec.contains("version: 1.0.2+3"))
         let meta = try Self.source("../../android_app/lib/core/app_meta.dart")
-        XCTAssertTrue(meta.contains("version = '1.0.1'"))
+        XCTAssertTrue(meta.contains("version = '1.0.2'"))
     }
 }
