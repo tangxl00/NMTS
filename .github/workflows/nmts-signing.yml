@@ -1,0 +1,79 @@
+name: Initialize independent NMTS signing
+
+on:
+  push:
+    branches: ['setup/nmts-signing']
+    paths: ['.github/workflows/nmts-signing.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    if: github.repository == 'tangxl00/NMTS'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install encryption library on GitHub runner
+        run: python -m pip install PyNaCl==1.6.2
+      - name: Generate and seal NMTS signing credentials
+        env:
+          REPOSITORY_PUBLIC_KEY: ${{ vars.NMTS_SIGNING_PUBLIC_KEY }}
+          REPOSITORY_PUBLIC_KEY_ID: ${{ vars.NMTS_SIGNING_PUBLIC_KEY_ID }}
+          EXISTING_KEYSTORE: ${{ secrets.NMTS_ANDROID_KEYSTORE_BASE64 }}
+          EXISTING_STORE_PASSWORD: ${{ secrets.NMTS_ANDROID_STORE_PASSWORD }}
+          EXISTING_KEY_ALIAS: ${{ secrets.NMTS_ANDROID_KEY_ALIAS }}
+          EXISTING_KEY_PASSWORD: ${{ secrets.NMTS_ANDROID_KEY_PASSWORD }}
+        run: |
+          python - <<'PY'
+          import base64, hashlib, json, os, secrets, subprocess, tempfile
+          from pathlib import Path
+          from nacl.public import PublicKey, SealedBox
+          if os.environ.get('RUNNER_ENVIRONMENT') != 'github-hosted':
+              raise SystemExit('GitHub hosted runner required')
+          if any(os.environ.get(name) for name in ('EXISTING_KEYSTORE', 'EXISTING_STORE_PASSWORD', 'EXISTING_KEY_ALIAS', 'EXISTING_KEY_PASSWORD')):
+              raise SystemExit('An NMTS signing credential already exists; rotation is not authorized')
+          key_id = os.environ['REPOSITORY_PUBLIC_KEY_ID']
+          public_key = PublicKey(base64.b64decode(os.environ['REPOSITORY_PUBLIC_KEY'], validate=True))
+          if not key_id:
+              raise SystemExit('Repository encryption key ID is missing')
+          values = {
+              'NMTS_ANDROID_STORE_PASSWORD': secrets.token_urlsafe(48),
+              'NMTS_ANDROID_KEY_PASSWORD': secrets.token_urlsafe(48),
+              'NMTS_ANDROID_KEY_ALIAS': 'nmts-release',
+          }
+          environment = dict(os.environ, **values)
+          with tempfile.TemporaryDirectory(prefix='nmts-signing-', dir=os.environ['RUNNER_TEMP']) as directory:
+              keystore = Path(directory) / 'nmts-release.jks'
+              subprocess.run([
+                  'keytool', '-genkeypair', '-noprompt', '-storetype', 'JKS',
+                  '-keystore', str(keystore), '-alias', values['NMTS_ANDROID_KEY_ALIAS'],
+                  '-keyalg', 'RSA', '-keysize', '3072', '-validity', '10000',
+                  '-dname', 'CN=NMTS, OU=Independent Android Release, O=NMTS',
+                  '-storepass:env', 'NMTS_ANDROID_STORE_PASSWORD',
+                  '-keypass:env', 'NMTS_ANDROID_KEY_PASSWORD',
+              ], env=environment, check=True, capture_output=True)
+              certificate = subprocess.run([
+                  'keytool', '-exportcert', '-keystore', str(keystore),
+                  '-alias', values['NMTS_ANDROID_KEY_ALIAS'],
+                  '-storepass:env', 'NMTS_ANDROID_STORE_PASSWORD',
+              ], env=environment, check=True, capture_output=True).stdout
+              values['NMTS_ANDROID_KEYSTORE_BASE64'] = base64.b64encode(keystore.read_bytes()).decode('ascii')
+              sealed = {name: base64.b64encode(SealedBox(public_key).encrypt(value.encode())).decode('ascii') for name, value in values.items()}
+          record = {'repository': os.environ['GITHUB_REPOSITORY'], 'source_sha': os.environ['GITHUB_SHA'],
+                    'key_id': key_id, 'certificate_sha256': hashlib.sha256(certificate).hexdigest(), 'secrets': sealed}
+          print('NMTS_SEALED_JSON=' + json.dumps(record, separators=(',', ':')))
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
+              summary.write('## NMTS independent signing prepared\n')
+              summary.write('Private key and passwords were generated on this GitHub hosted runner.\n')
+              summary.write('Only repository-key sealed ciphertext is returned for the Secrets API. No private artifact is uploaded.\n')
+              summary.write('Certificate SHA-256: `' + record['certificate_sha256'] + '`\n')
+              summary.write('Source commit: `' + record['source_sha'] + '`\n')
+          PY
