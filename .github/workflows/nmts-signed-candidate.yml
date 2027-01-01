@@ -1,0 +1,18 @@
+name: Verify independently signed NMTS candidate
+on:
+  push:
+    branches: ['setup/nmts-signing']
+    paths: ['.github/workflows/nmts-signed-candidate.yml']
+permissions:
+  contents: read
+jobs:
+  android:
+    if: github.repository == 'tangxl00/NMTS'
+    uses: ./.github/workflows/android.yml
+    with:
+      release: true
+    secrets:
+      NMTS_ANDROID_KEYSTORE_BASE64: ${{ secrets.NMTS_ANDROID_KEYSTORE_BASE64 }}
+      NMTS_ANDROID_STORE_PASSWORD: ${{ secrets.NMTS_ANDROID_STORE_PASSWORD }}
+      NMTS_ANDROID_KEY_ALIAS: ${{ secrets.NMTS_ANDROID_KEY_ALIAS }}
+      NMTS_ANDROID_KEY_PASSWORD: ${{ secrets.NMTS_ANDROID_KEY_PASSWORD }}
