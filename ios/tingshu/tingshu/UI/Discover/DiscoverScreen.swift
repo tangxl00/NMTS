@@ -12,24 +12,10 @@ import SwiftData
 /// 分支（≤8 条自然高度 / >8 条 ScrollView 160pt）删除，聚焦判定隔离在叶子视图。
 /// 搜索框：聚合全部启用音源（AggregateSearcher，与搜索页同一套逻辑）。
 struct DiscoverScreen: View {
-    @AppStorage(RemoteSources.revisionKey) private var revision = 0
     @Environment(\.appContainer) private var appContainer
     @State private var viewModel = DiscoverViewModel()
-    /// v2.5.6：默认音源改 B站，分类落其「热门推荐」（hot）。
-    @State private var selectedCategoryId = "hot"
-    /// v2.4.7 · 三段式：一级分段 id（榜单/评书/小说…），切换时二级 chip 与列表同步刷新。
-    @State private var selectedGroupId = "recommend"
-    /// v2.5.6 · 胶囊文案跟随所选二级分类：key = 段 id（悦听分类段用 group.id），
-    /// value = 用户手动选中的二级分类名。未选中时胶囊显示段名，选中后显示分类名；
-    /// 切源时整体清空。悦听「推荐」胶囊固定文案，不写此字典。
-    @State private var manualLabels: [String: String] = [:]
-    /// build 48 · 需求 1：搜索框聚焦态——历史搜索区「点击才显示」的显隐开关
-    ///（聚焦 && 未输入 → 显示；失焦 / 输入中 / 搜索结果态 → 隐藏不占位）。
-    /// build 41 教训评估：当时删 @FocusState 的根因是「聚焦翻转触发全 body
-    /// 重渲染，键盘弹起时点书行的 NavigationLink 激活被同帧布局扰动丢弃」。
-    /// b48 需求明确要求聚焦显隐，重新引入——但收焦动作仍走全局 window 级
-    /// recognizer（resignFirstResponder，零额外重渲染），FocusState 只读显隐
-    /// 不做收焦驱动；行导航回归由 DiscoverNavigationUITests A/B 真实点击守卫。
+    /// 当前选中的喜马拉雅分类，空串 = 分类宫格首页；格式 "3" 或 "3|文学"。
+    @State private var selectedCategoryId = ""
     @FocusState private var searchFieldFocused: Bool
     @State private var keyword = ""
     @State private var searchMode = false
@@ -58,75 +44,16 @@ struct DiscoverScreen: View {
     @State private var searchResults: [Album] = []
     @State private var isSearching = false
     @State private var searchError: String?
-    /// build 21 · 反馈 5（Bug C）：逐源容错搜索——失败源收集并如实提示，不拖垮整体
+    /// 逐源容错搜索——失败源收集并如实提示，不拖垮整体。
     @State private var failedSources: [String] = []
-    /// v2.5.0 · 发现页四色胶囊：音源蓝，分段依次为青/紫/橙（超出循环）。
-    private static let capsuleColors: [Color] = [.teal, .purple, .orange, .blue]
-    private func capsuleColor(at index: Int) -> Color {
-        Self.capsuleColors[index % Self.capsuleColors.count]
-    }
 
-    /// build 21 · 反馈 7：发现页搜索框同步写入搜索历史
+    /// 发现页搜索框同步写入搜索历史
     private let historyStore = SearchHistoryStore()
-    /// v1.4.3 · 需求 2：搜索历史展示（build 41 · 反馈 ① 收焦方式重构）：
-    /// 此前由 FocusState 驱动——但 FocusState 状态翻转收焦会触发全 body 重渲染，
-    /// 键盘弹起时点书行，「移除条件视图 + List 布局同帧扰动」会丢弃进行中的
-    /// NavigationLink 行激活（四轮手势挂点修复无效的真根因，搜索页用 UIKit
-    /// resignFirstResponder 零重渲染所以从未出问题）。build 41 删除 FocusState，
-    /// 显隐改为 keyword 驱动：keyword 为空且非搜索结果态显示历史，输入中或
-    /// 提交搜索（searchResultsContent 占位）即隐藏。
-    /// build 27：发现页搜索历史展示（页内变更即时刷新；形态参考 SearchScreen.historySection）
+    /// 发现页搜索历史（页内变更即时刷新）
     @State private var history: [String] = []
-    /// build 41 · 反馈 ①：删除 FocusState——收焦统一走 UIKit resignFirstResponder
-    ///（零重渲染，不打断进行中的 NavigationLink 行激活）。历史区块显隐改由
-    /// keyword 驱动（见 history 声明处注释）。
-    /// 浏览区当前音源（听友FM / B站 / 悦听），v2.5.6 默认 B站（站点数据实时变化）
-    @State private var browseSource = SourceRegistry.BILI
 
     let onOpenAlbum: (Int64) -> Void
     let onOpenPlayer: () -> Void
-
-    /// 浏览区可选音源——听友FM（主源，始终在列）+
-    /// B站 / 悦听（「我的→音源管理」开关关闭时不出现在选择器中，默认开）。
-    /// v2.0.4：补入悦听——v2.0.2 已接通其分类/搜索/播放链路，但本下拉列表
-    /// 长期遗漏该源，导致发现页无法切换到悦听分类。
-    private var browseSources: [(id: String, name: String)] {
-        // v2.1.3：从 SourceRegistry.discoverSources 统一派生——新增音源只需
-        // 在注册表登记一次，发现页下拉自动可选，杜绝逐源手写遗漏（蜻蜓FM 教训）。
-        // 主源听友FM 始终在列；其余受「我的→音源管理」开关控制。
-        // v2.2.6：派生后经 visibleDiscoverSources 按启动授权快照过滤（旧守卫保留字面串）。
-        // SourceRegistry.discoverSources.compactMap → visibleDiscoverSources.compactMap
-        SourceRegistry.visibleDiscoverSources.compactMap { src in
-            let enabled = src == SourceRegistry.TINGYOU ||
-                (appContainer?.sourceEnabledStore.isEnabled(src) ?? true)
-            guard enabled else { return nil }
-            return (src, SourceRegistry.displayName(src: src))
-        }
-    }
-
-    /// 当前浏览音源显示名（源被开关下线后仍能显示原名，回落由 onAppear 处理）
-    private var browseSourceName: String {
-        browseSources.first(where: { $0.id == browseSource })?.name
-            ?? SourceRegistry.displayName(src: browseSource)
-    }
-
-    /// v2.4.7 · 三段式：当前音源的分段清单，默认取第一段。
-    private var groups: [DiscoverGroup] {
-        DiscoverCatalog.groups(for: browseSource)
-    }
-
-    private var selectedGroup: DiscoverGroup? {
-        groups.first(where: { $0.id == selectedGroupId }) ?? groups.first
-    }
-
-    /// 当前段的二级分类清单（原始分类结构）
-    private var categories: [DiscoverCategory] {
-        selectedGroup?.categories ?? []
-    }
-
-    private var selectedCategory: DiscoverCategory? {
-        categories.first(where: { $0.id == selectedCategoryId })
-    }
 
     var body: some View {
         NavigationStack {
@@ -217,9 +144,7 @@ struct DiscoverScreen: View {
             .toolbar(.hidden, for: .navigationBar)
             .onAppear {
                 history = historyStore.all
-                syncSources()
             }
-            .onChange(of: revision) { _, _ in syncSources(reload: true) }
         }
         // v1.4.2 · 悦听安全验证迁移 → build 45 · 反馈 3：悦听（ytysxs）全链摘除——
         // verifyHint / verify sheet / AntibotException 闭环整体删除
@@ -320,62 +245,21 @@ struct DiscoverScreen: View {
         .padding(.vertical, 4)
     }
 
-    /// v1.4.1：按所选音源加载——听友FM 走 rank 榜单（沿用 DiscoverViewModel.tingyouRank）；
-    /// B站 / 59听书网走分类路由（LoadTarget.category → SourceRouter.discoverCategory），
-    /// 两源共用现有的翻页 / 加载更多 / 失败重试机制。
+    /// 按当前选中的喜马拉雅分类加载第一页。
     private func loadCurrent() async {
-        // v2.5.5：悦听「推荐」为 hot 伪分类（热度索引），不属于任何 DiscoverGroup，
-        // 直通 category 路由；其余源沿用 selectedCategory。
-        if browseSource == SourceRegistry.YTYSXS && selectedCategoryId == "hot" {
-            await viewModel.load(target: .category(src: browseSource, categoryId: "hot"))
-            return
-        }
-        guard let cat = selectedCategory else { return }
-        // v2.4.7：统一走 category 路由——SourceRouter 对听友 c 编码走 category 真分类、
-        // 榜单 section 走 rank；其余源按各自路由。段切换与主按钮共用此入口。
-        await viewModel.load(target: .category(src: browseSource, categoryId: cat.id))
+        guard !selectedCategoryId.isEmpty else { return }
+        await viewModel.load(target: .category(src: SourceRegistry.XIMALAYA_FM, categoryId: selectedCategoryId))
     }
 
-    /// v1.4.1：切换浏览音源——分类重置为该源第一个，列表重新加载；
-    /// build 48 · 需求 2：折叠面板删除后无需收起动作，categories 计算
-    /// 属性随 browseSource 变化自动刷新标签栏。
-    private func syncSources(reload: Bool = false) {
-        let sources = browseSources
-        guard let first = sources.first else { return }
-        switchBrowseSource(sources.contains { $0.id == browseSource } ? browseSource : first.id, reload: reload)
-    }
-
-    private func switchBrowseSource(_ src: String, reload: Bool = false) {
-        guard reload || src != browseSource else { return }
-        // v2.5.8：每次切到 B站音源换一组热门大IP混排
-        if src == SourceRegistry.BILI { BiliHotIPs.rotate() }
-        browseSource = src
-        // v2.5.6：切源清空手动选中的分类文案，胶囊回到段名默认态
-        manualLabels = [:]
-        selectedCategoryId = DiscoverCatalog.categories(for: src).first?.id ?? ""
-        // v2.4.7：切源重置到第一段的第一项（categories 展平首项即第一段首项）。
-        selectedGroupId = DiscoverCatalog.groups(for: src).first?.id ?? ""
-        // v2.5.5：悦听默认落「推荐」热度榜（hot 伪分类）。
-        if src == SourceRegistry.YTYSXS {
-            selectedCategoryId = "hot"
-            selectedGroupId = "hot"
-        }
+    /// 打开某分类（可带二级分类值）。分类 id 形如 "3" 或 "3|文学"。
+    private func openCategory(_ id: Int, sub: String? = nil) {
+        selectedCategoryId = (sub?.isEmpty == false) ? "\(id)|\(sub!)" : "\(id)"
         Task { await loadCurrent() }
     }
 
-    /// v2.5.4：首屏加载完成后预热其余已启用音源的首个分类首页，
-    /// 用户切换音源时命中内存缓存，避免「点一下转半天」。
-    private func prewarmBrowseSources() async {
-        let targets = browseSources.compactMap { src -> DiscoverViewModel.LoadTarget? in
-            guard src.id != browseSource else { return nil }
-            if src.id == SourceRegistry.YTYSXS {
-                return .category(src: src.id, categoryId: "hot")
-            }
-            guard let cat = DiscoverCatalog.categories(for: src.id).first else { return nil }
-            return .category(src: src.id, categoryId: cat.id)
-        }
-        guard !targets.isEmpty else { return }
-        await viewModel.prewarm(targets: targets)
+    /// 返回分类宫格首页。
+    private func backToGrid() {
+        selectedCategoryId = ""
     }
 
     @ViewBuilder
@@ -466,166 +350,91 @@ struct DiscoverScreen: View {
 
     @ViewBuilder
     private var libraryContent: some View {
-        // build 21 · 反馈 6 的分类折叠面板已在 build 48 · 需求 2 删除——
-        // 「分类：热门推荐」入口按钮不再存在，横向分类标签栏常驻显示
-        //（沿用原展开态样式：选中粗体主色 / 未选中次级色，横向滚动）；
-        // 音源选择 Menu 迁至标签栏行首保留（听友FM 5 榜单分类 /
-        // B站 BiliCategories 6 分类，悦听 10 分类；59听书网已下架）。
-        // 分类数据源 categories 取自当前 browseSource——音源切换后
-        // 标签栏随之刷新（switchBrowseSource 重置 selectedCategoryId）。
-        VStack(spacing: 0) {
-            // v2.5.0 · 四色胶囊标签：音源蓝 / 分段青紫橙，四个菜单整组居中，
-            // 字号与搜索提示一致（.body），间距 10pt，文字与箭头 6pt。
-            HStack(spacing: 10) {
-                Menu {
-                    ForEach(browseSources, id: \.id) { src in
-                        Button {
-                            switchBrowseSource(src.id)
-                        } label: {
-                            if src.id == browseSource {
-                                Label(src.name, systemImage: "checkmark")
-                            } else {
-                                Text(src.name)
-                            }
-                        }
-                    }
-                } label: {
-                    HStack(spacing: 6) {
-                        Text(browseSourceName)
-                            .font(.body)
-                            .fontWeight(.semibold)
-                        Image(systemName: "chevron.down")
-                            .font(.footnote)
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(Color.blue.opacity(0.12))
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 8)
-                            .stroke(Color.blue.opacity(0.35), lineWidth: 0.5)
-                    )
-                    .foregroundStyle(Color.blue)
-                }
-                .fixedSize()
-                // v2.5.5：悦听一级只留「推荐 / 分类」两胶囊，连同音源共 3 项，
-                // 沿用四色胶囊样式（居中 / fixedSize / 不滚动），不再超屏。
-                if browseSource == SourceRegistry.YTYSXS {
-                    Menu {
-                        Button {
-                            selectedGroupId = "hot"
-                            selectedCategoryId = "hot"
-                            // v2.5.6：回推荐时清空分类胶囊文案，使其回到「分类」默认态
-                            manualLabels["ytysxs-category"] = nil
-                            Task { await loadCurrent() }
-                        } label: {
-                            Label("热门推荐", systemImage: selectedCategoryId == "hot" ? "checkmark" : "flame")
-                        }
-                    } label: {
-                        HStack(spacing: 6) {
-                            Text("推荐")
-                                .font(.body)
-                                .fontWeight(selectedCategoryId == "hot" ? .semibold : .regular)
-                            Image(systemName: "chevron.down")
-                                .font(.footnote)
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(Color.teal.opacity(0.12))
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 8)
-                                .stroke(Color.teal.opacity(selectedCategoryId == "hot" ? 0.5 : 0.3), lineWidth: 0.5)
-                        )
-                        .foregroundStyle(Color.teal)
-                    }
-                    .fixedSize()
-                    // v2.5.6：分类胶囊单级扁平 10 个详细类（去掉原嵌套 Menu 的三级结构），
-                    // 选中后胶囊文案跟随所选分类名（默认「分类」）。
-                    Menu {
-                        ForEach(groups.flatMap { $0.categories }) { cat in
+        if selectedCategoryId.isEmpty {
+            categoryGrid
+        } else {
+            categoryAlbums
+        }
+    }
+
+    /// 分类宫格首页：官方 5 组 28 个分类。
+    private var categoryGrid: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 10) {
+                ForEach(XimalayaCatalog.groups) { group in
+                    Text(group.name)
+                        .font(.headline)
+                        .padding(.horizontal, 4)
+                        .padding(.top, 8)
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4), spacing: 10) {
+                        ForEach(group.categories) { cat in
                             Button {
-                                selectedGroupId = groups.first(where: { $0.categories.contains(cat) })?.id ?? ""
-                                selectedCategoryId = cat.id
-                                // v2.5.7：互斥——悦听分类同样只保留当前选中标签
-                                manualLabels = [:]
-                                manualLabels["ytysxs-category"] = cat.name
-                                Task { await loadCurrent() }
+                                openCategory(cat.id)
                             } label: {
-                                if selectedCategoryId == cat.id {
-                                    Label(cat.name, systemImage: "checkmark")
-                                } else {
+                                VStack(spacing: 6) {
+                                    Text(cat.icon).font(.system(size: 26))
                                     Text(cat.name)
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(.primary)
+                                        .lineLimit(1)
                                 }
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 12)
+                                .background(Color(.systemGray6), in: RoundedRectangle(cornerRadius: 12))
                             }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("ximalaya_category_\(cat.id)")
                         }
-                    } label: {
-                        HStack(spacing: 6) {
-                            Text(manualLabels["ytysxs-category"] ?? "分类")
-                                .font(.body)
-                                .fontWeight(selectedCategoryId != "hot" ? .semibold : .regular)
-                            Image(systemName: "chevron.down")
-                                .font(.footnote)
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(Color.teal.opacity(0.12))
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 8)
-                                .stroke(Color.teal.opacity(selectedCategoryId != "hot" ? 0.5 : 0.3), lineWidth: 0.5)
-                        )
-                        .foregroundStyle(Color.teal)
-                    }
-                    .fixedSize()
-                } else {
-                    // 其它音源：沿用原分级胶囊（榜单/评书/小说…）。
-                    ForEach(Array(groups.enumerated()), id: \.element.id) { index, group in
-                        Menu {
-                            ForEach(group.categories) { cat in
-                                Button {
-                                    selectedGroupId = group.id
-                                    selectedCategoryId = cat.id
-                                    // v2.5.7：互斥——选本胶囊二级项时清空其余胶囊标签，
-                                    // 其他一级分类恢复默认段名（音源胶囊固定，切源仍全清）。
-                                    manualLabels = [:]
-                                    // v2.5.6：记录该段所选分类名，胶囊文案随之显示
-                                    manualLabels[group.id] = cat.name
-                                    Task { await loadCurrent() }
-                                } label: {
-                                    if selectedGroupId == group.id && selectedCategoryId == cat.id {
-                                        Label(cat.name, systemImage: "checkmark")
-                                    } else {
-                                        Text(cat.name)
-                                    }
-                                }
-                            }
-                        } label: {
-                            HStack(spacing: 6) {
-                                // v2.5.6：默认显示段名，手动选过二级分类后显示该分类名
-                                Text(manualLabels[group.id] ?? group.name)
-                                    .font(.body)
-                                    .fontWeight(selectedGroupId == group.id ? .semibold : .regular)
-                                Image(systemName: "chevron.down")
-                                    .font(.footnote)
-                            }
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .background(capsuleColor(at: index).opacity(0.12))
-                            .clipShape(RoundedRectangle(cornerRadius: 8))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 8)
-                                    .stroke(capsuleColor(at: index).opacity(selectedGroupId == group.id ? 0.5 : 0.3), lineWidth: 0.5)
-                            )
-                            .foregroundStyle(capsuleColor(at: index))
-                        }
-                        .fixedSize()
                     }
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .center)
             .padding(.horizontal)
-            .padding(.vertical, 8)
+            .padding(.bottom, 84)
+        }
+        .scrollDismissesKeyboard(.immediately)
+    }
+
+    /// 分类详情：返回 + 分类名 + 二级筛选 chips + 专辑宫格。
+    private var categoryAlbums: some View {
+        let parts = selectedCategoryId
+            .split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false)
+            .map(String.init)
+        let catId = Int(parts.first ?? "") ?? 0
+        let cat = XimalayaCatalog.find(catId)
+        let currentSub = parts.count > 1 ? parts[1] : ""
+        return VStack(spacing: 0) {
+            HStack(spacing: 6) {
+                Button {
+                    backToGrid()
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.body.weight(.semibold))
+                        .frame(width: 32, height: 32)
+                }
+                .accessibilityIdentifier("ximalaya_category_back")
+                Text(cat?.name ?? "分类")
+                    .font(.headline)
+                Spacer()
+            }
+            .padding(.horizontal)
+            .padding(.vertical, 4)
+
+            if let cat, !cat.subs.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        subChip(title: "全部", selected: currentSub.isEmpty) {
+                            openCategory(catId)
+                        }
+                        ForEach(cat.subs, id: \.value) { sub in
+                            subChip(title: sub.name, selected: currentSub == sub.value) {
+                                openCategory(catId, sub: sub.value)
+                            }
+                        }
+                    }
+                    .padding(.horizontal)
+                    .padding(.vertical, 6)
+                }
+            }
 
             if let error = viewModel.loadError {
                 VStack(spacing: 12) {
@@ -634,26 +443,19 @@ struct DiscoverScreen: View {
                     Button("重试") { Task { await loadCurrent() } }
                     Spacer()
                 }
-                // build 45 · 反馈 4：b43 的加载错误占位区收焦挂载已删除——
-                // 全局 window 级 recognizer 兜底（sim 删除后「重试」Button 照常）。
             } else {
                 ScrollView {
                     BookGrid {
-                    // build 42 · 任务一：行 identifier 供 DiscoverNavigationUITests
-                    // 真实点击复现「点书不导航」——冷启动场景（用例 A）即点击
-                    // discover_album_row_0，断言 AlbumScreen 推入。
-                    ForEach(Array(viewModel.albums.enumerated()), id: \.element.id) { idx, album in
-                        NavigationLink {
-                            AlbumScreen(album: album)
-                        } label: {
-                            BookTile(book: album)
-                        }.buttonStyle(.plain)
-                        .accessibilityIdentifier("discover_album_row_\(idx)")
-                    }
+                        ForEach(Array(viewModel.albums.enumerated()), id: \.element.id) { idx, album in
+                            NavigationLink {
+                                AlbumScreen(album: album)
+                            } label: {
+                                BookTile(book: album)
+                            }.buttonStyle(.plain)
+                            .accessibilityIdentifier("discover_album_row_\(idx)")
+                        }
                     }.padding(.horizontal).padding(.bottom, 72)
                     if viewModel.loadMoreFailed {
-                        // build 24（存量 P2）：加载更多失败的轻量反馈——不弹窗打断，
-                        // 列表尾部一行提示 + 重试入口（成功后回到自动加载态）
                         HStack(spacing: 8) {
                             Text("加载更多失败").font(.caption).foregroundStyle(.orange)
                             Button("重试") { Task { await viewModel.loadMore() } }
@@ -668,11 +470,8 @@ struct DiscoverScreen: View {
                             }
                     }
                 }
-                // v2.4.2：下拉刷新——用户可主动更新榜单，不必等启动静默刷新。
                 .refreshable { await loadCurrent() }
                 .scrollDismissesKeyboard(.immediately)
-                // build 41：List 本体不挂手势——收焦统一由内容区外层容器级
-                // simultaneousGesture 处理（同 searchResultsContent）。
             }
         }
         .task {
@@ -680,17 +479,24 @@ struct DiscoverScreen: View {
                 viewModel.attach(apiClient: container.apiClient,
                                  sourceRouter: container.sourceRouter)
             }
-            // v2.1.3：改用非结构化 Task 发起首屏加载——SwiftUI `.task` 在冷启动
-            // 视图重渲染/切 Tab 时会取消其结构化 Task，连带 URLSession 请求抛
-            // URLError.cancelled(-999)，UI 显示「加载失败：cancelled」须手动重试。
-            // 非结构化 Task 不继承父取消，配合 ViewModel 的 cancelled 重试兜底。
             Task {
                 if viewModel.albums.isEmpty || viewModel.loadError != nil {
                     await loadCurrent()
                 }
-                await prewarmBrowseSources()
             }
         }
+    }
+
+    private func subChip(title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.subheadline.weight(selected ? .semibold : .regular))
+                .foregroundStyle(selected ? Color.white : Color.primary)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(Capsule().fill(selected ? Color.accentColor : Color(.systemGray6)))
+        }
+        .buttonStyle(.plain)
     }
 
     /// build 41 · 收焦实现（build 43 沿用）：UIKit resignFirstResponder 零重渲染。
@@ -728,7 +534,7 @@ struct DiscoverScreen: View {
                 searchResults = []
                 failedSources = []
                 isSearching = false
-                searchError = "请先在「我的 → 音源管理」启用音源"
+                searchError = "暂无可用音源"
                 return
             }
             // build 51 · P1-1（质检必修）：增量回填——先到的源先上屏

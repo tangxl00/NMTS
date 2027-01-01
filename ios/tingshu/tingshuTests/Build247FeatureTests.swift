@@ -109,17 +109,17 @@ final class Build247FeatureTests: XCTestCase {
 
     func testThreeGroupUIBothPlatforms() throws {
         let ios = try Self.source("tingshu/UI/Discover/DiscoverScreen.swift")
-        XCTAssertTrue(ios.contains("selectedGroupId"))
-        // v2.5.0：一级分段改为 enumerated 四色胶囊（整组居中），旧的 ForEach(groups) 已移除
-        XCTAssertTrue(ios.contains("ForEach(Array(groups.enumerated())"))
-        XCTAssertTrue(ios.contains("capsuleColor(at: index)"))
+        XCTAssertTrue(ios.contains("ForEach(XimalayaCatalog.groups)"))
+        XCTAssertTrue(ios.contains("openCategory(cat.id)"))
+        XCTAssertTrue(ios.contains("accessibilityIdentifier(\"ximalaya_category_\\(cat.id)\")"))
+        XCTAssertTrue(ios.contains("accessibilityIdentifier(\"ximalaya_category_back\")"))
         let and = try Self.source("../../android_app/lib/ios_style/discover_screen.dart")
-        XCTAssertTrue(and.contains("_groupId"))
-        XCTAssertTrue(and.contains("void _switchGroup(String groupId)"))
-        XCTAssertTrue(and.contains("groups.asMap().entries.expand"))
-        // v2.5.0：音源名进入蓝色胶囊，旧 Text(SourceRegistry.displayName(_source), 已移除
-        XCTAssertTrue(and.contains("SourceRegistry.displayName(_source),"))
-        XCTAssertTrue(and.contains("_capsuleChild("))
-        XCTAssertFalse(and.contains("音源：${SourceRegistry.displayName(_source)}"))
+        XCTAssertTrue(and.contains("XimalayaCatalog.groups"))
+        XCTAssertTrue(and.contains("void _openCategory(int id, {String? sub})"))
+        XCTAssertTrue(and.contains("ValueKey('ximalaya_category_${cat.id}')"))
+        XCTAssertTrue(and.contains("ValueKey('ximalaya_category_back')"))
+        // 发现页音源选择入口已移除
+        XCTAssertFalse(ios.contains("browseSource"))
+        XCTAssertFalse(and.contains("_browseSources"))
     }
 }

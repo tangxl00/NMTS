@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'models.dart';
 import 'source_registry.dart';
 import 'tingyou_api.dart' show ApiException;
+import 'ximalaya_catalog.dart';
 
 /// 喜马拉雅付费/VIP 类错误：message 直接展示给用户。
 class XimalayaPaidException extends ApiException {
@@ -106,6 +107,7 @@ class XimalayaApi {
   static const _rc4Key = 'MZe3GV3txvMOKb1p';
   static const _pageSize = 30;
   static const _maxPages = 200;
+  static const _feedPageSize = 20;
 
   final Map<int, ({DateTime at, List<AppChapter> items})> _chapterCache = {};
 
@@ -261,6 +263,109 @@ class XimalayaApi {
     }
     _chapterCache[albumId] = (at: DateTime.now(), items: items);
     return items;
+  }
+
+  // ---------- 分类专辑 ----------
+
+  /// 喜马拉雅分类专辑列表：categoryId 为一级分类 id，metadataValue 为二级筛选值。
+  Future<({List<AppAlbum> items, bool hasMore})> categoryAlbums(
+    int categoryId, {
+    String? metadataValue,
+    int page = 1,
+  }) async {
+    final res = await _dio.get<dynamic>(
+      'https://www.ximalaya.com/revision/category/v2/albums',
+      queryParameters: {
+        'categoryId': categoryId,
+        'pageNum': page,
+        'pageSize': _feedPageSize,
+        'sort': 1,
+        if (metadataValue != null && metadataValue.isNotEmpty)
+          'metadataValues': metadataValue,
+      },
+      options: Options(
+        headers: _pcHeaders(null),
+        responseType: ResponseType.json,
+      ),
+    );
+    final body = _asMap(res.data);
+    if (_int(body['ret']) != 200) {
+      throw ApiException('喜马拉雅分类内容获取失败（ret=${body['ret']}）');
+    }
+    final data = _asMap(body['data']);
+    final raw = (data['albums'] as List?) ?? const [];
+    final items = <AppAlbum>[];
+    final seen = <int>{};
+    for (final e in raw.map(_asMap)) {
+      final id = _int(e['albumId']) ?? 0;
+      if (id <= 0 || !seen.add(id)) continue;
+      final title = _cleanText('${e['albumTitle'] ?? ''}');
+      items.add(AppAlbum(
+        albumId: id,
+        title: title.isEmpty ? '专辑$id' : title,
+        author: _strOrNull(_cleanText('${e['albumUserNickName'] ?? ''}')),
+        coverUrl: _cover('${e['albumCoverPath'] ?? ''}'),
+        chapterCount: _int(e['albumTrackCount']),
+        playCount: _int(e['albumPlayCount']),
+        available: true,
+        source: SourceRegistry.ximalayaFm,
+        detailPath: '$id',
+      ));
+    }
+    final total = _int(data['total']) ?? 0;
+    return (
+      items: items,
+      hasMore: items.isNotEmpty && page * _feedPageSize < total,
+    );
+  }
+
+  // ---------- 官方热榜 ----------
+
+  /// 喜马拉雅热榜：v3/element 一次返回 6 个子榜（精选/人气/热播/飙升/畅销/上新）。
+  Future<List<XimalayaRankBoard>> rankBoards() async {
+    final res = await _dio.get<dynamic>(
+      'https://www.ximalaya.com/revision/rank/v3/element',
+      queryParameters: {'rankingId': 100006, 'pageNum': 1},
+      options: Options(
+        headers: _pcHeaders(null),
+        responseType: ResponseType.json,
+      ),
+    );
+    final body = _asMap(res.data);
+    if (_int(body['ret']) != 200) {
+      throw ApiException('喜马拉雅热榜获取失败（ret=${body['ret']}）');
+    }
+    final raw = (_asMap(body['data'])['rankList'] as List?) ?? const [];
+    final boards = <XimalayaRankBoard>[];
+    for (final b in raw.map(_asMap)) {
+      final title = _cleanText('${b['title'] ?? ''}');
+      final albums = <AppAlbum>[];
+      final seen = <int>{};
+      for (final e in (((b['albums']) as List?) ?? const []).map(_asMap)) {
+        final id = _int(e['id']) ?? 0;
+        if (id <= 0 || !seen.add(id)) continue;
+        final name = _cleanText('${e['albumTitle'] ?? ''}');
+        albums.add(AppAlbum(
+          albumId: id,
+          title: name.isEmpty ? '专辑$id' : name,
+          author: _strOrNull(_cleanText('${e['anchorName'] ?? ''}')),
+          coverUrl: _cover('${e['cover'] ?? ''}'),
+          chapterCount: _int(e['trackCount']),
+          playCount: _int(e['playCount']),
+          available: true,
+          source: SourceRegistry.ximalayaFm,
+          detailPath: '$id',
+        ));
+      }
+      if (title.isNotEmpty && albums.isNotEmpty) {
+        boards.add(XimalayaRankBoard(
+          title,
+          _cleanText('${b['subtitle'] ?? ''}'),
+          albums,
+        ));
+      }
+    }
+    return boards;
   }
 
   // ---------- 播放地址 ----------

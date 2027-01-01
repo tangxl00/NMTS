@@ -19,6 +19,7 @@ import 'children_api.dart';
 import 'tingyou_teller_api.dart';
 import 'ytysxs_source.dart';
 import 'ximalaya_api.dart';
+import 'ximalaya_catalog.dart';
 
 /// v2.5.8 · B站「热门推荐」改为 3 个大IP混排，与 iOS BiliHotIPs 同构。
 /// 冷启动 / 每次切到 B站音源调用 rotate() 换一组；同组翻页稳定，避免串书单。
@@ -474,9 +475,15 @@ class SourceRouter {
           typeMap: TingyouTellerApi.qingtingTypes, maxPages: 1);
         return (items: r.items, hasMore: r.hasMore);
       case SourceRegistry.ximalayaFm:
-        final cat = DiscoverCatalog.find(source, categoryId);
-        final items = await _ximalaya.search(cat?.keyword ?? categoryId, page: page);
-        return (items: items, hasMore: items.length >= 20);
+        // 分类 id 形如 "3" 或 "3|文学"（| 后为二级分类 metadataValue）。
+        final parts = categoryId.split('|');
+        final id = int.tryParse(parts.first) ?? 0;
+        if (id <= 0) return (items: const <AppAlbum>[], hasMore: false);
+        return _ximalaya.categoryAlbums(
+          id,
+          metadataValue: parts.length > 1 ? parts[1] : null,
+          page: page,
+        );
       case final id when id.startsWith('gw_'):
       case SourceRegistry.xmRss:
       case SourceRegistry.lizhiRss:
@@ -486,6 +493,10 @@ class SourceRouter {
         return (items: const <AppAlbum>[], hasMore: false);
     }
   }
+
+  /// 喜马拉雅官方热榜：返回全部子榜（精选/人气/热播/飙升/畅销/上新）。
+  Future<List<XimalayaRankBoard>> ximalayaRankBoards() =>
+      _ximalaya.rankBoards();
 
   Future<ResolvedAudio> playUrl(AppAlbum album, AppChapter chapter) async {
     RemoteSources.check(album.source);

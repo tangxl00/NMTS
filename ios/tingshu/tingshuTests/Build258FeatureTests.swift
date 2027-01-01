@@ -91,8 +91,8 @@ final class Build258FeatureTests: XCTestCase {
         let app = try Self.source("tingshu/App/TingYouApp.swift")
         XCTAssertTrue(app.contains("BiliHotIPs.rotate()"), "iOS 冷启动须换组")
         let discover = try Self.source("tingshu/UI/Discover/DiscoverScreen.swift")
-        XCTAssertTrue(discover.contains("if src == SourceRegistry.BILI { BiliHotIPs.rotate() }"),
-                      "iOS 切到 B站音源须换组")
+        XCTAssertFalse(discover.contains("BiliHotIPs"),
+                       "v2.8.3 发现页已移除 B 站音源切换，不再切源换组")
 
         let andRouter = try Self.source("../../android_app/lib/ios_style/source_router.dart")
         XCTAssertTrue(andRouter.contains("import 'dart:math';"), "Android 须引入随机数")

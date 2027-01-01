@@ -17,8 +17,10 @@ final class Build81FeatureTests: XCTestCase {
         XCTAssertTrue(reg.contains("static let discoverSources: [String] = [XIMALAYA_FM]"),
                       "注册表须有发现页音源唯一真源（v2.8.3 单源）")
         let src = try Self.source("tingshu/UI/Discover/DiscoverScreen.swift")
-        XCTAssertTrue(src.contains("SourceRegistry.discoverSources.compactMap"),
-                      "下拉须从注册表派生，禁止逐源手写 if 分支（蜻蜓FM 遗漏教训）")
+        XCTAssertFalse(src.contains("SourceRegistry.discoverSources"),
+                       "v2.8.3 发现页已移除音源选择下拉")
+        XCTAssertTrue(src.contains("SourceRegistry.XIMALAYA_FM"),
+                      "发现页固定走喜马拉雅FM")
         XCTAssertFalse(src.contains("isEnabled(SourceRegistry.QINGTING)"),
                        "不得在下拉里硬编码单个音源分支")
     }
@@ -30,8 +32,10 @@ final class Build81FeatureTests: XCTestCase {
         XCTAssertTrue(reg.contains("static const List<String> discoverSources = [ximalayaFm];"),
                       "安卓发现页清单须为单源（喜马拉雅FM）")
         let src = try Self.source("../../android_app/lib/ios_style/discover_screen.dart")
-        XCTAssertTrue(src.contains("SourceRegistry.discoverSources"),
-                      "下拉须从注册表派生，禁止逐源手写 if 分支")
+        XCTAssertFalse(src.contains("SourceRegistry.discoverSources"),
+                       "v2.8.3 发现页已移除音源选择下拉")
+        XCTAssertTrue(src.contains("SourceRegistry.ximalayaFm"),
+                      "发现页固定走喜马拉雅FM")
         XCTAssertFalse(src.contains("isSourceEnabled(SourceRegistry.qingting)"),
                        "不得在下拉里硬编码单个音源分支")
     }

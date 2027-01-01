@@ -128,9 +128,11 @@ enum DiscoverCatalog {
                            DiscoverCategory(id: "kids", name: "儿童")]
             return [DiscoverGroup(id: "catalog", name: "分类", categories: categories)]
         case SourceRegistry.XIMALAYA_FM:
-            return [DiscoverGroup(id: "catalog", name: "分类", categories: XimalayaAdapter.categories.map {
-                DiscoverCategory(id: $0.id, name: $0.name)
-            })]
+            return XimalayaCatalog.groups.map { group in
+                DiscoverGroup(id: "xg-\(group.name)", name: group.name, categories: group.categories.map {
+                    DiscoverCategory(id: String($0.id), name: $0.name)
+                })
+            }
         case SourceRegistry.CHILDREN:
             return [
                 DiscoverGroup(id: "recommend", name: "推荐", categories: [

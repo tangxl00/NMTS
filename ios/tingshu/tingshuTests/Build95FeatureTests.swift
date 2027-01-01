@@ -153,8 +153,10 @@ final class Build95FeatureTests: XCTestCase {
         XCTAssertTrue(app.contains("SourceRegistry.snapshotAuthAtLaunch()"),
                       "真机启动须覆盖快照")
         let discover = try Self.source("tingshu/UI/Discover/DiscoverScreen.swift")
-        XCTAssertTrue(discover.contains("SourceRegistry.visibleDiscoverSources.compactMap"),
-                      "发现页下拉须走可见清单")
+        XCTAssertFalse(discover.contains("SourceRegistry.visibleDiscoverSources"),
+                       "v2.8.3 发现页已移除音源下拉")
+        XCTAssertTrue(discover.contains("SourceRegistry.XIMALAYA_FM"),
+                      "发现页固定喜马拉雅FM")
         let data = try Self.source("tingshu/Data/DataStore.swift")
         XCTAssertTrue(data.contains("SourceRegistry.visible(RemoteSources.shared.current?.ordered(discover: false) ?? Self.searchSources)"),
                       "搜索聚合须走可见清单")
@@ -174,8 +176,10 @@ final class Build95FeatureTests: XCTestCase {
         XCTAssertTrue(app.contains("SourceRegistry.snapshotAuthAtLaunch("),
                       "真机启动须覆盖快照")
         let discover = try Self.source("../../android_app/lib/ios_style/discover_screen.dart")
-        XCTAssertTrue(discover.contains("SourceRegistry.visibleDiscoverSources"),
-                      "发现页下拉须走可见清单")
+        XCTAssertFalse(discover.contains("SourceRegistry.visibleDiscoverSources"),
+                       "v2.8.3 发现页已移除音源下拉")
+        XCTAssertTrue(discover.contains("SourceRegistry.ximalayaFm"),
+                      "发现页固定喜马拉雅FM")
         XCTAssertTrue(discover.contains("SourceRegistry.visible(store.enabledSearchSources())"),
                       "搜索聚合须走可见清单")
         let manage = try Self.source("../../android_app/lib/ios_style/source_manage_screen.dart")

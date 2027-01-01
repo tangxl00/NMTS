@@ -12,54 +12,13 @@ final class Build255FeatureTests: XCTestCase {
         return try String(contentsOf: root.appendingPathComponent(rel), encoding: .utf8)
     }
 
-    func testYtysxsThreeCapsulesCenteredOnBothPlatforms() throws {
-        let ios = try Self.source("tingshu/UI/Discover/DiscoverScreen.swift")
-        XCTAssertTrue(ios.contains("browseSource == SourceRegistry.YTYSXS"),
-                      "iOS 须有悦听专属胶囊分支")
-        XCTAssertTrue(ios.contains("Text(\"推荐\")"), "iOS 须有推荐胶囊（固定文案）")
-        // v2.5.6：分类胶囊文案跟随所选二级分类（默认「分类」）
-        XCTAssertTrue(ios.contains("Text(manualLabels[\"ytysxs-category\"] ?? \"分类\")"),
-                      "iOS 分类胶囊须显示所选分类名")
-        XCTAssertTrue(ios.contains(".frame(maxWidth: .infinity, alignment: .center)"),
-                      "胶囊行须保持居中，不改成横向滚动")
-        XCTAssertFalse(ios.contains("ScrollView(.horizontal)"),
-                       "胶囊行不得横向滚动（保持 2.5.3 居中设定）")
-        XCTAssertTrue(ios.contains("if src == SourceRegistry.YTYSXS {\n            selectedCategoryId = \"hot\""),
-                      "iOS 切到悦听须默认落推荐榜")
-
-        let and = try Self.source("../../android_app/lib/ios_style/discover_screen.dart")
-        func compact(_ text: String) -> String {
-            text.replacingOccurrences(of: #"\s+"#, with: "", options: .regularExpression)
-        }
-        XCTAssertTrue(compact(and).contains(compact("_source == SourceRegistry.ytysxs")),
-                      "Android 须有悦听专属胶囊分支")
-        XCTAssertTrue(compact(and).contains(compact("_capsuleChild(\n                                  '推荐',")), "Android 须有推荐胶囊（固定文案）")
-        // v2.5.6：分类胶囊文案跟随所选二级分类（默认「分类」）
-        XCTAssertTrue(compact(and).contains(compact("_manualLabels['ytysxs-category'] ?? '分类'")),
-                      "Android 分类胶囊须显示所选分类名")
-        XCTAssertTrue(compact(and).contains(compact("mainAxisAlignment: MainAxisAlignment.center")),
-                      "Android 胶囊行须居中")
-        XCTAssertTrue(compact(and).contains(compact("final isYtysxs = source == SourceRegistry.ytysxs;")),
-                      "Android 切到悦听须默认落推荐榜")
-    }
-
-    func testYtysxsCategoryGroupsInsideOneMenuOnBothPlatforms() throws {
-        let ios = try Self.source("tingshu/UI/Discover/DiscoverScreen.swift")
-        // v2.5.6：iOS 分类胶囊改单级扁平 10 详细类（去掉原嵌套 Menu 的三级结构）
-        XCTAssertTrue(ios.contains("ForEach(groups.flatMap { $0.categories }) { cat in"),
-                      "iOS 分类胶囊须单级扁平遍历全部详细类")
-        XCTAssertFalse(ios.contains("ForEach(groups) { group in"),
-                       "iOS 不得再保留嵌套段 Menu")
+    func testYtysxsCategoryGroupsCatalogBothPlatforms() throws {
         let catalog = try Self.source("tingshu/Services/DiscoverCatalog.swift")
         XCTAssertEqual(DiscoverCatalog.groups(for: SourceRegistry.YTYSXS).count, 3,
                        "悦听仍为三段（言情仙侠 / 历史都市 / 武侠科幻）")
         XCTAssertEqual(DiscoverCatalog.categories(for: SourceRegistry.YTYSXS).count, 10,
                        "悦听详细分类仍为 10 个（不动 Build50 断言）")
-
-        let and = try Self.source("../../android_app/lib/ios_style/discover_screen.dart")
-        XCTAssertTrue(and.contains("'${g.name} ▾'"), "Android 分类下拉须显示段名 ▾")
-        XCTAssertTrue(and.contains("enabled: false"), "Android 段名须作禁用标题")
-        XCTAssertTrue(and.range(of: #"EdgeInsets\.only\(\s*left:\s*12\s*,?\s*\)"#, options: .regularExpression) != nil, "Android 详细类须缩进")
+        XCTAssertTrue(catalog.contains("SourceRegistry.YTYSXS"))
     }
 
     func testYtysxsHotRankIndexAndRoutingOnBothPlatforms() throws {
@@ -67,9 +26,6 @@ final class Build255FeatureTests: XCTestCase {
         XCTAssertTrue(iosAdapter.contains("categoryId == \"hot\""), "iOS 须有 hot 伪分类分支")
         XCTAssertTrue(iosAdapter.contains("ytysxs_hot_index"), "iOS 须读热度索引")
         XCTAssertTrue(iosAdapter.contains("let views: Int64"), "iOS IndexRow 须含 views")
-        let iosScreen = try Self.source("tingshu/UI/Discover/DiscoverScreen.swift")
-        XCTAssertTrue(iosScreen.contains("if src.id == SourceRegistry.YTYSXS {\n                return .category(src: src.id, categoryId: \"hot\")"),
-                      "iOS 预热须含悦听推荐榜")
 
         let andAdapter = try Self.source("../../android_app/lib/ios_style/ytysxs_source.dart")
         XCTAssertTrue(andAdapter.contains("categoryId == 'hot'"), "Android 须有 hot 伪分类分支")

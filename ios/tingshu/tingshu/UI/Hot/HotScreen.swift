@@ -1,84 +1,101 @@
 import SwiftUI
 
-/// v2.0.12：热榜 Tab——独立榜单页，四个榜单分段切换。
-/// 数据全部复用听友FM现有 rank section，不新增音源接口：
-/// - 热播榜 hot（服务端按播放量排序）
-/// - 上升榜 new（服务端按最新上架排序）
-/// - 完本榜 hot + 本地 status==0 过滤（filters 接口实测 0=已完结 / 1=连载中）
-/// - 追更榜 serial（服务端连载榜）
-/// 保留原榜单和排名角标，与其他音源共用宫格。
+/// 热榜 Tab：喜马拉雅官方热榜（/revision/rank/v3/element）。
+/// 一次拉取返回 6 个子榜（精选/人气/热播/飙升/畅销/上新），榜单内按宫格展示。
 struct HotScreen: View {
-    @Environment(\.appContainer) private var container
-    @State private var viewModel = DiscoverViewModel()
-    @State private var selectedRank: RecommendationService.RankTab = .hot
-    @State private var didLoad = false
+    @State private var boards: [XimalayaRankBoard] = []
+    @State private var selected = 0
+    @State private var loading = true
+    @State private var loadError: String?
 
-    /// 当前榜单展示数据：完本榜走本地过滤，其余直接用服务端排序结果。
-    private var displayedAlbums: [Album] {
-        selectedRank.filtersFinished
-            ? RecommendationService.finishedOnly(viewModel.albums)
-            : viewModel.albums
+    private var current: XimalayaRankBoard? {
+        guard boards.indices.contains(selected) else { return boards.first }
+        return boards[selected]
     }
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                Picker("榜单", selection: $selectedRank) {
-                    ForEach(RecommendationService.RankTab.allCases) { tab in
-                        Text(tab.title).tag(tab)
+                if !boards.isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(Array(boards.enumerated()), id: \.element.id) { idx, board in
+                                Button {
+                                    selected = idx
+                                } label: {
+                                    Text(board.title)
+                                        .font(.subheadline.weight(selected == idx ? .semibold : .regular))
+                                        .foregroundStyle(selected == idx ? Color.white : Color.primary)
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 6)
+                                        .background(
+                                            Capsule().fill(selected == idx ? Color.accentColor : Color(.systemGray6))
+                                        )
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.horizontal)
+                        .padding(.vertical, 8)
                     }
                 }
-                .pickerStyle(.segmented)
-                .padding(.horizontal)
-                .padding(.vertical, 8)
-
                 content
             }
             .toolbar(.hidden, for: .navigationBar)
-            .task {
-                guard let container else { return }
-                viewModel.attach(apiClient: container.apiClient)
-                await load()
-            }
-            .onChange(of: selectedRank) { _, _ in
-                Task { await load() }
-            }
+            .task { await load() }
         }
     }
 
     @ViewBuilder
     private var content: some View {
-        if let error = viewModel.loadError, displayedAlbums.isEmpty {
+        if loading && boards.isEmpty {
+            Spacer()
+            ProgressView()
+            Spacer()
+        } else if let error = loadError, boards.isEmpty {
             VStack(spacing: 12) {
                 Spacer()
                 Text(error).foregroundStyle(.secondary)
                 Button("重试") { Task { await load() } }
                 Spacer()
             }
-        } else if displayedAlbums.isEmpty && !didLoad {
-            ProgressView()
-        } else if displayedAlbums.isEmpty {
-            ContentUnavailableView(
-                "暂无榜单",
-                systemImage: "flame",
-                description: Text("稍后再试或更换网络")
-            )
-        } else {
+        } else if let board = current, !board.albums.isEmpty {
             ScrollView {
+                if !board.subtitle.isEmpty {
+                    Text(board.subtitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal)
+                        .padding(.bottom, 4)
+                }
                 BookGrid {
-                    ForEach(Array(displayedAlbums.enumerated()), id: \.element.id) { idx, album in
+                    ForEach(Array(board.albums.enumerated()), id: \.element.id) { idx, album in
                         NavigationLink { AlbumScreen(album: album) } label: {
                             BookTile(book: album, rank: idx + 1)
                         }
                     }
                 }.padding(.horizontal).padding(.bottom, 84)
             }.refreshable { await load() }
+        } else {
+            ContentUnavailableView(
+                "暂无榜单",
+                systemImage: "flame",
+                description: Text("稍后再试或更换网络")
+            )
         }
     }
 
     private func load() async {
-        didLoad = false
-        await viewModel.load(target: .tingyouRank(section: selectedRank.section))
-        didLoad = true
+        loading = true
+        loadError = nil
+        do {
+            boards = try await XimalayaAdapter.rankBoards()
+            if !boards.indices.contains(selected) { selected = 0 }
+        } catch {
+            loadError = error.localizedDescription
+        }
+        loading = false
     }
 }

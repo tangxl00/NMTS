@@ -287,9 +287,8 @@ actor SourceRouter {
             let r = try await TingyouTellerAdapter.Qingting.categoryBooks(categoryId: categoryId, page: page)
             return (r.items, r.hasMore)
         case SourceRegistry.XIMALAYA_FM:
-            let kw = XimalayaAdapter.keyword(forCategory: categoryId)
-            let items = try await XimalayaAdapter.search(keyword: kw, page: page)
-            return (items, items.count >= 20)
+            // 分类 id 形如 "3" 或 "3|文学"（| 后为二级分类 metadataValue）。
+            return try await XimalayaAdapter.categoryAlbums(categoryId: categoryId, page: page)
         case let key where key == SourceRegistry.XM_RSS || key == SourceRegistry.LIZHI_RSS || key.hasPrefix("gw_"):
             guard page == 1 else { return ([], false) }
             return (try await PublicRSS.shared.browse(src, category: categoryId), false)

@@ -16,7 +16,6 @@ import 'cache_cleaner.dart';
 import 'disclaimer_screen.dart';
 import 'history_screen.dart';
 import 'listening_trend_screen.dart';
-import 'source_manage_screen.dart';
 import 'storage.dart';
 import 'update_layout.dart';
 import 'widgets.dart';
@@ -481,15 +480,6 @@ class _MineScreenState extends State<MineScreen> {
               trailing: const Icon(Icons.chevron_right),
               onTap: () => showExistingBooks(context),
             ),
-          ListTile(
-            title: const Text('音源管理'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => const SourceManageScreen(),
-              ),
-            ),
-          ),
           ListTile(
             title: const Text('清理缓存'),
             subtitle: Text(_lastClearAt.isEmpty

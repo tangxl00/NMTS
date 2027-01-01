@@ -1,4 +1,5 @@
 import 'remote_sources.dart';
+import 'ximalaya_catalog.dart';
 /// 音源注册表：与 iOS SourceRegistry / DiscoverCatalog / BiliCategories 对齐。
 class SourceRegistry {
   static const String tingyou = 'tingyou';
@@ -235,6 +236,12 @@ class DiscoverCatalog {
   };
 
   static List<DiscoverCategory> categories(String source) {
+    if (source == SourceRegistry.ximalayaFm) {
+      return [
+        for (final g in XimalayaCatalog.groups)
+          for (final c in g.categories) DiscoverCategory('${c.id}', c.name),
+      ];
+    }
     final cats = RemoteSources.row(source)?['categories'] as Map<String,dynamic>?;
     if (cats != null) {
       return [
@@ -248,6 +255,15 @@ class DiscoverCatalog {
   /// v2.4.7 · 三段式：按源返回一级分段，与 iOS DiscoverCatalog.groups 对齐。
   /// 分段仅是对 categories 的语义切片，顺序与展平清单一致。
   static List<DiscoverGroup> groups(String source) {
+    if (source == SourceRegistry.ximalayaFm) {
+      return [
+        for (var i = 0; i < XimalayaCatalog.groups.length; i++)
+          DiscoverGroup('xg$i', XimalayaCatalog.groups[i].name, [
+            for (final c in XimalayaCatalog.groups[i].categories)
+              DiscoverCategory('${c.id}', c.name),
+          ]),
+      ];
+    }
     final cats = categories(source);
     if (cats.isEmpty) return const [];
     switch (source) {

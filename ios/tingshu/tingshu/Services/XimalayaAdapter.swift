@@ -130,6 +130,91 @@ enum XimalayaAdapter {
             detailPath: "\(id)")
     }
 
+    // MARK: - 分类专辑
+
+    /// 分类 id 形如 "3" 或 "3|文学"（| 后为二级分类 metadataValue）。
+    static func categoryAlbums(categoryId: String, page: Int) async throws -> (albums: [Album], hasMore: Bool) {
+        let parts = categoryId.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+        guard let id = Int(parts.first?.trimmingCharacters(in: .whitespaces) ?? ""), id > 0 else {
+            return ([], false)
+        }
+        var query = ["categoryId": "\(id)", "pageNum": "\(page)", "pageSize": "20", "sort": "1"]
+        if parts.count > 1, !parts[1].isEmpty { query["metadataValues"] = parts[1] }
+        guard let url = makeURL("https://www.ximalaya.com/revision/category/v2/albums", query) else {
+            throw URLError(.badURL)
+        }
+        let body = try await getJSON(url, headers: pcHeaders())
+        guard int64(body["ret"]) == 200 else { throw URLError(.badServerResponse) }
+        let data = digMap(body, ["data"]) ?? [:]
+        let raw = (data["albums"] as? [[String: Any]]) ?? []
+        var seen = Set<Int64>()
+        var out: [Album] = []
+        for e in raw {
+            guard let albumId = int64(e["albumId"]), albumId > 0, seen.insert(albumId).inserted else { continue }
+            let title = cleanText(e["albumTitle"] as? String ?? "")
+            out.append(Album(
+                albumId: albumId,
+                title: title.isEmpty ? "专辑\(albumId)" : title,
+                author: nonEmpty(cleanText(e["albumUserNickName"] as? String ?? "")),
+                teller: nil,
+                coverUrl: cover(e["albumCoverPath"] as? String ?? ""),
+                intro: nil,
+                category: nil, categoryId: nil, type: nil, typeId: nil,
+                status: nil,
+                chapterCount: int64(e["albumTrackCount"]).map { Int($0) },
+                updatedAt: nil,
+                playCount: int64(e["albumPlayCount"]),
+                available: true,
+                source: SourceRegistry.XIMALAYA_FM,
+                detailPath: "\(albumId)"))
+        }
+        let total = int64(data["total"]) ?? 0
+        return (out, !out.isEmpty && Int64(page * 20) < total)
+    }
+
+    // MARK: - 官方热榜
+
+    /// 热榜：v3/element 一次返回 6 个子榜（精选/人气/热播/飙升/畅销/上新）。
+    static func rankBoards() async throws -> [XimalayaRankBoard] {
+        guard let url = makeURL("https://www.ximalaya.com/revision/rank/v3/element",
+                                ["rankingId": "100006", "pageNum": "1"]) else {
+            throw URLError(.badURL)
+        }
+        let body = try await getJSON(url, headers: pcHeaders())
+        guard int64(body["ret"]) == 200 else { throw URLError(.badServerResponse) }
+        let raw = digList(body, ["data", "rankList"]) ?? []
+        var boards: [XimalayaRankBoard] = []
+        for item in raw.compactMap({ $0 as? [String: Any] }) {
+            let title = cleanText(item["title"] as? String ?? "")
+            let subtitle = cleanText(item["subtitle"] as? String ?? "")
+            var seen = Set<Int64>()
+            var albums: [Album] = []
+            for e in ((item["albums"] as? [[String: Any]]) ?? []) {
+                guard let id = int64(e["id"]), id > 0, seen.insert(id).inserted else { continue }
+                let name = cleanText(e["albumTitle"] as? String ?? "")
+                albums.append(Album(
+                    albumId: id,
+                    title: name.isEmpty ? "专辑\(id)" : name,
+                    author: nonEmpty(cleanText(e["anchorName"] as? String ?? "")),
+                    teller: nil,
+                    coverUrl: cover(e["cover"] as? String ?? ""),
+                    intro: nil,
+                    category: nil, categoryId: nil, type: nil, typeId: nil,
+                    status: nil,
+                    chapterCount: int64(e["trackCount"]).map { Int($0) },
+                    updatedAt: nil,
+                    playCount: int64(e["playCount"]),
+                    available: true,
+                    source: SourceRegistry.XIMALAYA_FM,
+                    detailPath: "\(id)"))
+            }
+            if !title.isEmpty && !albums.isEmpty {
+                boards.append(XimalayaRankBoard(title: title, subtitle: subtitle, albums: albums))
+            }
+        }
+        return boards
+    }
+
     // MARK: - 专辑详情
 
     static func albumDetail(albumId: Int64) async throws -> Album? {

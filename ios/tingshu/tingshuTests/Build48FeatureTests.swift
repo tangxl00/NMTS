@@ -18,35 +18,27 @@ final class Build48FeatureTests: XCTestCase {
 
     // MARK: - 需求 2 · 分类标签栏常驻（删除「分类：热门推荐」按钮）
 
-    /// 需求 2 守卫：折叠面板与入口按钮形态必须消失，横向分类标签栏必须常驻，
-    /// 且样式沿用原展开态蓝框（选中粗体主色 / 未选中次级色），
-    /// 音源切换后标签栏随之刷新（选中项重置 + 分类源取自当前 browseSource）。
+    /// 需求 2 守卫（v2.8.3 改版）：折叠面板与旧分类入口消失，
+    /// 发现页首屏为喜马拉雅分类宫格，分类页带二级 chip。
     func testDiscoverCategoryBarAlwaysVisible() throws {
         let src = Self.codeOnly(try Self.loadSource("tingshu/UI/Discover/DiscoverScreen.swift"))
-        // 折叠面板与入口按钮形态消失
-        let library = try XCTUnwrap(src.components(separatedBy: "private var libraryContent: some View").dropFirst().first)
-        XCTAssertFalse(library.contains("DisclosureGroup"),
+        XCTAssertFalse(src.contains("DisclosureGroup"),
                        "分类折叠面板必须已删除（build 48 需求 2）")
         XCTAssertFalse(src.contains("categoryExpanded"),
                        "categoryExpanded 展开态必须已删除（build 48 需求 2）")
         XCTAssertFalse(src.contains("Text(\"分类："),
                        "「分类：xxx」入口按钮必须已删除（build 48 需求 2）")
-        // v2.4.8：二级分类 chip 第二行删除，分类改由一级分段 Menu 下拉承载。
-        XCTAssertFalse(src.contains("ForEach(categories) { cat in"),
-                       "二级分类 chip 第二行必须删除（v2.4.8）")
-        XCTAssertFalse(src.contains("Button(cat.name)"),
-                       "旧分类 chip 按钮必须删除（v2.4.8）")
-        XCTAssertTrue(src.contains("ForEach(group.categories) { cat in"),
-                      "分类须由一级分段 Menu 下拉承载（v2.4.8）")
-        XCTAssertTrue(src.contains("Menu {"),
-                      "一级分段须为 Menu 下拉（v2.4.8）")
-        XCTAssertTrue(src.contains("selectedCategoryId = cat.id"),
-                      "点选分类必须切换选中分类并重载（v2.4.8）")
-        // 音源切换联动
-        XCTAssertTrue(src.contains("private var categories: [DiscoverCategory]"),
-                      "分类数据源必须取自当前 browseSource")
-        XCTAssertTrue(src.contains("selectedCategoryId = DiscoverCatalog.categories(for: src).first?.id ?? \"\""),
-                      "切换音源必须重置选中分类（标签栏随音源刷新）")
+        // v2.8.3：发现页首屏改为喜马拉雅分类宫格，分类页提供二级 chip 筛选。
+        XCTAssertTrue(src.contains("ForEach(XimalayaCatalog.groups)"),
+                      "首屏须为喜马拉雅分类宫格")
+        XCTAssertTrue(src.contains("openCategory(cat.id)"),
+                      "点宫格须进入分类页")
+        XCTAssertTrue(src.contains("accessibilityIdentifier(\"ximalaya_category_\\(cat.id)\")"),
+                      "宫格项须有可测标识")
+        XCTAssertTrue(src.contains("ximalaya_category_back"),
+                      "分类页须有返回宫格按钮")
+        XCTAssertTrue(src.contains("subChip("),
+                      "分类页须有二级 chip")
     }
 
     // MARK: - 需求 4 · B站取流超时：镜像自动重试 + 两种停滞形态区分

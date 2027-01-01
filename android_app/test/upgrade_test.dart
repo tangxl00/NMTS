@@ -22,6 +22,7 @@ import 'package:tingyou/ios_style/shelf_screen.dart';
 import 'package:tingyou/ios_style/source_registry.dart';
 import 'package:tingyou/ios_style/source_router.dart';
 import 'package:tingyou/ios_style/storage.dart';
+import 'package:tingyou/ios_style/ximalaya_catalog.dart';
 
 class StubRouter implements SourceRouter {
   final pending = <String, Completer<AggregateOutcome>>{};
@@ -59,6 +60,9 @@ class StubRouter implements SourceRouter {
     categories.add(categoryId);
     return (items: books, hasMore: false);
   }
+  List<XimalayaRankBoard> boards = const [];
+  @override
+  Future<List<XimalayaRankBoard>> ximalayaRankBoards() async => boards;
   @override
   Future<List<AppAlbum>> search(String source, String keyword) async => [];
   @override
@@ -504,7 +508,8 @@ void main() {
     ));
     await t.pumpAndSettle();
     expect(find.byType(AppBar), findsNothing);
-    expect(find.byType(BookGrid), findsOneWidget);
+    expect(find.text('有声小说'), findsOneWidget);
+    expect(find.text('有声书'), findsOneWidget);
     final input = find.byKey(const ValueKey('discover_search_field'));
     await t.enterText(input, '长安');
     await t.testTextInput.receiveAction(TextInputAction.search);
@@ -548,7 +553,7 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.byIcon(Icons.cancel));
     await t.pumpAndSettle();
-    expect(find.byType(BookGrid), findsOneWidget);
+    expect(find.text('有声小说'), findsOneWidget);
     expect(t.takeException(), isNull);
   });
 
@@ -629,37 +634,33 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('四个热榜同屏可选，保持排名和完本筛选', (t) async {
+  testWidgets('喜马拉雅热榜子榜可切换，宫格展示排名', (t) async {
     t.view.physicalSize = const Size(320, 640);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.resetPhysicalSize);
     addTearDown(t.view.resetDevicePixelRatio);
-    router.books = [
-      const AppAlbum(source: 'tingyou', albumId: 1, title: '甲卷', status: 1),
-      const AppAlbum(source: 'tingyou', albumId: 2, title: '乙卷', status: 0),
-      const AppAlbum(source: 'tingyou', albumId: 3, title: '丙卷', status: 0),
+    router.boards = const [
+      XimalayaRankBoard('精选榜', '精选说明', [
+        AppAlbum(source: 'ximalaya_fm', albumId: 1, title: '甲卷'),
+        AppAlbum(source: 'ximalaya_fm', albumId: 2, title: '乙卷'),
+      ]),
+      XimalayaRankBoard('热播榜', '', [
+        AppAlbum(source: 'ximalaya_fm', albumId: 3, title: '丙卷'),
+      ]),
     ];
     await t.pumpWidget(view(const HotScreen()));
     await t.pumpAndSettle();
     expect(find.byType(AppBar), findsNothing);
-    for (final title in ['热播榜', '上升榜', '完本榜', '追更榜']) {
-      expect(find.text(title).hitTestable(), findsOneWidget);
-      await t.tap(find.text(title));
-      await t.pumpAndSettle();
-      expect(find.byType(BookGrid), findsOneWidget);
-      expect(find.text('甲卷'), title == '完本榜' ? findsNothing : findsOneWidget);
-      final tiles = t.widgetList<BookTile>(find.byType(BookTile)).toList();
-      expect(tiles.map((e) => e.rank), title == '完本榜' ? [1, 2] : [1, 2, 3]);
-      expect(tiles.first.album.title, title == '完本榜' ? '乙卷' : '甲卷');
-      final covers = find.byType(CoverImage);
-      for (var n = 0; n < tiles.length; n++) {
-        final size = t.getSize(covers.at(n));
-        expect(size.width, closeTo(size.height, .1));
-        expect(t.getTopLeft(covers.at(n)).dy, t.getTopLeft(covers.first).dy);
-      }
-      expect(t.takeException(), isNull);
-    }
-    expect(router.categories, ['hot', 'new', 'hot', 'serial']);
+    expect(find.text('甲卷'), findsOneWidget);
+    await t.tap(find.text('热播榜'));
+    await t.pumpAndSettle();
+    expect(find.byType(BookGrid), findsOneWidget);
+    expect(find.text('丙卷'), findsOneWidget);
+    expect(find.text('甲卷'), findsNothing);
+    final tiles = t.widgetList<BookTile>(find.byType(BookTile)).toList();
+    expect(tiles.map((e) => e.rank), [1]);
+    expect(tiles.first.album.source, 'ximalaya_fm');
+    expect(t.takeException(), isNull);
   });
   testWidgets('书架直达收藏，隐藏顶部筛选、排序、历史和外部导入', (t) async {
     await store.addFavorite(a);

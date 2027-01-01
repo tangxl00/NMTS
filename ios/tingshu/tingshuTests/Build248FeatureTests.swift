@@ -14,26 +14,21 @@ final class Build248FeatureTests: XCTestCase {
 
     func testDiscoverSingleRowNavigationBothPlatforms() throws {
         let ios = try Self.source("tingshu/UI/Discover/DiscoverScreen.swift")
-        // 音源标签无「音源：」前缀
-        XCTAssertTrue(ios.contains("Text(browseSourceName)"))
+        // v2.8.3：发现页不再有音源标签与分段 Menu，改为宫格 + 分类页二级 chip。
+        XCTAssertFalse(ios.contains("browseSource"))
         XCTAssertFalse(ios.contains("Text(\"音源："))
-        // 一级分段用 Menu（所有段带箭头），切段即选分类并弹二级菜单
-        // v2.5.0：改为 enumerated 四色胶囊，旧的 ForEach(groups) { group in 已移除
-        XCTAssertTrue(ios.contains("ForEach(Array(groups.enumerated()), id: \\.element.id) { index, group in"))
-        XCTAssertTrue(ios.contains("Menu {"))
-        XCTAssertTrue(ios.contains("Image(systemName: \"chevron.down\")"))
-        XCTAssertTrue(ios.contains("selectedCategoryId = cat.id"))
-        // 二级 chip 第二行删除（原 ForEach(categories) { cat in 导航区不再存在）
-        XCTAssertFalse(ios.contains("ForEach(categories) { cat in"))
+        XCTAssertTrue(ios.contains("ForEach(XimalayaCatalog.groups)"),
+                      "首屏须为分类宫格")
+        XCTAssertTrue(ios.contains("ximalaya_category_back"),
+                      "分类页须有返回按钮")
 
         let and = try Self.source("../../android_app/lib/ios_style/discover_screen.dart")
-        XCTAssertTrue(and.contains("SourceRegistry.displayName(_source),"))
+        XCTAssertFalse(and.contains("_browseSources"))
         XCTAssertFalse(and.contains("Text('音源："))
-        XCTAssertTrue(and.contains("groups.asMap().entries.expand"))
-        XCTAssertTrue(and.contains("PopupMenuButton<String>("))
-        XCTAssertTrue(and.contains("Icons.expand_more"))
-        XCTAssertTrue(and.contains("_categoryId = categoryId"))
-        XCTAssertFalse(and.contains("categories.map((c) {"))
+        XCTAssertTrue(and.contains("XimalayaCatalog.groups"),
+                      "首屏须为分类宫格")
+        XCTAssertTrue(and.contains("ximalaya_category_back"),
+                      "分类页须有返回按钮")
     }
 
     // MARK: - 我的页数据卡 + 分组

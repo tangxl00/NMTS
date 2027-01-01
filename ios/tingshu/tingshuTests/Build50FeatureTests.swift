@@ -133,26 +133,15 @@ final class Build50FeatureTests: XCTestCase {
                       "Info.plist CFBundleShortVersionString 维持 2.8.2")
     }
 
-    /// v2.0.4 守卫：发现页音源下拉须包含悦听——v2.0.2 虽接通了
-    /// DiscoverCatalog.sourceOptions 与音源管理开关，但两端下拉列表曾同时遗漏该源，
-    /// 导致发现页无法切换到悦听分类。此断言防止同类遗漏再次发生。
-    func testDiscoverBrowseMenuIncludesYtysxsOnBothPlatforms() throws {
-        // v2.1.3：下拉改为从 SourceRegistry.discoverSources 统一派生，
-        // 逐源 isEnabled 断言随之失效——改断言「清单含悦听 + 下拉遍历清单」，
-        // 语义更强：任何新源登记后自动可选，杜绝逐源手写遗漏。
-        let iosReg = try Self.loadSource("tingshu/Services/SourceRegistry.swift")
-        XCTAssertTrue(iosReg.contains("discoverSources") && iosReg.contains("YTYSXS"),
-                      "iOS 发现页音源清单须含悦听")
+    /// v2.8.3 守卫：发现页已移除音源选择下拉，双端固定喜马拉雅FM。
+    func testDiscoverBrowseMenuRemovedOnBothPlatforms() throws {
         let ios = try Self.loadSource("tingshu/UI/Discover/DiscoverScreen.swift")
-        XCTAssertTrue(ios.contains("SourceRegistry.discoverSources"),
-                      "iOS 发现页下拉须遍历音源清单（受音源管理开关控制）")
+        XCTAssertFalse(ios.contains("browseSource"), "iOS 发现页不得残留音源选择状态")
+        XCTAssertFalse(ios.contains("SourceRegistry.discoverSources"), "iOS 发现页不得遍历音源清单")
 
-        let androidReg = try Self.loadSource("../../android_app/lib/ios_style/source_registry.dart")
-        XCTAssertTrue(androidReg.contains("discoverSources") && androidReg.contains("ytysxs"),
-                      "Android 发现页音源清单须含悦听")
         let android = try Self.loadSource("../../android_app/lib/ios_style/discover_screen.dart")
-        XCTAssertTrue(android.contains("SourceRegistry.discoverSources"),
-                      "Android 发现页下拉须遍历音源清单（受音源管理开关控制）")
+        XCTAssertFalse(android.contains("_browseSources"), "Android 发现页不得残留音源选择状态")
+        XCTAssertFalse(android.contains("SourceRegistry.discoverSources"), "Android 发现页不得遍历音源清单")
     }
 
     /// 悦听混排音频域放行守卫（双端同步）：部分老书章节 audio 落在喜马 COS 域

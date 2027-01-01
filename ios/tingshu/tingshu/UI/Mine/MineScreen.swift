@@ -76,9 +76,6 @@ struct MineScreen: View {
                     NavigationLink("应用图标") {
                         AppIconPickerScreen()
                     }
-                    NavigationLink("音源管理") {
-                        SourceManageScreen()
-                    }
                     Button {
                         showClearCacheConfirm = true
                     } label: {
