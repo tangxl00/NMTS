@@ -1,8 +1,8 @@
 name: NMTS logo preview
 on:
   push:
-    branches: ['nmts/cloud-isolation']
-    paths: ['docs/branding/nmts-logo-d.svg', 'tools/render_nmts_logo_preview.py', '.github/workflows/nmts-logo-preview.yml']
+    branches: ['design/logo-styles']
+    paths: ['docs/branding/nmts-cream.svg', 'docs/branding/nmts-mono.svg', 'docs/branding/nmts-pop.svg', 'tools/render_nmts_style_preview.py', '.github/workflows/nmts-logo-preview.yml']
   workflow_dispatch:
 permissions:
   contents: write
@@ -22,12 +22,12 @@ jobs:
           python -m pip install Pillow==11.3.0 CairoSVG==2.7.1
           sudo apt-get update -qq
           sudo apt-get install -y -qq fonts-noto-cjk
-      - name: Render selected D logo presentation
-        run: python tools/render_nmts_logo_preview.py
+      - name: Render three new logo styles
+        run: python tools/render_nmts_style_preview.py
       - uses: actions/upload-artifact@v4
         with:
-          name: nmts-logo-d-preview
-          path: ${{ runner.temp }}/nmts-logo-d-preview.png
+          name: nmts-logo-styles-v2
+          path: ${{ runner.temp }}/nmts-logo-styles-v2.png
           if-no-files-found: error
           retention-days: 14
       - name: Publish image to remote design branch
@@ -37,7 +37,7 @@ jobs:
         run: |
           set -euo pipefail
           branch=nmts-brand-preview
-          target=docs/branding/nmts-logo-d-preview.png
+          target=docs/branding/nmts-logo-styles-v2.png
           if ! gh api "repos/$GH_REPO/git/ref/heads/$branch" >/dev/null 2>&1; then
             gh api --method POST "repos/$GH_REPO/git/refs" -f "ref=refs/heads/$branch" -f "sha=$GITHUB_SHA" >/dev/null
           fi
@@ -47,8 +47,8 @@ jobs:
           import base64, json, os
           from pathlib import Path
           p = Path(os.environ['RUNNER_TEMP'])
-          body = {'message': 'design: render selected NMTS D logo preview', 'branch': 'nmts-brand-preview',
-                  'content': base64.b64encode((p / 'nmts-logo-d-preview.png').read_bytes()).decode()}
+          body = {'message': 'design: render selected NMTS new logo styles', 'branch': 'nmts-brand-preview',
+                  'content': base64.b64encode((p / 'nmts-logo-styles-v2.png').read_bytes()).decode()}
           if os.environ.get('PREVIEW_SHA'): body['sha'] = os.environ['PREVIEW_SHA']
           (p / 'preview-upload.json').write_text(json.dumps(body))
           PY
@@ -56,7 +56,7 @@ jobs:
           image_url="https://raw.githubusercontent.com/$GH_REPO/$image_commit/$target"
           echo "Preview: $image_url"
           {
-            echo '# NMTS D logo preview'
+            echo '# NMTS new logo styles'
             echo "Source commit: $GITHUB_SHA"
             echo "![D logo preview]($image_url)"
             echo 'Rendered on a GitHub hosted runner. No image artifact was downloaded to a local machine.'
