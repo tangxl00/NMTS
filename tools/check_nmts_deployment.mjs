@@ -1,0 +1,32 @@
+// Transport verification runs only on a GitHub hosted runner and never fetches audio.
+import assert from 'node:assert/strict';
+import { appendFile } from 'node:fs/promises';
+assert.equal(process.env.GITHUB_ACTIONS, 'true');
+assert.equal(process.env.RUNNER_ENVIRONMENT, 'github-hosted');
+assert.equal(process.env.GITHUB_REPOSITORY, 'tangxl00/NMTS');
+const expected = process.env.GITHUB_SHA;
+assert.match(expected, /^[a-f0-9]{40}$/);
+const base = new URL(process.env.NMTS_CLOUD_BASE_URL);
+assert.ok(base.protocol === 'https:' && !base.username && !base.password && !base.search && !base.hash);
+const endpoint = path => new URL(base.href.replace(/\/?$/, '/') + path);
+const request = async (path, method = 'GET') => fetch(endpoint(path), {
+  method, redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(20000),
+  headers: { Accept: 'application/json' }
+});
+const health = await request('health');
+assert.equal(health.status, 200);
+assert.deepEqual(await health.json(), { ok: true, service: 'nmts-cloud', source: expected });
+for (const method of ['GET', 'POST']) {
+  const retired = await request('xmly-session', method);
+  assert.equal(retired.status, 410);
+  assert.equal(Object.hasOwn(await retired.json(), 'cookie'), false);
+}
+const unauthorized = await request('audio/v1/browse?category=3');
+assert.equal(unauthorized.status, 401);
+assert.equal(unauthorized.headers.get('cache-control'), 'private, no-store');
+console.log('NMTS deployed transport, source provenance, retired cookie route and unauthorized browse passed.');
+await appendFile(process.env.GITHUB_STEP_SUMMARY, [
+  '## NMTS 云端部署验证', '', '实际部署提交：`' + expected + '`',
+  '独立函数健康检查、GET/POST 旧凭据接口 410、未授权目录访问 401：通过。',
+  '本检查没有用户授权码，不请求已授权目录或播放地址；不证明真实音源已配置。', ''
+].join('\n'));

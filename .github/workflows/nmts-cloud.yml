@@ -31,7 +31,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
       - name: Install cloud dependencies on GitHub runner
         run: npm install --ignore-scripts
       - name: Check mocked cloud contracts
@@ -44,7 +44,7 @@ jobs:
           {
             echo '## NMTS cloud contracts'
             echo "Commit: $GITHUB_SHA"
-            echo 'Node 22 contract tests use fixtures and injected transports on a GitHub hosted runner.'
+            echo 'Node 24 contract tests use fixtures and injected transports on a GitHub hosted runner.'
             echo 'No live provider or audio endpoint is probed.'
           } >> "$GITHUB_STEP_SUMMARY"
   package:
@@ -61,7 +61,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
       - name: Package cloud source on GitHub runner
         run: |
           npm install --ignore-scripts --omit=dev

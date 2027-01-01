@@ -10,7 +10,7 @@ cp index.js server.js verify.js audio.js sources.js sources-v1.json package.json
 cp -R node_modules "$stage/"
 printf '#!/bin/sh
 export PORT=9000
-exec node server.js
+exec /var/lang/node24/bin/node server.js
 ' > "$stage/scf_bootstrap"
 chmod 755 "$stage/scf_bootstrap"
 (cd "$stage" && zip -qr "$out/service.zip" scf_bootstrap index.js server.js verify.js audio.js sources.js sources-v1.json package.json node_modules)

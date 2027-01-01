@@ -55,7 +55,7 @@ exports.createAudioHandler = function ({
       const op = incoming.pathname.slice('/audio/v1/'.length);
       if (!operations.has(op)) return send(404, { error: '未知接口' });
       // Each caller supplies a revocable user token; no shared secret is in the app.
-      const status = await verify(req.headers.authorization);
+      const status = await verify(req.headers.authorization, op);
       if (status !== 200) return send([401, 403].includes(status) ? status : 503, { error: '需要有效登录' });
       if (active >= 16) return send(429, { error: '请稍后重试' });
       active++; acquired = true;

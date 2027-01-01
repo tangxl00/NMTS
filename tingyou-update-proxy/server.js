@@ -40,10 +40,28 @@ async function readDashboard(req, res, path, main, verify) {
 
 exports.createProxyServer = function createProxyServer({
   main = require('./index').main, verify = require('./verify').verify,
-  audio = require('./audio').createAudioHandler({ verify: require('./verify').verifyAudio })
+  audio = require('./audio').createAudioHandler({ verify: require('./verify').verifyAudio }),
+  pathPrefix = process.env.NMTS_PATH_PREFIX || ''
 } = {}) {
+  if (pathPrefix && !/^\/[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*$/.test(pathPrefix)) {
+    throw new Error('Invalid NMTS path prefix');
+  }
   let handleSources;
   return http.createServer(async (req, res) => {
+    if (pathPrefix) {
+      const path = (req.url || '').split('?')[0];
+      if (path !== pathPrefix && !path.startsWith(pathPrefix + '/')) {
+        res.writeHead(404, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+        return res.end(JSON.stringify({ error: 'Not Found' }));
+      }
+      req.url = req.url.slice(pathPrefix.length);
+      if (!req.url.startsWith('/')) req.url = '/' + req.url;
+    }
+    if (req.url === '/health' && req.method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      return res.end(JSON.stringify({ ok: true, service: 'nmts-cloud',
+        source: process.env.NMTS_DEPLOY_SHA || 'unversioned' }));
+    }
     if ((req.url || '').startsWith('/audio/v1/')) return audio(req, res);
     if ((req.url || '').split('?')[0] === '/feedback') {
       res.writeHead(501, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
@@ -146,6 +164,6 @@ exports.createProxyServer = function createProxyServer({
 
 if (require.main === module) {
   exports.createProxyServer().listen(PORT, '0.0.0.0', () => {
-    console.log('tingyou-update-proxy listening on ' + PORT);
+    console.log('nmts-cloud listening on ' + PORT);
   });
 }

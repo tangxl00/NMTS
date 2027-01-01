@@ -39,12 +39,16 @@ exports.verifyAdmin = authorization => exports.verify(authorization, globalThis.
 
 // Individually issued, revocable access codes. Only their digests live in runtime config.
 // Existing app access-code UI sends the user's code; no code is baked into a build.
-exports.verifyAudio = async function (authorization) {
-  const hashes = (process.env.NMTS_AUDIO_CLIENT_TOKEN_SHA256S || '').split(',').map(s => s.trim()).filter(Boolean);
-  if (!hashes.length) return exports.verify(authorization);
+exports.verifyAudio = async function (authorization, operation) {
   if (typeof authorization !== 'string' || !/^Bearer [A-Za-z0-9._~-]{24,256}$/.test(authorization)) return 401;
   const { createHash, timingSafeEqual } = require('node:crypto');
   const digest = createHash('sha256').update(authorization.slice(7)).digest();
+  const metadataHash = process.env.NMTS_AUDIO_METADATA_TOKEN_SHA256 || '';
+  if (/^[a-f0-9]{64}$/.test(metadataHash) && timingSafeEqual(digest, Buffer.from(metadataHash, 'hex'))) {
+    return operation === 'browse' ? 200 : 403;
+  }
+  const hashes = (process.env.NMTS_AUDIO_CLIENT_TOKEN_SHA256S || '').split(',').map(s => s.trim()).filter(Boolean);
+  if (!hashes.length) return exports.verify(authorization);
   return hashes.some(hash => /^[a-f0-9]{64}$/.test(hash) &&
     timingSafeEqual(digest, Buffer.from(hash, 'hex'))) ? 200 : 401;
 };

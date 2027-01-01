@@ -2,11 +2,11 @@
 
 本文描述源码提供的接入边界。完成代码、通过固定数据测试、部署成功及实际内容可用是不同状态；请分别记录实际结果。
 
-当前接入状态：仓库尚无公开的 `NMTS_CLOUD_BASE_URL` 配置；NMTS 专属云端服务和运行时音源配置尚未部署验证。仓库遗留的 `XMLY_SESSION_KEY` 不会被 NMTS 客户端构建和发布工作流读取，也不能证明独立服务已配置。真实音源、各分类和音频播放均未验证。
+当前接入状态：已为仓库配置专属 `/nmts` 路径的公开 `NMTS_CLOUD_BASE_URL`；NMTS 专属云端服务和运行时音源配置尚未部署验证。仓库遗留的 `XMLY_SESSION_KEY` 不会被 NMTS 客户端构建和发布工作流读取，也不能证明独立服务已配置。真实音源、各分类和音频播放均未验证。
 
 ## 部署与配置
 
-为 NMTS 使用独立的云端服务与运行时配置，避免修改原版的服务。HTTP 入口为 `tingyou-update-proxy/server.js`，默认读取 `PORT`，未指定时监听 9000。依赖安装、测试、部署包生成均安排在 GitHub 托管 runner；不在开发机器生成或下载部署包。
+按用户确认的隔离方式，在现有 CloudBase 环境中新建 `nmts-api` HTTP 函数，并使用独立 `/nmts` 网关路径；保留原函数、路由与配置。HTTP 入口为 `tingyou-update-proxy/server.js`，运行时使用 `Nodejs24.11`，`scf_bootstrap` 显式启动 `/var/lang/node24/bin/node`，监听 9000。依赖安装、测试、部署包生成及上传均安排在 GitHub 托管 runner；不在开发机器生成或下载部署包。
 
 云端音源接口使用六种操作：`search`、`browse`、`ranks`、`album`、`chapters`、`play`。接入方应提供已取得内容使用授权、与下方契约一致的 HTTPS 服务。项目不提供提权、付费内容解密或凭据共享功能。
 
@@ -20,6 +20,9 @@
 | `NMTS_AUDIO_MEDIA_HOSTS` | 内容服务允许返回的音频 HTTPS 主机，英文逗号分隔 |
 | `NMTS_AUDIO_CLIENT_TOKEN_SHA256S` | 可撤销客户端访问码的 SHA-256 摘要，英文逗号分隔 |
 | `NMTS_AUTH_ENV_ID` | 使用 CloudBase 用户令牌验证时的独立环境 ID |
+| `NMTS_AUDIO_METADATA_TOKEN_SHA256` | 专用目录检查访问码的摘要；只允许 `browse`，不能解析播放地址 |
+| `NMTS_PATH_PREFIX` | 专属网关路径前缀 `/nmts` |
+| `NMTS_DEPLOY_SHA` | 实际部署的源码提交；`GET /nmts/health` 只返回此版本标识 |
 
 配置客户端访问码摘要时使用独立、高熵的用户访问码，定向交付给被授权的用户；不要提交访问码或在所有安装包中硬编码同一码。未配置摘要列表时，服务使用独立环境的用户令牌验证；缺少验证配置时应拒绝访问。访问码或 Cookie 轮换在云端进行。
 
