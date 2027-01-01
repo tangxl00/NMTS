@@ -137,7 +137,7 @@ class _CloudAuthorizationScreenState extends State<CloudAuthorizationScreen> {
         children: [
           const Text('牛马听书云端音源', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
           const SizedBox(height: 12),
-          const Text('输入服务管理员提供给你的个人授权码。保存前会连接云服务验证，验证失败时保留原有授权。'),
+          const Text('公开内容无需授权码。使用受保护的云端服务时，输入管理员单独提供给你的授权码；保存前会验证，验证失败时保留原有授权。'),
           const SizedBox(height: 20),
           if (!_configured) ...[
             Text('此版本尚未配置云服务地址，请联系服务管理员。',

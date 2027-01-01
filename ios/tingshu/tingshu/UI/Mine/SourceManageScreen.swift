@@ -50,7 +50,7 @@ struct SourceManageScreen: View {
             } header: {
                 Text("个人云端授权")
             } footer: {
-                Text("使用为你单独签发的授权码。授权码仅保存在本机钥匙串，可随时清空。")
+                Text("公开内容无需授权码。受保护的云端服务使用为你单独签发的授权码，仅保存在本机钥匙串，可随时清空。")
             }
             Section {
                 Button {

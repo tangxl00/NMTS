@@ -107,17 +107,21 @@ void main() {
     expect(chapters.single.uri, isNull);
   });
 
-  test('无个人授权或格式无效时不发送请求', () async {
+  test('公开内容允许无授权请求，格式无效的个人码仍在本机拒绝', () async {
     var requests = 0;
     final dio = _fixture((_) {
       requests++;
       return {'items': <Object>[], 'hasMore': false};
     });
-    for (final token in [null, '', 'bad code']) {
+    for (final token in [null, '']) {
+      await _api(dio, token: token).probe();
+    }
+    expect(requests, 2);
+    for (final token in ['bad code']) {
       await expectLater(_api(dio, token: token).probe(),
           throwsA(isA<ApiException>()));
     }
-    expect(requests, 0);
+    expect(requests, 2);
   });
 
   for (final status in [401, 403, 302]) {

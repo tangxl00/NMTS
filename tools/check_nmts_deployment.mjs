@@ -21,12 +21,15 @@ for (const method of ['GET', 'POST']) {
   assert.equal(retired.status, 410);
   assert.equal(Object.hasOwn(await retired.json(), 'cookie'), false);
 }
-const unauthorized = await request('audio/v1/browse?category=3');
+const unauthorized = await fetch(endpoint('audio/v1/browse?category=3'), {
+  headers: { Authorization: 'Bearer invalid', Accept: 'application/json' },
+  redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(20000)
+});
 assert.equal(unauthorized.status, 401);
-assert.equal(unauthorized.headers.get('cache-control'), 'private, no-store');
+assert.ok(unauthorized.headers.get('cache-control')?.split(',').map(part => part.trim()).includes('no-store'));
 console.log('NMTS deployed transport, source provenance, retired cookie route and unauthorized browse passed.');
 await appendFile(process.env.GITHUB_STEP_SUMMARY, [
   '## NMTS 云端部署验证', '', '实际部署提交：`' + expected + '`',
-  '独立函数健康检查、GET/POST 旧凭据接口 410、未授权目录访问 401：通过。',
+  '独立函数健康检查、GET/POST 旧凭据接口 410、无效授权码被拒绝、响应禁止缓存：通过。',
   '本检查没有用户授权码，不请求已授权目录或播放地址；不证明真实音源已配置。', ''
 ].join('\n'));

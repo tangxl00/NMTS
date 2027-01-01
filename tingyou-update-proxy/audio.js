@@ -18,7 +18,9 @@ function safeURL(raw, allowedHosts) {
   try {
     const u = new URL(raw);
     if (u.protocol !== 'https:' || u.username || u.password || u.port || u.hash ||
-        !allowedHosts.includes(u.hostname)) fail(502);
+        !allowedHosts.some(host => host.startsWith('*.')
+          ? u.hostname.endsWith('.' + host.slice(2))
+          : u.hostname === host)) fail(502);
     return u.href;
   } catch { fail(502); }
 }
@@ -42,6 +44,7 @@ exports.createAudioHandler = function ({
   env = process.env, request = globalThis.fetch, verify = require('./verify').verify
 } = {}) {
   let active = 0;
+  const nativeProvider = require('./ximalaya').createXimalayaProvider({ env, request });
   return async (req, res) => {
     let acquired = false;
     const send = (status, data) => {
@@ -54,19 +57,20 @@ exports.createAudioHandler = function ({
       const incoming = new URL(req.url, 'https://nmts.invalid');
       const op = incoming.pathname.slice('/audio/v1/'.length);
       if (!operations.has(op)) return send(404, { error: '未知接口' });
-      // Each caller supplies a revocable user token; no shared secret is in the app.
-      const status = await verify(req.headers.authorization, op);
+      // Anonymous mode is explicitly opt-in and can never use a platform Cookie.
+      const publicRequest = env.NMTS_AUDIO_PROVIDER === 'ximalaya' && env.NMTS_AUDIO_PUBLIC === '1' &&
+        !env.NMTS_AUDIO_COOKIE && req.headers.authorization === undefined;
+      const status = publicRequest ? 200 : await verify(req.headers.authorization, op);
       if (status !== 200) return send([401, 403].includes(status) ? status : 503, { error: '需要有效登录' });
       if (active >= 16) return send(429, { error: '请稍后重试' });
       active++; acquired = true;
       const upstream = env.NMTS_AUDIO_UPSTREAM;
       const token = env.NMTS_AUDIO_TOKEN || '';
       const cookie = env.NMTS_AUDIO_COOKIE || '';
-      if (!upstream || !token) return send(503, { error: '云端音源尚未配置' });
+      const builtin = env.NMTS_AUDIO_PROVIDER === 'ximalaya';
+      if (!builtin && (!upstream || !token)) return send(503, { error: '云端音源尚未配置' });
       if (/[\r\n\0]/.test(token + cookie)) fail(503);
-      const base = new URL(upstream);
-      if (base.protocol !== 'https:' || base.username || base.password || base.search || base.hash || base.port) fail(503);
-      const url = new URL(base.href.replace(/\/?$/, '/') + op);
+      const query = new URLSearchParams();
       const permitted = new Set(['q', 'page', 'category', 'subcategory', 'albumId', 'chapterId']);
       const seen = new Set();
       for (const [key, value] of incoming.searchParams) {
@@ -74,11 +78,19 @@ exports.createAudioHandler = function ({
         seen.add(key);
         if (['category', 'albumId', 'chapterId', 'page'].includes(key) &&
             (!/^[1-9][0-9]{0,14}$/.test(value) || !Number.isSafeInteger(Number(value)))) fail(400);
-        url.searchParams.set(key, value);
+        query.set(key, value);
       }
       if (op === 'browse' && !seen.has('category')) fail(400);
       if (['album', 'chapters'].includes(op) && !seen.has('albumId')) fail(400);
       if (op === 'play' && !seen.has('chapterId')) fail(400);
+      let data;
+      if (builtin) {
+        data = await nativeProvider(op, query);
+      } else {
+      const base = new URL(upstream);
+      if (base.protocol !== 'https:' || base.username || base.password || base.search || base.hash || base.port) fail(503);
+      const url = new URL(base.href.replace(/\/?$/, '/') + op);
+      url.search = query.toString();
       const response = await request(url, { method: 'GET', redirect: 'error',
         signal: AbortSignal.timeout(10000), cache: 'no-store',
         headers: { Accept: 'application/json', Authorization: 'Bearer ' + token,
@@ -90,12 +102,15 @@ exports.createAudioHandler = function ({
         if (bytes > 4 * 1024 * 1024) fail(502);
         chunks.push(chunk);
       }
-      const data = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-      const hosts = (env.NMTS_AUDIO_MEDIA_HOSTS || '').split(',').map(s => s.trim()).filter(Boolean);
+      data = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      }
+      const hosts = builtin ? ['xmcdn.com', '*.xmcdn.com'] :
+        (env.NMTS_AUDIO_MEDIA_HOSTS || '').split(',').map(s => s.trim()).filter(Boolean);
       const payload = project(op, data, hosts);
       const serialized = JSON.stringify(payload);
       // Reject credential echoes even if upstream embeds one in an allowed field or URL.
-      const cookieValues = cookie.split(';').map(part => part.slice(part.indexOf('=') + 1).trim());
+      const cookieValues = cookie.split(';').filter(part => part.includes('='))
+        .map(part => part.slice(part.indexOf('=') + 1).trim()).filter(value => value.length >= 8);
       const secrets = [token, cookie, ...cookieValues, req.headers.authorization?.slice(7)].filter(Boolean);
       if (secrets.some(secret => [secret, encodeURIComponent(secret), Buffer.from(secret).toString('base64')]
         .some(value => serialized.includes(value)))) fail(502);

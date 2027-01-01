@@ -50,11 +50,8 @@ class XimalayaApi {
     await (_cleanup ??= XimalayaSession.clear());
     final endpoint = _endpoint(route);
     final token = (await _tokenProvider())?.trim();
-    if (token == null || token.isEmpty) {
-      throw ApiException('尚未设置云端授权码，请到「我的 → 云端授权」添加');
-    }
     try {
-      NmtsCloudSession.normalize(token);
+      if (token != null && token.isNotEmpty) NmtsCloudSession.normalize(token);
     } on FormatException {
       throw ApiException('云端授权码格式无效，请到「我的 → 云端授权」更新');
     }
@@ -65,7 +62,7 @@ class XimalayaApi {
         options: Options(
           headers: {
             'Accept': 'application/json',
-            'Authorization': 'Bearer $token',
+            if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
           },
           followRedirects: false,
           responseType: ResponseType.json,

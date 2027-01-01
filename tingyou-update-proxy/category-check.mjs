@@ -32,7 +32,12 @@ if (!base || !token) {
   let failures = 0;
   const checks = android.flatMap(c => [{ ...c, subcategory: '' },
     ...c.subs.map(subcategory => ({ ...c, subcategory }))]);
-  for (const category of checks) {
+  const results = new Array(checks.length);
+  let next = 0;
+  async function worker() {
+    while (next < checks.length) {
+    const position = next++;
+    const category = checks[position];
     const endpoint = new URL(url.href.replace(/\/?$/, '/') + 'audio/v1/browse');
     endpoint.searchParams.set('category', category.id);
     endpoint.searchParams.set('page', '1');
@@ -50,9 +55,13 @@ if (!base || !token) {
       } else { result = 'HTTP ' + response.status; failures++; }
     } catch { failures++; }
     const name = category.name + (category.subcategory ? '/' + category.subcategory : '');
-    summary.push('| ' + name + ' | ' + result + ' | ' + count + ' |');
+    results[position] = '| ' + name + ' | ' + result + ' | ' + count + ' |';
     console.log(name + ': ' + result + ', count=' + count);
+    await new Promise(resolve => setTimeout(resolve, 550));
+    }
   }
+  await Promise.all([worker(), worker()]);
+  summary.push(...results);
   summary.push('', '只读取目录元数据，未解析播放地址或下载音频。空列表只代表该次首页响应。');
   if (failures) process.exitCode = 1;
 }

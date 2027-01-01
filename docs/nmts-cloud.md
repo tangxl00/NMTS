@@ -2,18 +2,20 @@
 
 本文描述源码提供的接入边界。完成代码、通过固定数据测试、部署成功及实际内容可用是不同状态；请分别记录实际结果。
 
-当前接入状态：已为仓库配置专属 `/nmts` 路径的公开 `NMTS_CLOUD_BASE_URL`；NMTS 专属云端服务和运行时音源配置尚未部署验证。仓库遗留的 `XMLY_SESSION_KEY` 不会被 NMTS 客户端构建和发布工作流读取，也不能证明独立服务已配置。真实音源、各分类和音频播放均未验证。
+现有环境中已创建专属 `nmts-api` 函数与 `/nmts` 网关路径，原有资源保持独立。运行时设置 `NMTS_AUDIO_PROVIDER=ximalaya`，接现有普通喜马拉雅接口；部署 SHA、真实分类结果和客户端构建结果以同一提交的 GitHub Actions 为准。仓库遗留的 `XMLY_SESSION_KEY` 不会被 NMTS 构建和发布工作流读取。元数据检查不请求音频，也不证明实际播放已经通过。
 
 ## 部署与配置
 
 按用户确认的隔离方式，在现有 CloudBase 环境中新建 `nmts-api` HTTP 函数，并使用独立 `/nmts` 网关路径；保留原函数、路由与配置。HTTP 入口为 `tingyou-update-proxy/server.js`，运行时使用 `Nodejs24.11`，`scf_bootstrap` 显式启动 `/var/lang/node24/bin/node`，监听 9000。依赖安装、测试、部署包生成及上传均安排在 GitHub 托管 runner；不在开发机器生成或下载部署包。
 
-云端音源接口使用六种操作：`search`、`browse`、`ranks`、`album`、`chapters`、`play`。接入方应提供已取得内容使用授权、与下方契约一致的 HTTPS 服务。项目不提供提权、付费内容解密或凭据共享功能。
+云端音源接口使用六种操作：`search`、`browse`、`ranks`、`album`、`chapters`、`play`。内置适配器请求现有普通目录接口；播放地址只取普通 `/tracks/<id>.json` 响应中的现成 HTTPS 直链，缺失时返回内容不可用，不进行付费接口回退或解密。另可选择提供已取得使用授权、与下方契约一致的 HTTPS 内容服务。
 
 在云平台的密钥管理或受保护的服务环境配置中设置：
 
 | 云端运行时变量 | 用途 |
 |---|---|
+| `NMTS_AUDIO_PROVIDER` | `ximalaya` 启用内置普通接口；未设置时使用下方自有内容服务协议 |
+| `NMTS_AUDIO_PUBLIC` | `1` 显式开放无 Cookie 的内置公开接口；配置 Cookie 后匿名访问自动关闭 |
 | `NMTS_AUDIO_UPSTREAM` | 内容服务的 HTTPS 基址；不含查询参数或嵌入凭据 |
 | `NMTS_AUDIO_TOKEN` | 仅发给内容服务的服务令牌 |
 | `NMTS_AUDIO_COOKIE` | 内容服务确实需要时才配置的 Cookie；可留空 |
@@ -24,7 +26,7 @@
 | `NMTS_PATH_PREFIX` | 专属网关路径前缀 `/nmts` |
 | `NMTS_DEPLOY_SHA` | 实际部署的源码提交；`GET /nmts/health` 只返回此版本标识 |
 
-配置客户端访问码摘要时使用独立、高熵的用户访问码，定向交付给被授权的用户；不要提交访问码或在所有安装包中硬编码同一码。未配置摘要列表时，服务使用独立环境的用户令牌验证；缺少验证配置时应拒绝访问。访问码或 Cookie 轮换在云端进行。
+内置公开模式不需要 `NMTS_AUDIO_UPSTREAM`、服务令牌或 Cookie；媒体仅允许 `xmcdn.com` 与其子域。配置 Cookie 或使用自有内容服务时，配置独立、高熵、可撤销的用户访问码摘要，定向交付访问码；不要提交访问码或在安装包中硬编码。未配置摘要列表时使用 CloudBase 用户令牌验证；验证配置缺失时拒绝访问。即使公开模式开启，主动提交的无效访问码也不会被忽略。
 
 GitHub 仓库 Variables 只需要公开的 `NMTS_CLOUD_BASE_URL`，例如服务的 HTTPS 基址。双端构建读取它；源码为空时会提示未配置。**内容服务 Cookie 与服务令牌不需要提供给 GitHub Actions**。
 
@@ -32,7 +34,7 @@ GitHub 仓库 Variables 只需要公开的 `NMTS_CLOUD_BASE_URL`，例如服务�
 
 ## 客户端契约
 
-客户端发起 `GET /audio/v1/<操作>`，在 `Authorization: Bearer <用户访问码或用户令牌>` 中携带用户凭据。用户凭据只用于 NMTS 访问验证，不作为上游平台 Cookie。
+客户端发起 `GET /audio/v1/<操作>`。公开模式可不带用户凭据；受保护模式在 `Authorization: Bearer <用户访问码或用户令牌>` 中携带凭据，只用于 NMTS 验证，不作为上游平台 Cookie。
 
 允许的查询字段为 `q`、`page`、`category`、`subcategory`、`albumId`、`chapterId`。`browse` 的 `category` 使用数字分类 ID，细分分类通过可选的 `subcategory` 传递；不要把分类名称替代数字 ID。不接受任意 URL 或任意请求头透传。云端按操作构造上游请求并注入服务令牌与可选 Cookie，只返回投影后的业务字段。
 
