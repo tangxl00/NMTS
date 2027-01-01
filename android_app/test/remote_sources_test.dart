@@ -38,7 +38,8 @@ void main() {
     }));
     rows.add(gwRow);
     expect(RemoteSources.apply(jsonEncode(config)), isTrue);
-    expect(SourceRegistry.visibleDiscoverSources, contains('gw_test'));
+    expect(SourceRegistry.visibleDiscoverSources, isNot(contains('gw_test')));
+    expect(SourceRegistry.effectiveSearch, ['ximalaya_fm']);
     expect(SourceRegistry.displayName('gw_test'), '测试书单');
     expect(DiscoverCatalog.categories('gw_test').first.id, 'recommend');
     final router = SourceRouter(rss: PublicRss(fetch: (uri) async {

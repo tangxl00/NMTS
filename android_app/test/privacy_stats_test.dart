@@ -16,7 +16,7 @@ void main() {
   const oldKey = 'tingshu.anonymous.device.id';
   const legacy = '0f0c1137-581c-4b2c-a038-722c329b48cc';
   const derived = 'b34f554c-dd96-8357-9817-7559e5696412';
-  const latest = 'https://1519991450-0vywqjh2s7.ap-guangzhou.tencentscf.com/latest';
+  const latest = 'https://cloud.nmts.example/latest';
   String? saved;
   late int derivations;
   late bool canDerive;
@@ -72,18 +72,18 @@ void main() {
     expect((await SharedPreferences.getInstance()).getString(oldKey), isNull);
     final restored = await DeviceId.load();
     expect(derivations, 1);
-    expect(AppUpdate.statisticsHeaders(latest, restored), {
+    expect(AppUpdate.statisticsHeaders(latest, restored, cloudEndpoint: latest), {
       'X-Private-Device-Id': legacy,
       'X-Private-Device-Alias': derived,
     });
     for (final url in [
       ...AppUpdate.apiUrls,
       latest.replaceFirst('https:', 'http:'),
-      latest.replaceFirst('.com/', '.com.example.org/'),
+      latest.replaceFirst('.example/', '.example.evil.test/'),
       '$latest/extra',
       'https://example.org/?target=$latest',
     ]) {
-      expect(AppUpdate.statisticsHeaders(url, restored), isEmpty);
+      expect(AppUpdate.statisticsHeaders(url, restored, cloudEndpoint: latest), isEmpty);
     }
     final disabled = await device.setEnabled(false);
     expect(AppUpdate.statisticsHeaders(latest, disabled), isEmpty);
@@ -148,7 +148,7 @@ void main() {
       sent.add(options);
       handler.resolve(Response(requestOptions: options, statusCode: 200));
     }));
-    final tracker = UsageTracker(client: client);
+    final tracker = UsageTracker(client: client, endpoint: latest.replaceFirst('/latest', '/v2/usage'));
     await tracker.initialize();
     tracker.recordNetworkFailure();
     tracker.recordSourcePlay('bili');
@@ -192,7 +192,7 @@ void main() {
       final cancellation = await options.cancelToken!.whenCancel;
       handler.reject(cancellation);
     }));
-    final tracker = UsageTracker(client: client);
+    final tracker = UsageTracker(client: client, endpoint: latest.replaceFirst('/latest', '/v2/usage'));
     await tracker.initialize();
     final update = tracker.trackRequest();
     tracker.recordSourcePlay('bili');

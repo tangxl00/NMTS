@@ -37,11 +37,11 @@ final class Build244FeatureTests: XCTestCase {
         let ios = try Self.source("tingshu/Services/AppUpdate.swift")
         XCTAssertTrue(ios.contains("X-Private-Device-Id"), "iOS 须上报匿名设备 ID")
         XCTAssertTrue(ios.contains("url.scheme?.lowercased() == \"https\""))
-        XCTAssertTrue(ios.contains("url.host?.lowercased() == \"1519991450-0vywqjh2s7.ap-guangzhou.tencentscf.com\""))
-        XCTAssertTrue(ios.contains("url.absoluteString == policyURL"))
+        XCTAssertTrue(ios.contains("url.host?.lowercased() == cloudHost"))
+        XCTAssertTrue(ios.contains("url == cloudBaseURL?.appendingPathComponent(\"latest\")"))
         let and = try Self.source("../../android_app/lib/services/app_update.dart")
         XCTAssertTrue(and.contains("X-Private-Device-Id"), "Android 须上报匿名设备 ID")
-        XCTAssertTrue(and.contains("'1519991450-0vywqjh2s7.ap-guangzhou.tencentscf.com'"),
+        XCTAssertTrue(and.contains("NmtsCloud.endpoint('latest')"),
                       "Android 仅对自有云函数源带设备头")
     }
 
@@ -68,15 +68,15 @@ final class Build244FeatureTests: XCTestCase {
 
     func testVersionLanding244() throws {
         let yml = try Self.source("project.yml")
-        XCTAssertTrue(yml.contains("MARKETING_VERSION: 2.8.2"))
-        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 145"))
+        XCTAssertTrue(yml.contains("MARKETING_VERSION: 1.0.1"))
+        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 2"))
         let plist = try Self.source("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>2.8.2</string>"))
-        XCTAssertTrue(plist.contains("<string>145</string>"))
+        XCTAssertTrue(plist.contains("<string>1.0.1</string>"))
+        XCTAssertTrue(plist.contains("<string>2</string>"))
         let pubspec = try Self.source("../../android_app/pubspec.yaml")
-        XCTAssertTrue(pubspec.contains("version: 2.8.2+94"))
+        XCTAssertTrue(pubspec.contains("version: 1.0.1+2"))
         let meta = try Self.source("../../android_app/lib/core/app_meta.dart")
-        XCTAssertTrue(meta.contains("version = '2.8.2'"))
+        XCTAssertTrue(meta.contains("version = '1.0.1'"))
     }
 
     private static func source(_ rel: String) throws -> String {

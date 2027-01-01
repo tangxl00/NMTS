@@ -38,7 +38,7 @@ final class CoverImageCache: @unchecked Sendable {
         var req = URLRequest(url: url)
         // 荔枝公开订阅封面对会话默认的浏览器标识返回 403。使用应用自身的名称和版本。
         if url.scheme == "https", url.host?.lowercased() == "cdn.lizhi.fm" {
-            req.setValue("TingYou/\(UpdateInfo.currentVersion)", forHTTPHeaderField: "User-Agent")
+            req.setValue("NMTS/\(UpdateInfo.currentVersion)", forHTTPHeaderField: "User-Agent")
         }
         if let host = url.host, let referer = SourceRegistry.imageRefererFor(host: host, source: source) {
             req.setValue(referer, forHTTPHeaderField: "Referer")

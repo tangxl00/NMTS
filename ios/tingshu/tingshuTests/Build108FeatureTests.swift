@@ -17,7 +17,7 @@ final class Build108FeatureTests: XCTestCase {
         XCTAssertTrue(ios.contains("static let CHILDREN = \"children\""))
         XCTAssertTrue(ios.contains("case CHILDREN: return \"儿童\""))
         XCTAssertTrue(ios.contains("static let discoverSources: [String] = [XIMALAYA_FM]"),
-                      "v2.8.3（牛马听书）：发现页清单仅喜马拉雅FM")
+                      "v2.8.3（NMTS）：发现页清单仅喜马拉雅FM")
         let store = try Self.source("tingshu/Data/DataStore.swift")
         XCTAssertTrue(store.contains("SourceRegistry.XIMALAYA_FM,"))
         XCTAssertTrue(SourceEnabledStore.searchSources.contains(SourceRegistry.XIMALAYA_FM))

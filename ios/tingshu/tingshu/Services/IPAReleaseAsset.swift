@@ -6,8 +6,8 @@ struct IPAReleaseAsset: Equatable, Sendable {
     let size: Int
     let sha256: String
 
-    private static let api = "https://api.github.com/repos/tangxl00/tingshu/releases/tags/"
-    private static let records = "https://raw.githubusercontent.com/tangxl00/tingshu/refs/heads/ipa-checksums/"
+    private static let api = "https://api.github.com/repos/tangxl00/NMTS/releases/tags/"
+    private static let records = "https://raw.githubusercontent.com/tangxl00/NMTS/refs/heads/ipa-checksums/"
     private static let timeout: TimeInterval = 3
 
     private static func validDigest(_ text: String) -> Bool {
@@ -21,7 +21,7 @@ struct IPAReleaseAsset: Equatable, Sendable {
         guard let url = URL(string: api + tag) else { return nil }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        request.setValue("TingYou/\(UpdateInfo.currentVersion)", forHTTPHeaderField: "User-Agent")
+        request.setValue("NMTS/\(UpdateInfo.currentVersion)", forHTTPHeaderField: "User-Agent")
         return request
     }
 
@@ -32,7 +32,7 @@ struct IPAReleaseAsset: Equatable, Sendable {
               source == AppUpdate.policyURL || source == AppUpdate.githubLatest || source == endpoint ||
                   source == records + tag + ".json",
               response.statusCode == 200, response.url?.absoluteString == source,
-              release["html_url"] as? String == "https://github.com/tangxl00/tingshu/releases/tag/\(tag)",
+              release["html_url"] as? String == "https://github.com/tangxl00/NMTS/releases/tag/\(tag)",
               let assets = release["assets"] as? [[String: Any]] else { return nil }
 
         // JSON 布尔值和数字都会桥接为 NSNumber，不能把 0 当成 false 或把 true 当作大小。

@@ -11,7 +11,7 @@ import 'package:tingyou/services/app_update.dart';
 import 'package:tingyou/services/required_update.dart';
 
 const _version = '99.0.0';
-const _name = 'tingyou-android-release.apk';
+const _name = 'nmts-android-release.apk';
 const _url = '${AppMeta.repoUrl}/releases/download/v$_version/$_name';
 const _hash = '1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef';
 const _apk = MethodChannel('tingyou/apk_installer');

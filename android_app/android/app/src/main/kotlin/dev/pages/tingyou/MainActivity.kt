@@ -27,7 +27,7 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : AudioServiceActivity() {
 
     companion object {
-        private const val CACHE_CHANNEL_ID = "dev.pages.tingyou.channel.cache"
+        private const val CACHE_CHANNEL_ID = "com.tangxl00.nmts.channel.cache"
         private const val CACHE_NOTIFY_ID = 4201
         // v2.5.9：App 图标切换（0 经典 / 1-9 备选）
         private const val ICON_PREFS = "app_icon_prefs"
@@ -47,10 +47,10 @@ class MainActivity : AudioServiceActivity() {
         private var pendingGatewayToken: String? = null
     }
 
-    /// v2.2.6：从 tingshu://settoken?jwt=... 深链提取 token 并缓存，等 Dart 拉取。
+    /// v2.2.6：从 nmts://settoken?jwt=... 深链提取 token 并缓存，等 Dart 拉取。
     private fun consumeGatewayToken(intent: Intent?) {
         val data = intent?.data ?: return
-        if (data.scheme != "tingshu" || data.host != "settoken") return
+        if (data.scheme != "nmts" || data.host != "settoken") return
         val jwt = data.getQueryParameter("jwt")
         if (!jwt.isNullOrEmpty()) pendingGatewayToken = jwt
     }
@@ -191,7 +191,7 @@ class MainActivity : AudioServiceActivity() {
         // v2.2.6：网关 token 深链消费（Dart 冷启动主动拉取一次）
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
-            "tingyou/deeplink",
+            "nmts/deeplink",
         ).setMethodCallHandler { call, result ->
             when (call.method) {
                 "consumeGatewayToken" -> {
@@ -407,7 +407,7 @@ class MainActivity : AudioServiceActivity() {
                                 urls = (listOf(url) + call.argument<List<String>>("urls").orEmpty()).distinct(),
                                 size = call.argument<Number>("expectedSize")?.toLong(),
                                 sha256 = call.argument<String>("sha256"),
-                                fileName = call.argument<String>("fileName") ?: "tingyou-update.apk",
+                                fileName = call.argument<String>("fileName") ?: "nmts-update.apk",
                             )
                             val file = ApkDownload(updateDir, { apk, version ->
                                 ApkVerifier.valid(applicationContext, apk, version)
@@ -471,7 +471,7 @@ class MainActivity : AudioServiceActivity() {
                 }
 
                 "supportsOfficialRelease" -> result.success(
-                    packageName == "dev.pages.tingyou" && Build.SUPPORTED_ABIS.contains("arm64-v8a"),
+                    packageName == "com.tangxl00.nmts" && Build.SUPPORTED_ABIS.contains("arm64-v8a"),
                 )
 
                 "canInstallUnknownApps" -> {

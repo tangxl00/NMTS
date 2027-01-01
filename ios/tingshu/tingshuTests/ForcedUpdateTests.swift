@@ -3,8 +3,8 @@ import UIKit
 @testable import tingshu
 
 final class ForcedUpdateTests: XCTestCase {
-    private let ipa = "TingYou-unsigned-2.7.5-138.ipa"
-    private var download: String { "https://github.com/tangxl00/tingshu/releases/download/v2.7.5/\(ipa)" }
+    private let ipa = "NMTS-unsigned-2.7.5-138.ipa"
+    private var download: String { "https://github.com/tangxl00/NMTS/releases/download/v2.7.5/\(ipa)" }
 
     @MainActor
     func testUpdateIconsLoadFromApplicationAssets() async {
@@ -18,7 +18,7 @@ final class ForcedUpdateTests: XCTestCase {
     private func release(minimum: String = "2.7.5", enforced: String = "2026-12-29T03:09:51.000Z") -> [String: Any] {
         [
             "tag_name": "v2.7.5", "draft": false, "prerelease": false,
-            "html_url": "https://github.com/tangxl00/tingshu/releases/tag/v2.7.5",
+            "html_url": "https://github.com/tangxl00/NMTS/releases/tag/v2.7.5",
             "published_at": "2026-12-26T03:09:51Z",
             "server_time": "2026-12-29T03:09:51.000Z",
             "assets": [["name": ipa, "browser_download_url": download, "state": "uploaded", "size": 5000]],
@@ -42,7 +42,7 @@ final class ForcedUpdateTests: XCTestCase {
 
     private func legacyRelease() -> [String: Any] {
         ["published_at": "2026-12-26T03:09:51Z", "tag_name": "v2.7.5",
-         "html_url": "https://github.com/tangxl00/tingshu/releases/tag/v2.7.5",
+         "html_url": "https://github.com/tangxl00/NMTS/releases/tag/v2.7.5",
          "assets": [["name": ipa, "browser_download_url": download, "size": 5000]]]
     }
 
@@ -62,7 +62,7 @@ final class ForcedUpdateTests: XCTestCase {
         withdrawn["update_policy"] = [String: Any]()
         XCTAssertNil(decision(withdrawn))
         var wrongTag = legacy
-        wrongTag["html_url"] = "https://github.com/tangxl00/tingshu/releases/tag/v2.7.3"
+        wrongTag["html_url"] = "https://github.com/tangxl00/NMTS/releases/tag/v2.7.3"
         XCTAssertNil(decision(wrongTag))
         var wrongAsset = legacy
         wrongAsset["assets"] = [["name": ipa, "browser_download_url": download, "size": 0]]
@@ -151,7 +151,7 @@ final class ForcedUpdateTests: XCTestCase {
         }
         json["assets"] = [["name": ipa, "browser_download_url": download, "state": "uploaded", "size": 0]]
         XCTAssertNil(decision(json))
-        for name in ["TingYou-unsigned-2.7.4-137.ipa", "TingYou-unsigned-2.7.5-138-preview.ipa", "tingyou-android-release.apk"] {
+        for name in ["NMTS-unsigned-2.7.4-137.ipa", "NMTS-unsigned-2.7.5-138-preview.ipa", "tingyou-android-release.apk"] {
             json["assets"] = [["name": name, "browser_download_url": download.replacingOccurrences(of: ipa, with: name), "state": "uploaded", "size": 5024]]
             XCTAssertNil(decision(json))
         }

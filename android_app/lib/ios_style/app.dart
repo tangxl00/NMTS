@@ -38,14 +38,14 @@ Future<void> bootstrap() async {
   // v2.2.2：启动即加载持久化的音源配置（主域/fallback/白名单），使首批音源
   // 请求就用上换域后的新端点；随后 autoCheckOnLaunch 拉取云函数新配置覆盖。
   await SourceConfigStore.load();
-  if (!const bool.fromEnvironment('TINGSHU_PREVIEW')) {
+  if (!const bool.fromEnvironment('NMTS_PREVIEW')) {
     await RemoteSources.load();
     unawaited(RemoteSources.refresh());
   }
-  // v2.2.6：加载网关配置 + 消费深链带来的 token（tingshu://settoken?jwt=...）。
+  // v2.2.6：加载网关配置 + 消费深链带来的 token（nmts://settoken?jwt=...）。
   await GatewayConfigStore.load();
   try {
-    final deepLinkToken = await const MethodChannel('tingyou/deeplink')
+    final deepLinkToken = await const MethodChannel('nmts/deeplink')
         .invokeMethod<String>('consumeGatewayToken');
     if (deepLinkToken != null && deepLinkToken.isNotEmpty) {
       // v2.3.4：深链 token 用本地强校验 isExact 通过即保存，验签不阻断。
@@ -63,8 +63,6 @@ Future<void> bootstrap() async {
   // v2.2.6：启动读取一次授权码快照，决定唔语蜻蜓FM 是否显示
   //（用户粘贴授权码时本次运行不变，重启 App 才刷新）。
   SourceRegistry.snapshotAuthAtLaunch(await GatewayTokenStore.read() != null);
-  // v2.5.8：冷启动换一组 B站热门大IP混排，避免每次打开内容相同
-  BiliHotIps.rotate();
 
   // v2.1.3：启动自动更新检测前置到最前面——原实现在 bootstrap 尾部，被
   // AudioService.init 的 6s 超时、本地存储加载等串行阻塞，冷启动进入「我的」
@@ -72,7 +70,7 @@ Future<void> bootstrap() async {
   // AutoUpdateChecker 内部，结果经 ValueNotifier 广播给徽标。
   // v2.2.5：只触发检测写「有更新」标记 + 我的页红点，不主动弹窗。
   // 用户需主动进「我的」→「检查更新」才看到更新面板。
-  if (!const bool.fromEnvironment('TINGSHU_PREVIEW')) unawaited(AutoUpdateChecker.instance.autoCheckOnLaunch());
+  if (!const bool.fromEnvironment('NMTS_PREVIEW')) unawaited(AutoUpdateChecker.instance.autoCheckOnLaunch());
 
   await Future.wait([
     LocalStore.instance.load(),
@@ -83,8 +81,8 @@ Future<void> bootstrap() async {
     final handler = await AudioService.init(
       builder: () => IosAudioHandler(PlaybackManager.instance),
       config: const AudioServiceConfig(
-        androidNotificationChannelId: 'dev.pages.tingyou.channel.audio',
-        androidNotificationChannelName: '牛马听书',
+        androidNotificationChannelId: 'com.tangxl00.nmts.channel.audio',
+        androidNotificationChannelName: AppMeta.name,
         androidNotificationChannelDescription: '播放有声小说',
         androidNotificationIcon: 'mipmap/ic_launcher',
         androidNotificationOngoing: false,
@@ -107,11 +105,16 @@ Future<void> bootstrap() async {
         : PlaybackManager.instance.currentAlbumTitle,
   ));
 
-  unawaited(PlaybackManager.instance.restoreLastSession());
+  final lastSource = LocalStore.instance.histories.firstOrNull?.source;
+  if (lastSource == SourceRegistry.importSource ||
+      SourceRegistry.searchSources.contains(lastSource)) {
+    unawaited(PlaybackManager.instance.restoreLastSession());
+  }
   final router = SourceRouter(importedBooks: () => LocalStore.instance.importedBooks);
-  unawaited(router.warmupBili());
   // 仅在进程启动时执行一次，和启动页、书架重建、软件版本检查无关。
-  unawaited(ShelfUpdates(LocalStore.instance, router).run());
+  unawaited(ShelfUpdates(LocalStore.instance, router).run(
+    sources: SourceRegistry.searchSources.toSet(),
+  ));
 
   // v2.1.3：自动检测已前置到 bootstrap 开头（见上方），此处不再重复发起。
 }
@@ -129,7 +132,7 @@ class _TingYouAppState extends State<TingYouApp> {
   @override
   void initState() {
     super.initState();
-    if (const bool.fromEnvironment('TINGSHU_PREVIEW')) return;
+    if (const bool.fromEnvironment('NMTS_PREVIEW')) return;
     AppUpdate.policy.requiredUpdate.addListener(_onPolicyChanged);
     _network = const EventChannel('tingyou/update_network')
         .receiveBroadcastStream()
@@ -178,7 +181,7 @@ class _TingYouAppState extends State<TingYouApp> {
           final update = AppUpdate.policy.requiredUpdate.value;
           return MaterialApp(
             key: ValueKey(update != null),
-            title: '牛马听书',
+            title: AppMeta.name,
             debugShowCheckedModeBanner: false,
             theme: ThemeData(
               useMaterial3: true,
@@ -254,7 +257,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     // 冷启动已由 bootstrap 无条件检测；这里覆盖「App 常驻后台、新版本发布后
     // 用户从后台切回」的场景。v2.2.5 只写标记不弹窗。
     if (state == AppLifecycleState.resumed) {
-      if (!const bool.fromEnvironment('TINGSHU_PREVIEW')) unawaited(AutoUpdateChecker.instance.autoCheckOnForeground());
+      if (!const bool.fromEnvironment('NMTS_PREVIEW')) unawaited(AutoUpdateChecker.instance.autoCheckOnForeground());
     }
   }
 

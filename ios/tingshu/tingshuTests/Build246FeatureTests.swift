@@ -16,7 +16,7 @@ final class Build246FeatureTests: XCTestCase {
         let tracker = try Self.source("tingshu/Services/UsageTracker.swift")
         XCTAssertTrue(tracker.contains("final class UsageTracker"), "iOS 须有 UsageTracker")
         XCTAssertTrue(tracker.contains("X-Private-Device-Id"), "须带匿名设备头")
-        XCTAssertTrue(tracker.contains("/v2/usage"), "仅向新版服务上报")
+        XCTAssertTrue(tracker.contains("v2/usage"), "仅向新版服务上报")
         XCTAssertTrue(tracker.contains("recordSourcePlay"), "音源分布入口")
         XCTAssertTrue(tracker.contains("recordPlayFailure"), "播放失败入口")
         XCTAssertTrue(tracker.contains("recordNetworkFailure"), "网络失败入口")
@@ -42,7 +42,7 @@ final class Build246FeatureTests: XCTestCase {
         let tracker = try Self.source("../../android_app/lib/services/usage_tracker.dart")
         XCTAssertTrue(tracker.contains("class UsageTracker"), "Android 须有 UsageTracker")
         XCTAssertTrue(tracker.contains("X-Private-Device-Id"), "须带匿名设备头")
-        XCTAssertTrue(tracker.contains("/v2/usage"), "仅向新版服务上报")
+        XCTAssertTrue(tracker.contains("v2/usage"), "仅向新版服务上报")
         XCTAssertTrue(tracker.contains("recordSourcePlay"), "音源分布入口")
         XCTAssertTrue(tracker.contains("recordPlayFailure"), "播放失败入口")
         XCTAssertTrue(tracker.contains("recordNetworkFailure"), "网络失败入口")
@@ -67,7 +67,7 @@ final class Build246FeatureTests: XCTestCase {
         XCTAssertTrue(js.contains("function recordUsage"), "须有 usage 计数函数")
         XCTAssertTrue(js.contains("function currentUsage"), "须有 usage 读函数")
         XCTAssertTrue(js.contains("usage: await currentUsage()"), "/stats 须返回 usage")
-        XCTAssertTrue(js.contains("TingYou\\/([0-9.]+)"), "版本分布从 UA 提取")
+        XCTAssertTrue(js.contains("NMTS\\/([0-9.]+)"), "版本分布从 NMTS UA 提取")
         XCTAssertTrue(js.contains("hashDevice(rawDeviceId)"), "设备只存摘要")
         XCTAssertFalse(js.contains("searchTerm"), "不得上报搜索词")
     }
@@ -76,14 +76,14 @@ final class Build246FeatureTests: XCTestCase {
 
     func testVersionIs246() throws {
         let yml = try Self.source("project.yml")
-        XCTAssertTrue(yml.contains("MARKETING_VERSION: 2.8.2"))
-        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 145"))
+        XCTAssertTrue(yml.contains("MARKETING_VERSION: 1.0.1"))
+        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 2"))
         let plist = try Self.source("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>2.8.2</string>"))
-        XCTAssertTrue(plist.contains("<string>145</string>"))
+        XCTAssertTrue(plist.contains("<string>1.0.1</string>"))
+        XCTAssertTrue(plist.contains("<string>2</string>"))
         let pubspec = try Self.source("../../android_app/pubspec.yaml")
-        XCTAssertTrue(pubspec.contains("version: 2.8.2+94"))
+        XCTAssertTrue(pubspec.contains("version: 1.0.1+2"))
         let meta = try Self.source("../../android_app/lib/core/app_meta.dart")
-        XCTAssertTrue(meta.contains("version = '2.8.2'"))
+        XCTAssertTrue(meta.contains("version = '1.0.1'"))
     }
 }

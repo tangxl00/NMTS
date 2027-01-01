@@ -30,14 +30,14 @@ android {
         jvmTarget = JavaVersion.VERSION_17.toString()
     }
 
-    val preview = providers.gradleProperty("tingshuPreview").orNull == "true"
+    val preview = providers.gradleProperty("nmtsPreview").orNull == "true"
     defaultConfig {
-        applicationId = "dev.pages.tingyou"
+        applicationId = "com.tangxl00.nmts"
         if (preview) {
             applicationIdSuffix = ".preview"
             versionNameSuffix = "-preview"
         }
-        manifestPlaceholders["appLabel"] = if (preview) "牛马听书预览" else "牛马听书"
+        manifestPlaceholders["appLabel"] = if (preview) "牛马听书 预览" else "牛马听书"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

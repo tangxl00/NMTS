@@ -18,7 +18,7 @@ class SourceRegistry {
   /// v2.3.8：儿童独立音源（听友FM 儿童故事 + 儿童 双关键词聚合）。
   static const String children = 'children';
   static const String tingyouQingting = 'tingyou_qingting';
-  /// 喜马拉雅 FM 直连接口音源（云端下发 Cookie，VIP 集走支付域取流）。
+  /// 通过 NMTS 云服务访问的喜马拉雅 FM 音源，客户端仅持有用户个人授权码。
   static const String ximalayaFm = 'ximalaya_fm';
 
   /// 听友FM网站（tingyouWeb）已从搜索聚合移除；常量/适配器/路由保留供儿童源与存量书架。
@@ -162,16 +162,14 @@ class DiscoverCatalog {
     ],
     // v2.0.13 · 蜻蜓FM 站点原始分类（m.qtfm.cn 首页 SSR recSecList 实测 8 个）
     // v2.2.4：旧 qingting 保留仅供存量书架路由；可选入口切到 wuyuQingting。
-    // 喜马拉雅FM：分类走关键词搜索（与 iOS XimalayaAdapter.categories 对齐）。
+    // 云端分类使用数字 ID，完整二级目录由 XimalayaCatalog 提供。
     SourceRegistry.ximalayaFm: [
-      DiscoverCategory('novel', '有声小说', keyword: '有声小说'),
-      DiscoverCategory('pingshu', '评书', keyword: '评书'),
-      DiscoverCategory('kids', '儿童故事', keyword: '儿童故事'),
-      DiscoverCategory('history', '历史', keyword: '历史'),
-      DiscoverCategory('mystery', '悬疑', keyword: '悬疑'),
-      DiscoverCategory('radio', '广播剧', keyword: '广播剧'),
-      DiscoverCategory('talk', '相声', keyword: '相声'),
-      DiscoverCategory('english', '英语', keyword: '英语'),
+      DiscoverCategory('3', '有声小说'),
+      DiscoverCategory('12', '相声评书'),
+      DiscoverCategory('6', '儿童故事'),
+      DiscoverCategory('9', '历史'),
+      DiscoverCategory('15', '广播剧'),
+      DiscoverCategory('5', '外语'),
     ],
     SourceRegistry.xmRss: [
       DiscoverCategory('recommend', '全部'),

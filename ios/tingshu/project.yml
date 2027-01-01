@@ -10,9 +10,10 @@ targets:
       - path: tingshu/Resources
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.tingyou.app.ios
-        MARKETING_VERSION: 2.8.2
-        CURRENT_PROJECT_VERSION: 145
+        PRODUCT_BUNDLE_IDENTIFIER: com.tangxl00.nmts.ios
+        MARKETING_VERSION: 1.0.1
+        CURRENT_PROJECT_VERSION: 2
+        NMTS_CLOUD_BASE_URL: ""
         INFOPLIST_FILE: tingshu/Info.plist
         SWIFT_VERSION: "5.0"
         SWIFT_STRICT_CONCURRENCY: minimal
@@ -32,8 +33,9 @@ targets:
       path: tingshu/Info.plist
       properties:
         CFBundleDisplayName: 牛马听书
-        CFBundleShortVersionString: "2.8.2"
-        CFBundleVersion: "145"
+        CFBundleShortVersionString: "1.0.1"
+        CFBundleVersion: "2"
+        NMTSCloudBaseURL: "$(NMTS_CLOUD_BASE_URL)"
         CFBundleIconName: AppIcon
         # v2.6.1：备选图标只由 build settings 的
         # ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES 生成（key = asset 名）。
@@ -50,7 +52,7 @@ targets:
         # v2.0.10：快捷入口 URL scheme（主屏长按 / 锁屏直达）
         CFBundleURLTypes:
           - CFBundleURLSchemes:
-              - tingshu
+              - nmts
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: false
           # v2.2.6 唔语播放网关为明文 HTTP IP，仅对该 IP 开例外，其余仍强制 HTTPS
@@ -76,7 +78,7 @@ targets:
       - target: tingshu
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.tingyou.app.ios.tests
+        PRODUCT_BUNDLE_IDENTIFIER: com.tangxl00.nmts.ios.tests
         SWIFT_VERSION: "5.0"
         GENERATE_INFOPLIST_FILE: YES
   # build 42 · 任务一：XCUITest target——用 CI 模拟器真实点击拿
@@ -93,7 +95,7 @@ targets:
       - target: tingshu
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.tingyou.app.ios.uitests
+        PRODUCT_BUNDLE_IDENTIFIER: com.tangxl00.nmts.ios.uitests
         SWIFT_VERSION: "5.0"
         GENERATE_INFOPLIST_FILE: YES
         TEST_TARGET_NAME: tingshu

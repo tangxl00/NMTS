@@ -94,7 +94,7 @@ struct ContentView: View {
         // 重建完整章节队列并定位到上次进度，迷你条显示但不自动出声（用户点播放才播）。
         // v2.0.10：快捷入口 URL 点击 → 广播动作（onOpenURL 只能挂 View，不能挂 Scene）
         .onOpenURL { url in
-            // v2.2.6：网关 token 深链优先处理（tingshu://settoken?jwt=...）。
+            // v2.2.6：网关 token 深链优先处理（nmts://settoken?jwt=...）。
             // v2.3.4：深链 token 用本地强校验 isExact 通过即保存，验签不阻断。
             // v2.3.3 曾要求 verify 通过才落库，但验签依赖固定章节 section=29506622，
             // 该章节失效返回 403 → unknown → 拒绝保存，深链彻底失效。
@@ -140,7 +140,7 @@ struct ContentView: View {
             // 开屏窗口内并行预热：更新检测 + 音源发现页第一页；完成后回写就绪信号，
             // SplashView 在最小展示后即可提前进主页（未就绪走 3s 兜底）。
             // 测试宿主跳过真网络并直接置就绪，避免 CI 用例被预热请求拖慢/污染。
-            if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil,
+            if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil && !NMTSCloud.isOfflineUITest,
                let container {
                 container.shelfUpdates.startIfNeeded(container: container)
                 Task {
@@ -158,7 +158,7 @@ struct ContentView: View {
             // v2.4.6：冷启动即启动匿名统计定时上报（测试宿主在 start() 内跳过）。
             UsageTracker.shared.start()
             if !didAutoCheckOnLaunch,
-               ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
+               ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil && !NMTSCloud.isOfflineUITest {
                 didAutoCheckOnLaunch = true
                 UpdateGate.shared.observeNetwork { [weak player = container?.playbackManager] blocked in
                     player?.setUpdateRequired(blocked)
@@ -178,7 +178,7 @@ struct ContentView: View {
             // 运行形成竞态雷（b36 定性过的 EXC 级事故类）。测试环境跳过启动
             // 恢复：XCTest 宿主进程必然设置该环境变量；生产不受影响。
             // 守卫：Build29RegressionTests.testStartupRestoreSkipsTestHostEnvironment。
-            guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
+            guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil && !NMTSCloud.isOfflineUITest
                 else { return }
             await restoreLastSession()
         }
@@ -193,7 +193,7 @@ struct ContentView: View {
                 UsageTracker.shared.start()
             }
             guard newPhase == .active,
-                  ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
+                  ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil && !NMTSCloud.isOfflineUITest
             else { return }
             Task {
                 // 普通检查节流期间也要重新验证强制更新规则。

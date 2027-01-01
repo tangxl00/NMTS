@@ -2,7 +2,7 @@ import XCTest
 @testable import tingshu
 
 final class IPADownloadRoutesTests: XCTestCase {
-    private let raw = "https://github.com/tangxl00/tingshu/releases/download/v2.7.5/TingYou-unsigned-2.7.5-138.ipa"
+    private let raw = "https://github.com/tangxl00/NMTS/releases/download/v2.7.5/NMTS-unsigned-2.7.5-138.ipa"
 
     private var urls: [URL] {
         DownloadMirrors.candidates(for: raw).compactMap { URL(string: $0) }

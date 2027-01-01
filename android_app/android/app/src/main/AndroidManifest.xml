@@ -36,12 +36,12 @@
               android:resource="@style/NormalTheme"
               />
             <!-- v2.5.9：LAUNCHER 移到 10 个 activity-alias（切换图标）；VIEW 深链保留在本 Activity。 -->
-            <!-- v2.2.6：网关 token 深链 tingshu://settoken?jwt=... -->
+            <!-- v2.2.6：网关 token 深链 nmts://settoken?jwt=... -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>
                 <category android:name="android.intent.category.BROWSABLE"/>
-                <data android:scheme="tingshu" android:host="settoken"/>
+                <data android:scheme="nmts" android:host="settoken"/>
             </intent-filter>
         </activity>
         <!-- v2.5.9：可切换 App 图标——经典 + 9 款备选 -->

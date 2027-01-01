@@ -26,8 +26,8 @@ final class LaunchAndUpdateTests: XCTestCase {
 
         let preload = try Self.source("tingshu/Services/LaunchPreloader.swift")
         XCTAssertTrue(preload.contains("static func run(container: AppContainer) async"))
-        XCTAssertTrue(preload.contains("SourceRegistry.TINGYOU, \"recommend\""))
-        XCTAssertTrue(preload.contains("SourceRegistry.YTYSXS, \"yanqing\""))
+        XCTAssertTrue(preload.contains("SourceRegistry.XIMALAYA_FM, \"3\""))
+        XCTAssertFalse(preload.contains("SourceRegistry.YTYSXS"))
         XCTAssertFalse(preload.contains("SourceRegistry.TINGYOU_XIMALAYA"))
         XCTAssertFalse(preload.contains("autoCheckOnLaunch"), "更新检测已由 ContentView 承担，不得重复")
 
@@ -62,7 +62,7 @@ final class LaunchAndUpdateTests: XCTestCase {
         XCTAssertTrue(splash.contains("Duration(milliseconds: 50)"))
         XCTAssertTrue(splash.contains("_preloadDone"), "预热完成就绪信号")
         XCTAssertTrue(splash.contains("tick >= _minTicks && _preloadDone"), "预热完成即提前结束")
-        XCTAssertTrue(splash.contains("_warm(router, SourceRegistry.ytysxs, 'yanqing')"))
+        XCTAssertTrue(splash.contains("_warm(router, SourceRegistry.ximalayaFm, '3')"))
         XCTAssertTrue(splash.contains("if (_done) return widget.child;"))
 
         let app = try Self.source("../../android_app/lib/ios_style/app.dart")

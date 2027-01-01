@@ -64,6 +64,12 @@ struct MineScreen: View {
                 }
 
                 Section("常用") {
+                    NavigationLink {
+                        SourceManageScreen()
+                    } label: {
+                        Label("云端授权", systemImage: "key.horizontal")
+                    }
+                    .accessibilityIdentifier("mine_cloud_authorization")
                     NavigationLink("听书历史") {
                         HistoryScreen()
                     }.accessibilityIdentifier("mine_history")
@@ -134,7 +140,7 @@ struct MineScreen: View {
                             if checkingUpdate {
                                 ProgressView()
                             } else {
-                                Text("当前 v\(UpdateInfo.currentVersion)")
+                                Text("当前 v\(Self.displayVersion)")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -442,7 +448,7 @@ struct IPAUpdateActions: View {
                 Button("在浏览器中下载") {
                     openDownload(for: info, browser: true)
                 }
-                if info.htmlUrl.hasPrefix("https://github.com/tangxl00/tingshu/releases/"),
+                if info.htmlUrl.hasPrefix("https://github.com/tangxl00/NMTS/releases/"),
                    let page = URL(string: info.htmlUrl) {
                     Link("查看发布说明", destination: page)
                 }

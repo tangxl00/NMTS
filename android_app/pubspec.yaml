@@ -1,5 +1,5 @@
 name: tingyou
-description: "牛马听书：专注收听有声小说的 Flutter 播放器（搜索、分P连播、断点续播、后台播放、锁屏控制、睡眠定时）"
+description: "NMTS：专注收听有声小说的 Flutter 播放器（搜索、分P连播、断点续播、后台播放、锁屏控制、睡眠定时）"
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 2.8.2+94
+version: 1.0.1+2
 
 environment:
   sdk: ^3.10.8

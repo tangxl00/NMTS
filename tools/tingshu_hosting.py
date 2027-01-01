@@ -1,4 +1,4 @@
-"""Small synchronous client for the local CloudBase MCP (stdio)."""
+"""Historical hosting client; deployment runs on GitHub-hosted Actions only."""
 import json
 import os
 import re
@@ -15,6 +15,8 @@ class Hosting:
         self.cli = cli
 
     def __enter__(self):
+        if os.environ.get('GITHUB_ACTIONS') != 'true' or os.environ.get('RUNNER_ENVIRONMENT') != 'github-hosted':
+            raise RuntimeError('Hosting package operations require a GitHub-hosted Actions runner.')
         self.proc = subprocess.Popen(
             ['node', str(self.cli)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             env={k: v for k, v in os.environ.items() if k not in ('GH_TOKEN', 'GITHUB_TOKEN')},
@@ -22,11 +24,11 @@ class Hosting:
         )
         try:
             self._rpc('initialize', dict(protocolVersion='2025-03-26', capabilities={},
-                                        clientInfo=dict(name='tingshu-download', version='1')))
+                                        clientInfo=dict(name='nmts-download', version='1')))
             self._rpc('notifications/initialized', {}, notify=True)
             auth = self._tool('auth', action='status')
             if auth.get('auth_status') != 'READY':
-                raise RuntimeError('请先登录本机 CloudBase MCP')
+                raise RuntimeError('GitHub runner 的 CloudBase 授权不可用')
             if not auth.get('current_env_id'):
                 self._tool('auth', action='set_env', envId=self.env_id)
                 auth = self._tool('auth', action='status')
@@ -126,7 +128,7 @@ class Hosting:
     def delete(self, key):
         if not re.fullmatch(
                 r'download/v([0-9]+\.[0-9]+\.[0-9]+)/(?:index\.html|logo\.png|SHA256SUMS\.txt|'
-                r'tingyou-android-release\.apk|TingYou-unsigned-\1-[1-9][0-9]*\.ipa)', key):
+                r'nmts-android-release\.apk|NMTS-unsigned-\1-[1-9][0-9]*\.ipa)', key):
             raise ValueError('只允许删除下载页面的单个已确认文件')
         self._tool('manageHosting', action='delete', cloudPath=key, isDir=False, confirm=True)
         time.sleep(0.2)

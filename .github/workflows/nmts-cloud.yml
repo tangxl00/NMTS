@@ -1,0 +1,80 @@
+name: NMTS cloud contracts
+
+on:
+  push:
+    branches: [main, 'nmts/**']
+    paths:
+      - 'tingyou-update-proxy/**'
+      - '.github/workflows/nmts-cloud.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'tingyou-update-proxy/**'
+      - '.github/workflows/nmts-cloud.yml'
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  contracts:
+    if: github.repository == 'tangxl00/NMTS'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: tingyou-update-proxy
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install cloud dependencies on GitHub runner
+        run: npm install --ignore-scripts
+      - name: Check mocked cloud contracts
+        run: node --test test/*.cjs sources.test.js
+      - name: Check category catalog parity
+        run: node category-check.mjs
+      - name: Record verification scope
+        if: always()
+        run: |
+          {
+            echo '## NMTS cloud contracts'
+            echo "Commit: $GITHUB_SHA"
+            echo 'Node 24 contract tests use fixtures and injected transports on a GitHub hosted runner.'
+            echo 'No live provider or audio endpoint is probed.'
+          } >> "$GITHUB_STEP_SUMMARY"
+  package:
+    if: github.repository == 'tangxl00/NMTS'
+    needs: contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: tingyou-update-proxy
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Package cloud source on GitHub runner
+        run: |
+          npm install --ignore-scripts --omit=dev
+          bash ci-package.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nmts-cloud-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/nmts-cloud/service.zip
+            ${{ runner.temp }}/nmts-cloud/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
+      - name: Record deployment package status
+        run: |
+          echo "Cloud source package commit: $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          echo 'The package stays in GitHub artifacts. This job does not deploy or inject runtime credentials.' >> "$GITHUB_STEP_SUMMARY"

@@ -3,7 +3,7 @@
 // 腾讯云 SCF HTTP 函数入口：把 index.main 包装成常驻 HTTP 服务。
 // 监听 9000 端口（由 scf_bootstrap 设置 PORT），GET /latest 返回更新信息。
 const http = require('http');
-const dashboardOrigin = 'https://tingshu-d2gjera4688800c8e-1519991450.tcloudbaseapp.com';
+const dashboardOrigin = process.env.NMTS_DASHBOARD_ORIGIN || 'https://nmts.invalid';
 
 const PORT = parseInt(process.env.PORT || '9000', 10);
 
@@ -20,34 +20,6 @@ const privateHeaders = {
   'Content-Type': 'application/json; charset=utf-8',
   'Vary': 'Origin'
 };
-
-// /xmly-session 单实例滑动窗口限流（进程内存）：正常客户端 12 小时才拉一次，
-// 下发成功 120 次/分钟、鉴权失败 30 次/分钟，仅用于防批量刷取与 token 爆破。
-const XMLY_LIMIT_WINDOW_MS = 60 * 1000;
-const XMLY_OK_LIMIT = 120;
-const XMLY_FAIL_LIMIT = 30;
-const xmlyOkHits = [];
-const xmlyFailHits = [];
-
-function pruneHits(list, now, windowMs) {
-  while (list.length && now - list[0] > windowMs) list.shift();
-}
-
-function xmlyAllowHit(list, limit, now, windowMs) {
-  pruneHits(list, now, windowMs);
-  if (list.length >= limit) return false;
-  list.push(now);
-  return true;
-}
-
-function sendTooMany(res) {
-  res.writeHead(429, {
-    'Content-Type': 'application/json; charset=utf-8',
-    'Cache-Control': 'no-store',
-    'Retry-After': '60'
-  });
-  return res.end(JSON.stringify({ error: 'Too Many Requests' }));
-}
 
 async function readDashboard(req, res, path, main, verify) {
   try {
@@ -67,11 +39,35 @@ async function readDashboard(req, res, path, main, verify) {
 }
 
 exports.createProxyServer = function createProxyServer({
-  main = require('./index').main, verify = require('./verify').verify
+  main = require('./index').main, verify = require('./verify').verify,
+  audio = require('./audio').createAudioHandler({ verify: require('./verify').verifyAudio }),
+  pathPrefix = process.env.NMTS_PATH_PREFIX || ''
 } = {}) {
+  if (pathPrefix && !/^\/[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*$/.test(pathPrefix)) {
+    throw new Error('Invalid NMTS path prefix');
+  }
   let handleSources;
   return http.createServer(async (req, res) => {
-    if (req.url.startsWith('/v1/')) {
+    if (pathPrefix) {
+      const path = (req.url || '').split('?')[0];
+      if (path !== pathPrefix && !path.startsWith(pathPrefix + '/')) {
+        res.writeHead(404, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+        return res.end(JSON.stringify({ error: 'Not Found' }));
+      }
+      req.url = req.url.slice(pathPrefix.length);
+      if (!req.url.startsWith('/')) req.url = '/' + req.url;
+    }
+    if (req.url === '/health' && req.method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      return res.end(JSON.stringify({ ok: true, service: 'nmts-cloud',
+        source: process.env.NMTS_DEPLOY_SHA || 'unversioned' }));
+    }
+    if ((req.url || '').startsWith('/audio/v1/')) return audio(req, res);
+    if ((req.url || '').split('?')[0] === '/feedback') {
+      res.writeHead(501, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      return res.end(JSON.stringify({ error: '反馈服务尚未配置' }));
+    }
+    if ((req.url || '').startsWith('/v1/')) {
       if (!handleSources) {
         const {service, handler} = require('./sources');
         handleSources = handler(service(require('./index').catalogRequest), require('./verify').verifyAdmin, dashboardOrigin);
@@ -110,28 +106,9 @@ exports.createProxyServer = function createProxyServer({
       return res.end();
     }
 
-    if (req.method === 'GET' && (url === '/xmly-session' || url === '/xmly-session/')) {
-      // v2.8.3：喜马拉雅登录态下发。仅透传鉴权头，其余请求头不进入凭据端点。
-      const now = Date.now();
-      pruneHits(xmlyFailHits, now, XMLY_LIMIT_WINDOW_MS);
-      if (xmlyFailHits.length >= XMLY_FAIL_LIMIT) return sendTooMany(res);
-      if (!xmlyAllowHit(xmlyOkHits, XMLY_OK_LIMIT, now, XMLY_LIMIT_WINDOW_MS)) {
-        return sendTooMany(res);
-      }
-      try {
-        const resp = await main({
-          path: '/xmly-session',
-          headers: { authorization: req.headers.authorization || '' },
-        });
-        if (resp && resp.statusCode === 401) xmlyFailHits.push(now);
-        return send(res, resp);
-      } catch (e) {
-        return send(res, {
-          statusCode: 503,
-          headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
-          body: JSON.stringify({ error: 'Service Unavailable' })
-        });
-      }
+    if (url === '/xmly-session' || url === '/xmly-session/') {
+      // Retired at the transport boundary, regardless of handler or credentials.
+      return send(res, require('./index')._xmlySessionResponse());
     }
 
     if (req.method === 'GET' && (url === '/latest' || url === '/' || url === '/ytysxs-index' || url === '/ytysxs-index/')) {
@@ -187,6 +164,6 @@ exports.createProxyServer = function createProxyServer({
 
 if (require.main === module) {
   exports.createProxyServer().listen(PORT, '0.0.0.0', () => {
-    console.log('tingyou-update-proxy listening on ' + PORT);
+    console.log('nmts-cloud listening on ' + PORT);
   });
 }

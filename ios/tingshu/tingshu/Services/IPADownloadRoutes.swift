@@ -12,7 +12,7 @@ extension UpdateInfo: IPADownloadSource {}
 extension ForcedUpdate: IPADownloadSource {
     var ipaUrl: String? { directURL.absoluteString }
     var ipaCandidates: [String] { DownloadMirrors.candidates(for: ipaUrl) }
-    var htmlUrl: String { "https://github.com/tangxl00/tingshu/releases/tag/v\(version)" }
+    var htmlUrl: String { "https://github.com/tangxl00/NMTS/releases/tag/v\(version)" }
 }
 
 /// 每次点击只比较同一个 IPA 的开头，胜出线路交给下载器。
@@ -23,7 +23,7 @@ enum IPADownloadRoutes {
 
     /// 普通检查也会使用第三方 API。下载只接受本仓库的正式 IPA 路径。
     static func isRelease(_ raw: String) -> Bool {
-        raw.range(of: #"^https://github\.com/tangxl00/tingshu/releases/download/v[0-9]+(?:\.[0-9]+){1,2}/TingYou-unsigned-[0-9]+(?:\.[0-9]+){1,2}(?:-[0-9]+)?\.ipa\z"#,
+        raw.range(of: #"^https://github\.com/tangxl00/NMTS/releases/download/v[0-9]+(?:\.[0-9]+){1,2}/NMTS-unsigned-[0-9]+(?:\.[0-9]+){1,2}(?:-[0-9]+)?\.ipa\z"#,
                   options: .regularExpression) != nil
     }
 

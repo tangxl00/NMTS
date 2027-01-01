@@ -1,0 +1,27 @@
+name: NMTS deployed transport
+on:
+  push:
+    branches: [main, 'nmts/**']
+    paths: ['tools/check_nmts_deployment.mjs', '.github/workflows/nmts-deployment.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  transport:
+    if: github.repository == 'tangxl00/NMTS' && vars.NMTS_DEPLOYED_SHA != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      NMTS_CLOUD_BASE_URL: ${{ vars.NMTS_CLOUD_BASE_URL }}
+      NMTS_DEPLOYED_SHA: ${{ vars.NMTS_DEPLOYED_SHA }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify deployed transport and credential retirement
+        env:
+          NMTS_AUDIO_CHECK_TOKEN: ${{ secrets.NMTS_AUDIO_CHECK_TOKEN }}
+        run: node tools/check_nmts_deployment.mjs

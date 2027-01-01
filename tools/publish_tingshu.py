@@ -1,6 +1,7 @@
-"""Publish the latest verified GitHub release to CloudBase's download/ subtree."""
+"""Publish an NMTS release from a GitHub-hosted Actions runner only."""
 import argparse
 import json
+import os
 import re
 import subprocess
 import tempfile
@@ -45,7 +46,7 @@ def cleanup_plan(host, snapshot, older):
         prefix = f'download/{tag}/'
         sums = prefix + 'SHA256SUMS.txt'
         pattern = (rf'([0-9a-f]{{64}})  {re.escape(APK)}\r?\n'
-                   rf'([0-9a-f]{{64}})  (TingYou-unsigned-{re.escape(tag[1:])}-[1-9][0-9]*\.ipa)\r?\n')
+                   rf'([0-9a-f]{{64}})  (NMTS-unsigned-{re.escape(tag[1:])}-[1-9][0-9]*\.ipa)\r?\n')
         match = re.fullmatch(pattern.encode('ascii'), host.read(sums))
         if not match:
             print('保留无法识别的校验清单及其目录', sums)
@@ -71,7 +72,7 @@ def landing(tag):
             f'<meta name="viewport" content="width=device-width,initial-scale=1">'
             f'<meta name="robots" content="noindex,nofollow">'
             f'<meta http-equiv="refresh" content="0;url=./{tag}/">'
-            f'<title>下载听书</title><a href="./{tag}/">下载听书 {tag}</a></html>\n').encode()
+            f'<title>下载牛马听书</title><a href="./{tag}/">下载牛马听书 {tag}</a></html>\n').encode()
 
 
 def publish(host, tag, folder, apply=False):
@@ -151,14 +152,16 @@ def publish(host, tag, folder, apply=False):
 
 
 def main():
+    if os.environ.get('GITHUB_ACTIONS') != 'true' or os.environ.get('RUNNER_ENVIRONMENT') != 'github-hosted':
+        raise SystemExit('Package handling and deployment are restricted to GitHub hosted runners.')
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('packages', type=Path, help='包含正式 APK 和 IPA 的目录')
     parser.add_argument('--env-id', required=True)
-    parser.add_argument('--mcp', required=True, type=Path, help='本地 cloudbase-mcp 的 dist/cli.cjs')
+    parser.add_argument('--mcp', required=True, type=Path, help='GitHub 托管 runner 上 cloudbase-mcp 的 dist/cli.cjs')
     parser.add_argument('--gh', default='gh', help='已登录的 GitHub CLI')
     parser.add_argument('--apply', action='store_true', help='上传并自动清理已被替代的版本')
     args = parser.parse_args()
-    response = subprocess.check_output([args.gh, 'api', 'repos/tangxl00/tingshu/releases/latest'])
+    response = subprocess.check_output([args.gh, 'api', 'repos/tangxl00/NMTS/releases/latest'])
     with tempfile.TemporaryDirectory(prefix='tingshu-') as tmp:
         folder = Path(tmp) / 'release'
         tag = prepare(json.loads(response), args.packages, folder)

@@ -91,7 +91,7 @@ final class AggregateSearchTests: XCTestCase {
     /// 关掉 B 站后，其余六源参与聚合。
     func testAggregatesOnlyEnabledSourcesInFixedOrder() async {
         let store = makeStore()
-        // v2.8.3（牛马听书）：searchSources 仅喜马拉雅FM；旧源开关操作保留无害。
+        // v2.8.3（NMTS）：searchSources 仅喜马拉雅FM；旧源开关操作保留无害。
 
         let searcher = FakeSearcher()
         searcher.results = [
@@ -161,7 +161,7 @@ final class AggregateSearchTests: XCTestCase {
     func testFailedSourceSurfacedNotFatal() async {
         let store = makeStore()
         let searcher = FakeSearcher()
-        // v2.8.3（牛马听书）：单源版语义——唯一源失败时失败名透出且 allFailed。
+        // v2.8.3（NMTS）：单源版语义——唯一源失败时失败名透出且 allFailed。
         searcher.failures[SourceRegistry.XIMALAYA_FM] = URLError(.badServerResponse)
 
         let outcome = await AggregateSearcher(searcher: searcher, enabledStore: store)
@@ -191,7 +191,7 @@ final class AggregateSearchTests: XCTestCase {
         XCTAssertEqual(Set(outcome.failedSourceNames), Set(["喜马拉雅FM"]))
     }
 
-    /// v2.8.3（牛马听书）：searchSources 固定清单仅喜马拉雅FM；旧源常量/适配器保留。
+    /// v2.8.3（NMTS）：searchSources 固定清单仅喜马拉雅FM；旧源常量/适配器保留。
     func testSearchSourcesFixedOrderExcludesImport() {
         XCTAssertEqual(SourceEnabledStore.searchSources, [SourceRegistry.XIMALAYA_FM])
         XCTAssertFalse(SourceEnabledStore.searchSources.contains(SourceRegistry.WUYU_QINGTING),

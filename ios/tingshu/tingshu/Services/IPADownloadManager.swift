@@ -120,7 +120,7 @@ actor IPAFileTransfer {
             for file in children(folder) {
                 let name = file.lastPathComponent
                 // download.part has no version. Never infer one from its directory.
-                guard name.range(of: #"^TingYou-unsigned-[0-9]{1,5}(?:\.[0-9]{1,5}){1,2}(?:-[0-9]+)?\.ipa\z"#,
+                guard name.range(of: #"^NMTS-unsigned-[0-9]{1,5}(?:\.[0-9]{1,5}){1,2}(?:-[0-9]+)?\.ipa\z"#,
                                  options: .regularExpression) != nil,
                       let package = UpdateInfo.parseIPAVersion(name),
                       let attrs = try? file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),

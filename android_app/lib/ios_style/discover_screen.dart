@@ -12,7 +12,7 @@ import 'storage.dart';
 import 'widgets.dart';
 import 'ximalaya_catalog.dart';
 
-/// 发现页：喜马拉雅分类宫格（5 组 28 分类）为首页；点分类进入二级筛选与专辑列表。
+/// 发现页：只展示复核有内容的分类宫格；点分类进入二级筛选与专辑列表。
 /// 搜索走聚合搜索（当前仅 ximalaya_fm 一个音源）。
 class DiscoverScreen extends StatefulWidget {
   const DiscoverScreen({super.key});
@@ -339,7 +339,7 @@ class DiscoverScreenState extends State<DiscoverScreen> {
     );
   }
 
-  /// 分类宫格首页：按官方 5 组 28 个分类平铺。
+  /// 分类宫格首页：过滤确认空的入口，并自动移除空分组。
   Widget _categoryGrid() {
     final theme = Theme.of(context);
     return ListView(

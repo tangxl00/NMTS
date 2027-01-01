@@ -20,7 +20,7 @@ enum SourceRegistry {
     static let CHILDREN = "children"
     /// v2.3.9：听友FM 按 teller 分离的蜻蜓FM音源。
     static let TINGYOU_QINGTING = "tingyou_qingting"
-    /// 喜马拉雅FM 直连接口音源（云端下发 Cookie，VIP 集走支付域取流）。
+    /// 喜马拉雅FM 云端授权音源；平台凭据仅在云端使用。
     static let XIMALAYA_FM = "ximalaya_fm"
 
     /// v2.1.3：发现页可选音源唯一真源（用户要求「加入音源后，要在发现页可以
@@ -29,7 +29,7 @@ enum SourceRegistry {
     /// 禁止在 DiscoverScreen.browseSources 里逐源手写 if 分支（v2.0.13 蜻蜓
     /// FM 接入时漏掉下拉项，直到 v2.1.3 用户反馈才发现）。
     /// 与 Android SourceRegistry.discoverSources 必须逐项一致（守卫测试校验）。
-    /// v2.8.3（牛马听书）：仅接入喜马拉雅FM；旧源适配器保留供存量书架。
+    /// v2.8.3（NMTS）：仅接入喜马拉雅FM；旧源适配器保留供存量书架。
     static let discoverSources: [String] = [XIMALAYA_FM]
 
     /// v2.2.6：需授权码才显示的音源（唔语蜻蜓FM）。

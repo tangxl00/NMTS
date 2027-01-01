@@ -3,6 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { service, validate, parseTracks } = require('./sources');
 const baseline = require('./sources-v1.json');
+process.env.NMTS_AUTH_ENV_ID = 'nmts-fixture-env';
 const { verify } = require('./verify');
 const { createHash } = require('node:crypto');
 const xml = '<rss><channel><item><title>第一章</title><guid>1</guid><enclosure url="https://jt.ximalaya.com/1?a=1&amp;b=2"/></item></channel></rss>';
@@ -68,7 +69,7 @@ test('invalid host, malformed or empty configuration and XML rejected',()=>{
 test('only configured CloudBase administrator can edit', async () => {
   process.env.SOURCE_ADMIN_SHA256 = createHash('sha256').update('fixture-admin').digest('hex');
   const check = (sub,scope) => verify('Bearer fixture',async()=>({ok:true,json:async()=>({
-    sub,scope,client_id:'tingshu-d2gjera4688800c8e'
+    sub,scope,client_id:'nmts-fixture-env'
   })}),true);
   assert.equal(await verify(undefined),401);
   assert.equal(await check('anon','anonymous'),403);

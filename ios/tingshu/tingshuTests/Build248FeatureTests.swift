@@ -53,8 +53,8 @@ final class Build248FeatureTests: XCTestCase {
         // 三列数据卡已拆成 DataCardContent 子视图（降低 SwiftUI 类型检查负担）
         XCTAssertTrue(dataSection.contains("DataCardContent"), "数据卡须使用 DataCardContent")
         XCTAssertTrue(ios.contains("struct DataCardContent"), "DataCardContent 视图须存在")
-        // 版本副标题精简
-        XCTAssertTrue(ios.contains("Text(\"当前 v\\(UpdateInfo.currentVersion)\")"))
+        // 同时显示版本和构建号，让用户能区分修复后的安装包。
+        XCTAssertTrue(ios.contains("Text(\"当前 v\\(Self.displayVersion)\")"))
         XCTAssertFalse(ios.contains("当前 v\\(UpdateInfo.currentVersion) · 中转加速"))
         // 反馈副标题中性化，且不引入统计面板入口
         XCTAssertTrue(ios.contains("Text(\"想法与问题，欢迎反馈\")"))
@@ -80,14 +80,14 @@ final class Build248FeatureTests: XCTestCase {
 
     func testVersionLanding() throws {
         let yml = try Self.source("../../ios/tingshu/project.yml")
-        XCTAssertTrue(yml.contains("MARKETING_VERSION: 2.8.2"))
-        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 145"))
+        XCTAssertTrue(yml.contains("MARKETING_VERSION: 1.0.1"))
+        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 2"))
         let plist = try Self.source("../../ios/tingshu/tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>2.8.2</string>"))
-        XCTAssertTrue(plist.contains("<string>145</string>"))
+        XCTAssertTrue(plist.contains("<string>1.0.1</string>"))
+        XCTAssertTrue(plist.contains("<string>2</string>"))
         let pubspec = try Self.source("../../android_app/pubspec.yaml")
-        XCTAssertTrue(pubspec.contains("version: 2.8.2+94"))
+        XCTAssertTrue(pubspec.contains("version: 1.0.1+2"))
         let meta = try Self.source("../../android_app/lib/core/app_meta.dart")
-        XCTAssertTrue(meta.contains("version = '2.8.2'"))
+        XCTAssertTrue(meta.contains("version = '1.0.1'"))
     }
 }

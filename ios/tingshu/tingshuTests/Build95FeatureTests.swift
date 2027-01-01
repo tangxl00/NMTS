@@ -4,7 +4,7 @@ import XCTest
 /// v2.2.6 起 · build 95 守卫（双端同步；版本落点随发版递增，语义不变）：
 /// 1. 付费网关走本地真实签名链路（AES-256-CBC + MD5 + /bp/url2 + 302 解析），
 ///    token 由用户深链/手动配置，不随云函数下发（仅自己可用）；
-/// 2. 双端 token 存储 + 深链 tingshu://settoken?jwt= 写入 +「建议反馈」文本框粘贴 JWT 即保存；
+/// 2. 双端 token 存储 + 深链 nmts://settoken?jwt= 写入 +「建议反馈」文本框粘贴 JWT 即保存；
 /// 2b. 唔语蜻蜓FM 默认隐藏，授权码仅在启动快照读取，重启后生效（一次配置永久有效）；
 /// 3. 付费章节优先走网关，网关失败回落原「到 App 内收听」提示（行为不变）；
 /// 4. iOS 出站白名单在 fail-closed 前提下合并网关下发域；
@@ -112,14 +112,14 @@ final class Build95FeatureTests: XCTestCase {
 
     func testGatewayTokenStoreAndDeeplinkAndroid() throws {
         let manifest = try Self.source("../../android_app/android/app/src/main/AndroidManifest.xml")
-        XCTAssertTrue(manifest.contains("android:scheme=\"tingshu\""),
+        XCTAssertTrue(manifest.contains("android:scheme=\"nmts\""),
                       "须注册 tingshu scheme")
         XCTAssertTrue(manifest.contains("android:host=\"settoken\""),
                       "须注册 settoken host")
 
         let activity = try Self.source("../../android_app/android/app/src/main/kotlin/dev/pages/tingyou/MainActivity.kt")
         XCTAssertTrue(activity.contains("consumeGatewayToken"), "原生须消费深链 token")
-        XCTAssertTrue(activity.contains("tingyou/deeplink"), "须有 deep link MethodChannel")
+        XCTAssertTrue(activity.contains("nmts/deeplink"), "须有 deep link MethodChannel")
 
         let app = try Self.source("../../android_app/lib/ios_style/app.dart")
         XCTAssertTrue(app.contains("consumeGatewayToken"), "Dart 冷启动须拉取深链 token")
@@ -222,15 +222,15 @@ final class Build95FeatureTests: XCTestCase {
 
     func testVersionBumpTo226() throws {
         let yml = try Self.source("project.yml")
-        XCTAssertTrue(yml.contains("MARKETING_VERSION: 2.8.2"))
-        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 145"))
+        XCTAssertTrue(yml.contains("MARKETING_VERSION: 1.0.1"))
+        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 2"))
         let plist = try Self.source("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>2.8.2</string>"))
-        XCTAssertTrue(plist.contains("<string>145</string>"))
+        XCTAssertTrue(plist.contains("<string>1.0.1</string>"))
+        XCTAssertTrue(plist.contains("<string>2</string>"))
         let pubspec = try Self.source("../../android_app/pubspec.yaml")
-        XCTAssertTrue(pubspec.contains("version: 2.8.2+94"))
+        XCTAssertTrue(pubspec.contains("version: 1.0.1+2"))
         let meta = try Self.source("../../android_app/lib/core/app_meta.dart")
-        XCTAssertTrue(meta.contains("version = '2.8.2'"))
+        XCTAssertTrue(meta.contains("version = '1.0.1'"))
     }
 
     // MARK: - 工具

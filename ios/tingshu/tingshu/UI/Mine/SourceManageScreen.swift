@@ -24,9 +24,38 @@ struct SourceManageScreen: View {
     @AppStorage(RemoteSources.revisionKey) private var revision = 0
     @State private var refreshing = false
     @State private var message = ""
+    @State private var accessCode = ""
+    @State private var hasSavedAccessCode = false
+    @State private var accessCodeMessage = ""
+    @State private var savingAccessCode = false
 
     var body: some View {
         List {
+            Section {
+                SecureField(hasSavedAccessCode ? "已保存，输入新授权码可替换" : "输入个人云端授权码", text: $accessCode)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .privacySensitive()
+                    .accessibilityIdentifier("cloud_access_code")
+                HStack {
+                    Button(savingAccessCode ? "正在验证…" : "验证并保存") { saveAccessCode() }
+                        .accessibilityIdentifier("cloud_access_save")
+                        .disabled(savingAccessCode || !NMTSAccessCodeStore.isValid(accessCode.trimmingCharacters(in: .whitespacesAndNewlines)))
+                    Spacer()
+                    Button("清空", role: .destructive) { clearAccessCode() }
+                        .accessibilityIdentifier("cloud_access_clear")
+                        .disabled(savingAccessCode || (!hasSavedAccessCode && accessCode.isEmpty))
+                }
+                .buttonStyle(.borderless)
+                Text(accessCodeMessage.isEmpty ? (hasSavedAccessCode ? "已保存个人云端授权" : "尚未保存云端授权") : accessCodeMessage)
+                    .accessibilityIdentifier("cloud_access_status")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            } header: {
+                Text("个人云端授权")
+            } footer: {
+                Text("填写 Cloud Shell 输出的「手机授权码」，不要填 64 位云端摘要或 Cookie。验证成功后保存在本机钥匙串。")
+            }
             Section {
                 Button {
                     refreshing = true
@@ -86,7 +115,8 @@ struct SourceManageScreen: View {
                 }
             }
         }
-        .navigationTitle("音源管理")
+        .navigationTitle("云端授权")
+        .toolbar(.visible, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("检测") {
@@ -95,14 +125,47 @@ struct SourceManageScreen: View {
             }
         }
         .task {
-            guard !didAutoProbe else { return }
+            hasSavedAccessCode = NMTSAccessCodeStore.token != nil
+            guard !didAutoProbe, hasSavedAccessCode, !NMTSCloud.isOfflineUITest else { return }
             didAutoProbe = true
             startProbing()
         }
     }
 
+    private func saveAccessCode() {
+        let candidate = accessCode.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !savingAccessCode, NMTSAccessCodeStore.isValid(candidate) else { return }
+        savingAccessCode = true
+        Task { @MainActor in
+            defer { savingAccessCode = false }
+            do {
+                try await XimalayaAdapter.validateAccessCode(candidate)
+                try NMTSAccessCodeStore.save(candidate)
+                accessCode = ""
+                hasSavedAccessCode = true
+                accessCodeMessage = "云端授权已验证并保存"
+                startProbing()
+            } catch let error as NMTSCloud.ServiceError {
+                accessCodeMessage = error.localizedDescription
+            } catch {
+                accessCodeMessage = "云端授权暂时无法验证，原有授权保持不变"
+            }
+        }
+    }
+
+    private func clearAccessCode() {
+        do {
+            try NMTSAccessCodeStore.clear()
+            accessCode = ""
+            hasSavedAccessCode = false
+            accessCodeMessage = "云端授权已清空"
+        } catch {
+            accessCodeMessage = "授权码清空失败，请重试"
+        }
+    }
+
     private func startProbing() {
-        guard let container = appContainer else { return }
+        guard !NMTSCloud.isOfflineUITest, let container = appContainer else { return }
         Task {
             await model.probeAll(router: container.sourceRouter)
             // v2.3.2：瞬时抖动不再直接标红——
@@ -155,9 +218,9 @@ final class SourceManageModel {
             Row(id: id, name: SourceRegistry.displayName(src: id), note: defaults.first { $0.id == id }?.note)
         }
     }
-    // v2.8.3（牛马听书）：仅保留喜马拉雅FM；导入为本地功能入口。
+    // v2.8.3（NMTS）：仅保留喜马拉雅FM；导入为本地功能入口。
     private let defaults: [Row] = [
-        Row(id: SourceRegistry.XIMALAYA_FM, name: "喜马拉雅FM", note: "VIP（云端登录态）"),
+        Row(id: SourceRegistry.XIMALAYA_FM, name: "喜马拉雅FM", note: "个人云端授权"),
         Row(id: SourceRegistry.IMPORT, name: "导入", note: "不参与搜索与检测"),
     ]
 
@@ -248,7 +311,7 @@ final class SourceManageModel {
                         // 导致音源检测恒显示「不可用」（Android 同链路走 discoverCategory）。
                         _ = try await router.discoverCategory(src: id, categoryId: "recommend", page: 1)
                     case SourceRegistry.XIMALAYA_FM:
-                        _ = try await router.discoverCategory(src: id, categoryId: "novel", page: 1)
+                        _ = try await router.discoverCategory(src: id, categoryId: "3", page: 1)
                     default:
                         return .failed
                     }

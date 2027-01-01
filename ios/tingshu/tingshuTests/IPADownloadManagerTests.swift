@@ -3,7 +3,7 @@ import CryptoKit
 @testable import tingshu
 
 final class IPADownloadManagerTests: XCTestCase {
-    private let direct = URL(string: "https://github.com/tangxl00/tingshu/releases/download/v2.7.5/TingYou-unsigned-2.7.5-138.ipa")!
+    private let direct = URL(string: "https://github.com/tangxl00/NMTS/releases/download/v2.7.5/NMTS-unsigned-2.7.5-138.ipa")!
     private let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     private let split = IPAFileTransfer.chunkSize
     private var routes: [URL] {
@@ -27,10 +27,10 @@ final class IPADownloadManagerTests: XCTestCase {
         let root = directory.appendingPathComponent("IPAUpdates", isDirectory: true)
         let folder = root.appendingPathComponent(String(repeating: "a", count: 64), isDirectory: true)
         try fm.createDirectory(at: folder, withIntermediateDirectories: true)
-        let old = folder.appendingPathComponent("TingYou-unsigned-2.8.9-100.ipa")
-        let current = folder.appendingPathComponent("TingYou-unsigned-2.9.0-101.ipa")
-        let keep = ["TingYou-unsigned-2.9.0-102.ipa", "TingYou-unsigned-2.10.0-103.ipa",
-                    "TingYou-unsigned-2.8.8-100-other.ipa", "download.part", "book.mp3"]
+        let old = folder.appendingPathComponent("NMTS-unsigned-2.8.9-100.ipa")
+        let current = folder.appendingPathComponent("NMTS-unsigned-2.9.0-101.ipa")
+        let keep = ["NMTS-unsigned-2.9.0-102.ipa", "NMTS-unsigned-2.10.0-103.ipa",
+                    "NMTS-unsigned-2.8.8-100-other.ipa", "download.part", "book.mp3"]
             .map { folder.appendingPathComponent($0) } + [root.appendingPathComponent(old.lastPathComponent)]
         for url in keep + [old, current] { try Data([42]).write(to: url) }
         let transfer = IPAFileTransfer()

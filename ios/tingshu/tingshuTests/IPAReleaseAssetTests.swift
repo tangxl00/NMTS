@@ -3,10 +3,10 @@ import XCTest
 @testable import tingshu
 
 final class IPAReleaseAssetTests: XCTestCase {
-    private let file = "TingYou-unsigned-2.7.5-138.ipa"
-    private let base = "https://github.com/tangxl00/tingshu/releases"
-    private let api = "https://api.github.com/repos/tangxl00/tingshu/releases/tags/v2.7.5"
-    private let record = "https://raw.githubusercontent.com/tangxl00/tingshu/refs/heads/ipa-checksums/v2.7.5.json"
+    private let file = "NMTS-unsigned-2.7.5-138.ipa"
+    private let base = "https://github.com/tangxl00/NMTS/releases"
+    private let api = "https://api.github.com/repos/tangxl00/NMTS/releases/tags/v2.7.5"
+    private let record = "https://raw.githubusercontent.com/tangxl00/NMTS/refs/heads/ipa-checksums/v2.7.5.json"
     private let checksum = String(repeating: "0a", count: 32)
     private var url: URL { URL(string: "\(base)/download/v2.7.5/\(file)")! }
     private var expected: IPAReleaseAsset { .init(size: 3_784_560, sha256: checksum) }

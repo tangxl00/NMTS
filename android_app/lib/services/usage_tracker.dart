@@ -5,14 +5,16 @@ import 'package:dio/dio.dart';
 import '../core/app_meta.dart';
 import '../ios_style/source_registry.dart';
 import 'device_id.dart';
+import 'nmts_cloud.dart';
 
 /// 无需登录。只累加白名单内的音源、播放及网络失败分类，版本由 UA 提供。
 class UsageTracker {
-  UsageTracker({Dio? client}) : _client = client ?? Dio();
+  UsageTracker({Dio? client, String? endpoint})
+      : _client = client ?? Dio(),
+        _endpoint = endpoint ?? NmtsCloud.endpoint('v2/usage');
 
   static final UsageTracker instance = UsageTracker();
-  static const _endpoint =
-      'https://1519991450-0vywqjh2s7.ap-guangzhou.tencentscf.com/v2/usage';
+  final String? _endpoint;
   static const _sources = {
     ...SourceRegistry.searchSources,
     ...SourceRegistry.gatedSources,
@@ -138,6 +140,8 @@ class UsageTracker {
   }
 
   Future<void> flush() async {
+    final endpoint = _endpoint;
+    if (endpoint == null) { _discardCounters(); return; }
     final current = identity;
     if (current == null ||
         (_sourcePlays.isEmpty && _playFailures.isEmpty && _networkFailures == 0)) {
@@ -154,14 +158,14 @@ class UsageTracker {
     final token = trackRequest();
     try {
       await _client.post(
-        _endpoint,
+        endpoint,
         data: data,
         cancelToken: token,
         options: Options(
           headers: {
             'X-Private-Device-Id': current.id,
             if (current.alias != null) 'X-Private-Device-Alias': current.alias!,
-            'User-Agent': 'TingYou/${AppMeta.version}',
+            'User-Agent': 'NMTS/${AppMeta.version}',
           },
           followRedirects: false,
           connectTimeout: const Duration(seconds: 8),

@@ -29,7 +29,22 @@ class XimalayaRankBoard {
 }
 
 class XimalayaCatalog {
-  static const List<XimalayaCategoryGroup> groups = [
+  /// 连续两轮成功返回空列表的入口暂不展示，保留全量定义以便恢复。
+  /// GitHub Actions 53090506256 / 53091208663；网络错误不作为空分类依据。
+  static const hiddenEmptyCategoryIds = <int>{
+    48, 10, 23, 39, 18, 92, 1, 24, 16, 22, 7, 31, 44, 50, 17, 42, 21, 84,
+  };
+
+  static final List<XimalayaCategoryGroup> groups = List.unmodifiable([
+    for (final group in allGroups)
+      if (group.categories.any((category) => !hiddenEmptyCategoryIds.contains(category.id)))
+        XimalayaCategoryGroup(group.name, List.unmodifiable([
+          for (final category in group.categories)
+            if (!hiddenEmptyCategoryIds.contains(category.id)) category,
+        ])),
+  ]);
+
+  static const List<XimalayaCategoryGroup> allGroups = [
     XimalayaCategoryGroup('有声小说', [
       XimalayaCategory(3, '有声书', '📖', [XimalayaSubCategory('文学', '文学'), XimalayaSubCategory('生活', '生活'), XimalayaSubCategory('教材', '教材'), XimalayaSubCategory('经典', '经典'), XimalayaSubCategory('童书', '童书'), XimalayaSubCategory('励志', '成长'), XimalayaSubCategory('社科', '社科'), XimalayaSubCategory('商业', '商业')]),
     ]),
@@ -71,7 +86,7 @@ class XimalayaCatalog {
   ];
 
   static XimalayaCategory? find(int id) {
-    for (final g in groups) {
+    for (final g in allGroups) {
       for (final c in g.categories) {
         if (c.id == id) return c;
       }

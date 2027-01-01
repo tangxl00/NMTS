@@ -8,7 +8,7 @@ import os
 enum DiagLog {
     nonisolated(unsafe) private static var buffer: [(Date, String)] = []
     private static let lock = NSLock()
-    private static let logger = Logger(subsystem: "com.tingyou.app.ios", category: "diag")
+    private static let logger = Logger(subsystem: "com.tangxl00.nmts.ios", category: "diag")
 
     static func mark(_ sender: Any, _ message: String) {
         let tag = String(describing: type(of: sender))

@@ -1,0 +1,22 @@
+# Cloud runtime secrets and local authorization material
+.env
+.env.*
+!.env.example
+**/cookies.txt
+**/cookie.json
+**/*-credentials.json
+**/service-account*.json
+**/*.jks
+**/*.keystore
+**/*.p12
+**/*.p8
+**/key.properties
+
+# Generated output belongs on GitHub-hosted runners
+artifacts/
+build/
+dist/
+node_modules/
+__pycache__/
+*.pyc
+.DS_Store

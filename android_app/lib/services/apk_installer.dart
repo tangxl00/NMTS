@@ -35,7 +35,7 @@ class ApkInstaller {
 
   /// 正式发布产物仅含 arm64-v8a，预览包与不兼容设备不参与强制更新。
   static Future<bool> supportsOfficialRelease() async {
-    if (!isSupported || const bool.fromEnvironment('TINGSHU_PREVIEW')) return false;
+    if (!isSupported || const bool.fromEnvironment('NMTS_PREVIEW')) return false;
     return await _channel.invokeMethod<bool>('supportsOfficialRelease') ?? false;
   }
 
@@ -46,7 +46,7 @@ class ApkInstaller {
     required String expectedVersion,
     int? expectedSize,
     String? sha256,
-    String fileName = 'tingyou-update.apk',
+    String fileName = 'nmts-update.apk',
   }) async {
     if (urls.isEmpty || expectedVersion.isEmpty) {
       throw PlatformException(code: 'MISSING_URL', message: '安装包信息不完整');

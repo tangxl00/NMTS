@@ -478,7 +478,7 @@ class SourceRouter {
         // 分类 id 形如 "3" 或 "3|文学"（| 后为二级分类 metadataValue）。
         final parts = categoryId.split('|');
         final id = int.tryParse(parts.first) ?? 0;
-        if (id <= 0) return (items: const <AppAlbum>[], hasMore: false);
+        if (id <= 0) throw ApiException('云音源分类无效');
         return _ximalaya.categoryAlbums(
           id,
           metadataValue: parts.length > 1 ? parts[1] : null,
@@ -578,7 +578,7 @@ class SourceRouter {
       case SourceRegistry.lizhiRss:
         return ResolvedAudio(url: await _rss.playUrl(album, chapter));
       case SourceRegistry.ximalayaFm:
-        return _ximalaya.playUrl(chapter.chapterId);
+        return _ximalaya.playUrl(album.albumId, chapter.chapterId);
       case SourceRegistry.importSource:
         final uri = chapter.uri;
         if (uri == null || uri.isEmpty) throw ApiException('导入章节没有地址');

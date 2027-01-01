@@ -154,7 +154,7 @@ final class PlaybackRepository: Sendable {
             // 优先用调用方传入的 chapterId（= trackId）；未传时按 chapterIdx 回查章节。
             let trackId = try await XimalayaAdapter.trackId(
                 albumId: albumId, chapterIdx: chapterIdx, chapterId: chapterId)
-            return try await XimalayaAdapter.playUrl(chapterId: trackId)
+            return try await XimalayaAdapter.playUrl(albumId: albumId, chapterId: trackId)
         default:
             throw URLError(.unsupportedURL)
         }

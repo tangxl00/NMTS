@@ -57,16 +57,15 @@ final class Build245FeatureTests: XCTestCase {
         let ios = try Self.source("tingshu/UI/Launch/SplashView.swift")
         let android = try Self.source("../../android_app/lib/ios_style/splash_screen.dart")
         let art = try Self.source("../../android_app/lib/ios_style/zhaoxi_art.dart")
-        XCTAssertTrue(ios.contains("@State private var variant = LaunchScene.allCases.randomElement()"))
+        XCTAssertTrue(ios.contains("@State private var variant = Int.random(in: 0..<4)"))
         XCTAssertTrue(ios.contains("accessibilityIdentifier(\"splash_logo\")"))
         XCTAssertTrue(ios.contains("accessibilityReduceMotion"))
-        XCTAssertTrue(ios.contains("player.isMuted = true"))
+        XCTAssertFalse(ios.contains("AVPlayer"), "原生静默开屏不创建媒体播放器")
         XCTAssertTrue(android.contains("late final LaunchScene _variant"))
         XCTAssertTrue(android.contains("random.nextInt(LaunchScene.values.length)"))
         XCTAssertTrue(android.contains("MediaQuery.disableAnimationsOf"))
         XCTAssertTrue(art.contains("enum LaunchScene { dawn, night, ink, friend }"))
         for name in ["dawn", "night", "ink", "friend"] {
-            XCTAssertTrue(ios.contains("case \(name) = \"launch_\(name)\""))
             XCTAssertTrue(art.contains("case LaunchScene.\(name):"))
             for suffix in [".mp4", ".jpg", "_first.jpg"] {
                 let url = URL(fileURLWithPath: #filePath)
@@ -84,14 +83,14 @@ final class Build245FeatureTests: XCTestCase {
 
     func testVersionLanding245() throws {
         let yml = try Self.source("project.yml")
-        XCTAssertTrue(yml.contains("MARKETING_VERSION: 2.8.2"))
-        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 145"))
+        XCTAssertTrue(yml.contains("MARKETING_VERSION: 1.0.1"))
+        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 2"))
         let plist = try Self.source("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>2.8.2</string>"))
-        XCTAssertTrue(plist.contains("<string>145</string>"))
+        XCTAssertTrue(plist.contains("<string>1.0.1</string>"))
+        XCTAssertTrue(plist.contains("<string>2</string>"))
         let pubspec = try Self.source("../../android_app/pubspec.yaml")
-        XCTAssertTrue(pubspec.contains("version: 2.8.2+94"))
+        XCTAssertTrue(pubspec.contains("version: 1.0.1+2"))
         let meta = try Self.source("../../android_app/lib/core/app_meta.dart")
-        XCTAssertTrue(meta.contains("version = '2.8.2'"))
+        XCTAssertTrue(meta.contains("version = '1.0.1'"))
     }
 }

@@ -8,7 +8,7 @@ struct TingYouApp: App {
     init() {
         // v2.2.6：启动时读取一次授权码快照，决定唔语蜻蜓FM 是否显示（重启才生效）
         SourceRegistry.snapshotAuthAtLaunch()
-        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil && NSClassFromString("XCTest") == nil {
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil && NSClassFromString("XCTest") == nil && !NMTSCloud.isOfflineUITest {
             let version = UpdateInfo.currentVersion
             let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
             Task { await IPAFileTransfer.shared.cleanupInstalled(version: version, build: build) }

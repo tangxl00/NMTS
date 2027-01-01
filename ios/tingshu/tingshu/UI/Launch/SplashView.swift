@@ -1,128 +1,60 @@
-import AVFoundation
 import SwiftUI
-import UIKit
 
-/// 与 Android 保持相同的四个场景。每次冷启动只选一次，预热更新不会切换场景。
-enum LaunchScene: String, CaseIterable {
-    case dawn = "launch_dawn"       // 朝晖入卷
-    case night = "launch_night"     // 星海听潮
-    case ink = "launch_ink"         // 水墨行舟
-    case friend = "launch_friend"   // 小书戴耳机
-
-    func url(_ ext: String) -> URL? {
-        Bundle.main.url(forResource: rawValue, withExtension: ext)
-    }
-}
-
+/// NMTS 独立启动画面。使用暂定角色标识并保持静默。
 struct SplashView: View {
     let onDone: () -> Void
     @Binding var isReady: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var variant = LaunchScene.allCases.randomElement() ?? .dawn
-
-    private static let minTicks = 16
+    @State private var variant = Int.random(in: 0..<4)
+    @State private var appeared = false
     private static let totalTicks = 60
+    private static let minTicks = 16
 
     var body: some View {
         ZStack {
-            SilentLaunchArt(scene: variant, reduced: reduceMotion)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("牛马听书")
-                .accessibilityIdentifier("splash_logo")
+            LinearGradient(colors: [Color(red: 1.0, green: 0.98, blue: 0.92),
+                                    Color(red: 0.96, green: 0.89, blue: 0.71)],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
+            VStack(spacing: 24) {
+                Image("NMTSMark")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 164, height: 164)
+                    .clipShape(RoundedRectangle(cornerRadius: 36, style: .continuous))
+                    .shadow(color: .brown.opacity(0.12), radius: 20, y: 10)
+                    .rotationEffect(.degrees(reduceMotion ? 0 : appeared ? 3 : -3))
+                    .scaleEffect(reduceMotion ? 1 : appeared ? 1.04 : 0.94)
+                    .animation(reduceMotion ? nil : .easeInOut(duration: 1.2).repeatForever(autoreverses: true), value: appeared)
+                Text("NMTS")
+                    .font(.system(size: 34, weight: .semibold, design: .rounded))
+                    .tracking(6)
+                    .foregroundStyle(Color(red: 0.29, green: 0.22, blue: 0.18))
+                Text("牛马听书")
+                    .font(.title3.weight(.medium))
+                    .foregroundStyle(Color(red: 0.29, green: 0.22, blue: 0.18))
+                Text(["忙完了，听一会儿", "让故事陪你慢下来", "听见每一页", "今天的故事，接着听"][variant])
+                    .font(.subheadline)
+                    .foregroundStyle(Color(red: 0.45, green: 0.40, blue: 0.33))
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("牛马听书 NMTS")
+            .accessibilityIdentifier("splash_logo")
         }
         .ignoresSafeArea()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("splash_step")
+        .onAppear { appeared = true }
         .task {
-            // 不等待首帧或视频结束。预热就绪即可提前进入，最迟 3 秒。
             let clock = ContinuousClock()
             let start = clock.now
             for tick in 1...Self.totalTicks {
                 do {
                     try await clock.sleep(until: start.advanced(by: .nanoseconds(tick * 50_000_000)))
-                } catch {
-                    return
-                }
+                } catch { return }
                 if Task.isCancelled { return }
                 if tick >= Self.minTicks, isReady { break }
             }
             await MainActor.run { onDone() }
         }
-    }
-}
-
-/// 本地短片仅有画面轨道，不配置或切换听书的音频会话。
-private struct SilentLaunchArt: UIViewRepresentable {
-    let scene: LaunchScene
-    let reduced: Bool
-
-    func makeUIView(context: Context) -> LaunchArtworkView {
-        LaunchArtworkView(frame: .zero)
-    }
-
-    func updateUIView(_ view: LaunchArtworkView, context: Context) {
-        view.show(scene, reduced: reduced)
-    }
-
-    static func dismantleUIView(_ view: LaunchArtworkView, coordinator: ()) {
-        view.stop()
-    }
-}
-
-private final class LaunchArtworkView: UIView {
-    private let poster = UIImageView()
-    private let movie = AVPlayerLayer()
-    private var current: LaunchScene?
-    private var isStatic = false
-
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        clipsToBounds = true
-        poster.contentMode = .scaleAspectFill
-        poster.clipsToBounds = true
-        addSubview(poster)
-        movie.videoGravity = .resizeAspectFill
-        poster.layer.addSublayer(movie)
-    }
-
-    required init?(coder: NSCoder) { nil }
-
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        // 横屏时限制裁切，保留竖排书名、插画和耳机。
-        let width = min(bounds.width, bounds.height * 0.84)
-        poster.frame = CGRect(x: (bounds.width - width) / 2, y: 0,
-                              width: width, height: bounds.height)
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        movie.frame = poster.bounds
-        CATransaction.commit()
-    }
-
-    func show(_ scene: LaunchScene, reduced: Bool) {
-        guard scene != current || reduced != isStatic else { return }
-        stop()
-        current = scene
-        isStatic = reduced
-        backgroundColor = scene == .night ? UIColor(red: 0.03, green: 0.09, blue: 0.20, alpha: 1)
-            : UIColor(red: 0.97, green: 0.94, blue: 0.87, alpha: 1)
-        let still = scene.url("jpg").flatMap { UIImage(contentsOfFile: $0.path) }
-        guard !reduced, let url = scene.url("mp4") else {
-            poster.image = still
-            return
-        }
-        poster.image = Bundle.main.url(forResource: scene.rawValue + "_first", withExtension: "jpg")
-            .flatMap { UIImage(contentsOfFile: $0.path) } ?? still
-        let player = AVPlayer(url: url)
-        player.isMuted = true
-        player.actionAtItemEnd = .pause
-        player.preventsDisplaySleepDuringVideoPlayback = false
-        movie.player = player
-        player.playImmediately(atRate: 1)
-    }
-
-    func stop() {
-        movie.player?.pause()
-        movie.player = nil
     }
 }

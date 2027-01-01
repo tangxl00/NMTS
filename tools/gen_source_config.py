@@ -14,7 +14,7 @@
   换域只改云函数一份 JSON + 重新生成本地基线，双端端点不漂移。
 - CI 守卫：生成后 git diff 应为空（生成物与源一致），杜绝手改生成物。
 
-用法： python tools/gen_source_config.py [--repo-root PATH]
+用法：在 GitHub Actions 中运行 python tools/gen_source_config.py [--repo-root PATH]
 """
 import json
 import os
@@ -278,6 +278,8 @@ class SourceConfigStore {
 
 
 def main():
+    if os.environ.get('GITHUB_ACTIONS') != 'true' or os.environ.get('RUNNER_ENVIRONMENT') != 'github-hosted':
+        raise SystemExit('Source generation is restricted to GitHub hosted Actions runners.')
     root = DEFAULT_ROOT
     if "--repo-root" in sys.argv:
         root = sys.argv[sys.argv.index("--repo-root") + 1]

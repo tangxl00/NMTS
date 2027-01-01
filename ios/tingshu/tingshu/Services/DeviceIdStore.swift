@@ -13,7 +13,7 @@ private struct StatisticsKeychain: StatisticsKeychainStorage {
     private func query(_ account: String) -> [String: Any] {
         [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: (Bundle.main.bundleIdentifier ?? "com.tingyou.app.ios") + ".statistics",
+            kSecAttrService as String: (Bundle.main.bundleIdentifier ?? "com.tangxl00.nmts.ios") + ".statistics",
             kSecAttrAccount as String: account,
             kSecAttrSynchronizable as String: false
         ]

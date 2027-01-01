@@ -14,7 +14,7 @@ final class Build260FeatureTests: XCTestCase {
 
     func testXimalayaFmIsFirstInDiscoverAndSourceManage() throws {
         XCTAssertEqual(SourceRegistry.discoverSources.first, SourceRegistry.XIMALAYA_FM,
-                       "v2.8.3（牛马听书）：发现页音源下拉仅喜马拉雅FM")
+                       "v2.8.3（NMTS）：发现页音源下拉仅喜马拉雅FM")
         XCTAssertEqual(DiscoverCatalog.sourceOptions.first?.id, SourceRegistry.XIMALAYA_FM,
                        "发现页胶囊清单仅喜马拉雅FM")
 

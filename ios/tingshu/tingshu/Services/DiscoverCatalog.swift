@@ -20,7 +20,7 @@ struct DiscoverGroup: Sendable, Identifiable, Equatable {
 
 enum DiscoverCatalog {
     /// 发现页可选音源（含不支持源——UI 如实标注，不硬造数据）
-    /// v2.8.3（牛马听书）：仅保留喜马拉雅FM。
+    /// v2.8.3（NMTS）：仅保留喜马拉雅FM。
     static let sourceOptions: [(id: String, name: String)] = [
         (SourceRegistry.XIMALAYA_FM, "喜马拉雅FM"),
     ]

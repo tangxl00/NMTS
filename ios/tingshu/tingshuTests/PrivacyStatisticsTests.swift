@@ -54,9 +54,10 @@ final class PrivacyStatisticsTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: name) }
         let vault = Vault()
         let identity = DeviceIdStore(defaults: defaults, keychain: vault)
-        let url = try XCTUnwrap(URL(string: AppUpdate.policyURL))
+        let base = try XCTUnwrap(URL(string: "https://cloud.nmts.example"))
+        let url = base.appendingPathComponent("latest")
         func header(_ target: URL) -> String? {
-            AppUpdate.updateRequest(for: target, identity: identity).value(forHTTPHeaderField: "X-Private-Device-Id")
+            AppUpdate.updateRequest(for: target, identity: identity, cloudBaseURL: base).value(forHTTPHeaderField: "X-Private-Device-Id")
         }
         vault.unavailable = true
         XCTAssertNil(header(url))

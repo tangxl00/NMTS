@@ -13,7 +13,7 @@
   python3 tools/ci_flaky_dashboard.py --logs-dir ./logs --out flaky.md
 
   # 拉远端最近 N 次 iOS workflow 的 test job 日志（需 GITHUB_TOKEN）
-  GITHUB_TOKEN=xxx python3 tools/ci_flaky_dashboard.py --repo tangxl00/tingshu --runs 20
+  GITHUB_TOKEN=xxx python3 tools/ci_flaky_dashboard.py --repo tangxl00/NMTS --runs 20
 
 输出：按失败率降序的 Markdown 表格，字段：用例 / 通过 / 失败 / 跳过 / 失败率 / 建议。
 失败率 > 5% 标记「优先治理」，> 0% 标记「观察」，0% 标记「稳定」。

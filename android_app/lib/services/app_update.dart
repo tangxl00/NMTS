@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import '../core/app_meta.dart';
 import 'apk_installer.dart';
 import 'device_id.dart';
+import 'nmts_cloud.dart';
 import 'release_apk.dart';
 import 'required_update.dart';
 import 'source_config.dart';
@@ -112,19 +113,18 @@ class AppUpdate {
 
   /// GitHub 仓库（检查更新数据源）
   static const String githubOwner = 'tangxl00';
-  static const String githubRepo = 'tingshu';
+  static const String githubRepo = 'NMTS';
 
   static bool get configured => githubOwner.isNotEmpty && githubRepo.isNotEmpty;
 
   /// 只有 GitHub 及其 API 镜像提供普通更新信息。备用下载域名不参与版本查询。
   static const List<String> apiUrls = <String>[
-    'https://api.github.com/repos/tangxl00/tingshu/releases/latest',
-    'https://gh-proxy.com/https://api.github.com/repos/tangxl00/tingshu/releases/latest',
+    'https://api.github.com/repos/tangxl00/NMTS/releases/latest',
+    'https://gh-proxy.com/https://api.github.com/repos/tangxl00/NMTS/releases/latest',
   ];
 
-  static const _proxyHost = '1519991450-0vywqjh2s7.ap-guangzhou.tencentscf.com';
-
-  static const _ownLatest = 'https://$_proxyHost/latest';
+  static String get _ownLatest =>
+      NmtsCloud.endpoint('latest') ?? 'https://nmts.invalid/latest';
 
   // 强制门槛只从自有 HTTPS 接口读取，普通更新独立比较 GitHub 发布记录。
   static final policy = UpdatePolicyController(
@@ -133,6 +133,9 @@ class AppUpdate {
   );
 
   static Future<ReleaseResponse> _request(String apiUrl, bool sendStatistics) async {
+    if (apiUrl == _ownLatest && NmtsCloud.endpoint('latest') == null) {
+      throw StateError('尚未配置 NMTS 云端服务');
+    }
     final tracker = UsageTracker.instance;
     if (sendStatistics) await tracker.initialize();
     final identity = sendStatistics ? tracker.identity : null;
@@ -146,7 +149,7 @@ class AppUpdate {
         options: Options(
           headers: {
             'Accept': 'application/vnd.github+json',
-            'User-Agent': 'TingYou/${AppMeta.version}',
+            'User-Agent': 'NMTS/${AppMeta.version}',
             ...stats,
           },
           followRedirects: !own && apiUrl != _githubLatest,
@@ -181,8 +184,10 @@ class AppUpdate {
     }
   }
 
-  static Map<String, String> statisticsHeaders(String url, DeviceId? identity) {
-    if (identity == null || !identity.enabled || url != _ownLatest) {
+  static Map<String, String> statisticsHeaders(String url, DeviceId? identity,
+      {String? cloudEndpoint}) {
+    final endpoint = cloudEndpoint ?? NmtsCloud.endpoint('latest');
+    if (endpoint == null || identity == null || !identity.enabled || url != endpoint) {
       return const {};
     }
     return {
@@ -195,7 +200,7 @@ class AppUpdate {
   static String _updateSourceCode(String url) {
     if (url.contains('gh-proxy.com')) return 'proxy';
     if (url.contains('api.github.com')) return 'github';
-    if (url.contains('1519991450-0vywqjh2s7')) return 'cloud';
+    if (url == _ownLatest) return 'cloud';
     return 'other';
   }
 

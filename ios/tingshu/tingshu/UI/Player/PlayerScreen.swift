@@ -312,6 +312,6 @@ struct PlayerScreen: View {
     /// build 21 · 反馈 1：ShareLink 的分享文案。
     private var shareText: String {
         let title = pm?.currentAlbumTitle ?? ""
-        return title.isEmpty ? "推荐使用牛马听书" : "我在牛马听书听《\(title)》，推荐给你"
+        return title.isEmpty ? "推荐使用NMTS" : "我在NMTS听《\(title)》，推荐给你"
     }
 }

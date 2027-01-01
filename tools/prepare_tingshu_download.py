@@ -1,5 +1,6 @@
 """Verify the two GitHub release packages and render the static download page."""
 import base64
+import os
 import re
 from hashlib import sha256
 from pathlib import Path
@@ -7,8 +8,8 @@ from string import Template
 
 
 TOOLS = Path(__file__).resolve().parent
-RELEASES = 'https://github.com/tangxl00/tingshu/releases'
-APK = 'tingyou-android-release.apk'
+RELEASES = 'https://github.com/tangxl00/NMTS/releases'
+APK = 'nmts-android-release.apk'
 
 
 def _verified(asset, tag, packages):
@@ -29,14 +30,16 @@ def _verified(asset, tag, packages):
 
 def prepare(release: dict, packages: Path, dest: Path) -> str:
     """Create five files in an empty staging directory from releases/latest."""
+    if os.environ.get('GITHUB_ACTIONS') != 'true' or os.environ.get('RUNNER_ENVIRONMENT') != 'github-hosted':
+        raise RuntimeError('Release packages may only be processed on GitHub-hosted Actions runners.')
     tag = release.get('tag_name')
     if (not isinstance(tag, str) or not re.fullmatch(r'v[0-9]+\.[0-9]+\.[0-9]+', tag) or
             release.get('html_url') != f'{RELEASES}/tag/{tag}' or
             release.get('draft') is not False or release.get('prerelease') is not False or
             not release.get('published_at')):
-        raise ValueError('只支持 tangxl00/tingshu 已发布的 vX.Y.Z 正式版')
+        raise ValueError('只支持 tangxl00/NMTS 已发布的 vX.Y.Z 正式版')
     version = tag[1:]
-    ipa_name = re.compile(rf'TingYou-unsigned-{re.escape(version)}-([1-9][0-9]*)\.ipa')
+    ipa_name = re.compile(rf'NMTS-unsigned-{re.escape(version)}-([1-9][0-9]*)\.ipa')
     assets = release['assets']
     apks = [a for a in assets if a['name'] == APK]
     ipas = [a for a in assets if ipa_name.fullmatch(a['name'])]

@@ -286,6 +286,24 @@ void main() {
     expect(ChapterRanges.label(167, 3), '151-167');
   });
 
+  test('冷启动音源白名单跳过旧收藏，只更新当前云端音源且不缓存音频', () async {
+    await store.addFavorite(a);
+    await store.addFavorite(const AppAlbum(
+      source: SourceRegistry.ximalayaFm, albumId: 42, title: '云端收藏',
+      chapterCount: 1,
+    ));
+    router.directory = const [
+      AppChapter(index: 0, chapterId: 1, title: '第一章'),
+      AppChapter(index: 1, chapterId: 2, title: '第二章'),
+    ];
+    var downloads = 0;
+    await ShelfUpdates(store, router, download: (_, _) async { downloads++; })
+        .run(sources: SourceRegistry.searchSources.toSet());
+    expect(router.requests, [42]);
+    expect(store.number('total_ximalaya_fm:42'), 2);
+    expect(downloads, 0);
+  });
+
   test('启动追更忽略旧开关，按书限五章、跳过付费和导入，不阻塞其余音源', () async {
     await store.addFavorite(a);
     await store.addFavorite(b);
