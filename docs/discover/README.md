@@ -1,15 +1,15 @@
 # NMTS 发现页实际组件预览
 
-Source commit: 2e372562357ecc477f063267513631d09fb8966b
+Source commit: 368c1d269a0d0eb31a86d2f45ed41773056d16e4
 
 由实际 Flutter DiscoverScreen 在 GitHub 托管 runner 渲染；非真机截图。
-展示 4 个分组、10 个主分类、80 个子分类入口，隐藏 18 个复核为空的主分类。
-使用当前布局与主题；仅为 CI 加载中文字体。全部图像仅保留在 GitHub。
+顶部五个横向菜单：有声书、相声评书、儿童、历史、广播剧；下拉选择三级分类，书籍三列宫格。
+使用实际页面组件与 CI 模拟目录元数据，非真实推荐书籍，不包含音频或个人书架数据。全部图像仅保留在 GitHub。
 
-| 浅色首屏 | 浅色下部 |
+| 浅色首屏 | 浅色下拉菜单 |
 | --- | --- |
 | ![](discover-light-top.png) | ![](discover-light-bottom.png) |
 
-| 深色首屏 | 深色下部 |
+| 深色首屏 | 深色下拉菜单 |
 | --- | --- |
 | ![](discover-dark-top.png) | ![](discover-dark-bottom.png) |
