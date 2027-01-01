@@ -1,5 +1,8 @@
 name: Observe normal NMTS provider metadata
 on:
+  push:
+    branches: ['setup/nmts-provider-observe']
+    paths: ['.github/workflows/nmts-provider-observe.yml']
   workflow_dispatch:
 permissions:
   contents: read
