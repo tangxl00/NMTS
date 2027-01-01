@@ -1,0 +1,50 @@
+name: Observe normal NMTS provider metadata
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  metadata:
+    if: github.repository == 'tangxl00/NMTS'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      BASE_URL: ${{ vars.NMTS_CLOUD_BASE_URL }}
+      SOURCE_SHA: ${{ vars.NMTS_DEPLOYED_SHA }}
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Read normal metadata without fetching media
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { appendFile } from 'node:fs/promises';
+          assert.equal(process.env.RUNNER_ENVIRONMENT, 'github-hosted');
+          const base = process.env.BASE_URL.replace(/\/?$/, '/');
+          const observations = [];
+          async function get(path, label) {
+            const response = await fetch(base + path, { redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(28000) });
+            const data = await response.json();
+            const row = { operation: label, status: response.status, keys: Object.keys(data),
+              count: Array.isArray(data.items) ? data.items.length : Array.isArray(data.boards) ? data.boards.length : undefined };
+            observations.push(row);
+            console.log(JSON.stringify(row));
+            return { response, data };
+          }
+          const health = await get('health', 'health');
+          assert.equal(health.data.source, process.env.SOURCE_SHA);
+          const browse = await get('audio/v1/browse?category=3', 'browse');
+          const search = await get('audio/v1/search?q=' + encodeURIComponent('历史'), 'search');
+          const ranks = await get('audio/v1/ranks', 'ranks');
+          const album = browse.data.items?.find(item => Number.isSafeInteger(item.albumId))?.albumId;
+          if (album) {
+            await get('audio/v1/album?albumId=' + album, 'album');
+            await get('audio/v1/chapters?albumId=' + album, 'chapters');
+          }
+          await appendFile(process.env.GITHUB_STEP_SUMMARY, 'Application source: `' + process.env.SOURCE_SHA + '`\n\n' +
+            observations.map(row => row.operation + ': HTTP ' + row.status + (row.count === undefined ? '' : ', count=' + row.count)).join('\n') +
+            '\n\nMetadata only. No play route or media download.\n');
+          assert.ok(album, 'No album available to check detail and chapter metadata');
+          assert.ok(observations.every(row => row.status === 200), 'A normal metadata operation failed');
+          JS
