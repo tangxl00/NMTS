@@ -1,0 +1,74 @@
+name: Transfer verified NMTS package directly to CloudBase
+on:
+  push:
+    branches: ['setup/nmts-cloud-upload']
+    paths: ['.github/workflows/nmts-cloud-upload.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  transfer:
+    if: github.repository == 'tangxl00/NMTS'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SOURCE_SHA: ${{ vars.NMTS_UPLOAD_SOURCE_SHA }}
+      SOURCE_RUN_ID: ${{ vars.NMTS_UPLOAD_RUN_ID }}
+    steps:
+      - name: Verify package run provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_RUN_ID" =~ ^[0-9]+$ ]]
+          [[ "$SOURCE_SHA" =~ ^[a-f0-9]{40}$ ]]
+          run_sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID" --jq .head_sha)
+          result=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID" --jq .conclusion)
+          workflow=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID" --jq .path)
+          test "$run_sha" = "$SOURCE_SHA"
+          test "$result" = success
+          test "$workflow" = .github/workflows/nmts-cloud.yml
+      - uses: actions/download-artifact@v4
+        with:
+          name: nmts-cloud-${{ vars.NMTS_UPLOAD_SOURCE_SHA }}
+          path: ${{ runner.temp }}/nmts-cloud-upload
+          github-token: ${{ github.token }}
+          run-id: ${{ vars.NMTS_UPLOAD_RUN_ID }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Upload verified source package to one-time cloud destination
+        env:
+          UPLOAD_REQUEST: ${{ secrets.NMTS_CLOUD_UPLOAD_REQUEST }}
+        run: |
+          python - <<'PY'
+          import hashlib, json, os, urllib.error, urllib.parse, urllib.request
+          from pathlib import Path
+          if os.environ.get('RUNNER_ENVIRONMENT') != 'github-hosted':
+              raise SystemExit('GitHub hosted runner required')
+          root = Path(os.environ['RUNNER_TEMP']) / 'nmts-cloud-upload'
+          package = (root / 'service.zip').read_bytes()
+          expected = (root / 'SHA256SUMS.txt').read_text().split()
+          if len(expected) != 2 or expected[1] != 'service.zip' or hashlib.sha256(package).hexdigest() != expected[0]:
+              raise SystemExit('Package checksum mismatch')
+          request = json.loads(os.environ['UPLOAD_REQUEST'])
+          destination = urllib.parse.urlparse(request['url'])
+          if destination.scheme != 'https' or destination.username or destination.password or not destination.hostname.endswith('.myqcloud.com'):
+              raise SystemExit('Unexpected cloud upload destination')
+          headers = dict(request.get('headers', {}))
+          headers.setdefault('Content-Type', 'application/zip')
+          try:
+              with urllib.request.urlopen(urllib.request.Request(request['url'], data=package, headers=headers, method='PUT'), timeout=180) as result:
+                  if result.status not in (200, 201, 204):
+                      raise SystemExit('Unexpected cloud upload status')
+          except urllib.error.HTTPError as error:
+              raise SystemExit('Cloud upload HTTP status: ' + str(error.code))
+          except Exception as error:
+              raise SystemExit('Cloud upload failed: ' + type(error).__name__)
+          print('Verified NMTS package uploaded directly from GitHub to CloudBase.')
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
+              summary.write('Application source: ' + os.environ['SOURCE_SHA'] + '\n')
+              summary.write('Package SHA-256: ' + expected[0] + '\n')
+              summary.write('Package transfer stayed on GitHub and CloudBase; no provider credentials were used.\n')
+          PY
