@@ -6,17 +6,25 @@ on:
     paths:
       - 'tingyou-update-proxy/**'
       - '.github/workflows/nmts-cloud.yml'
+      - 'tools/diagnose_nmts_provider.mjs'
+      - 'tools/test_nmts_provider_diagnostics.cjs'
   pull_request:
     branches: [main]
     paths:
       - 'tingyou-update-proxy/**'
       - '.github/workflows/nmts-cloud.yml'
+      - 'tools/diagnose_nmts_provider.mjs'
+      - 'tools/test_nmts_provider_diagnostics.cjs'
   workflow_dispatch:
     inputs:
       diagnose_book:
         description: 'Optional exact book title for read-only anonymous provider JSON diagnostics (no media)'
         type: string
         default: ''
+      diagnose_categories:
+        description: 'Compare bounded anonymous JSON samples from the five discovery categories (no media)'
+        type: boolean
+        default: false
       upload_function_package:
         description: 'Upload this verified package to a short-lived pre-authorized function staging object'
         type: boolean
@@ -28,9 +36,9 @@ permissions:
 
 jobs:
   provider_metadata:
-    if: github.repository == 'tangxl00/NMTS' && github.event_name == 'workflow_dispatch' && inputs.diagnose_book != ''
+    if: github.repository == 'tangxl00/NMTS' && github.event_name == 'workflow_dispatch' && (inputs.diagnose_book != '' || inputs.diagnose_categories)
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
         with:
@@ -41,6 +49,7 @@ jobs:
       - name: Inspect ordinary provider JSON without requesting media
         env:
           NMTS_DIAGNOSE_BOOK: ${{ inputs.diagnose_book }}
+          NMTS_DIAGNOSE_CATEGORIES: ${{ inputs.diagnose_categories && '1' || '0' }}
         run: node tools/diagnose_nmts_provider.mjs
   contracts:
     if: github.repository == 'tangxl00/NMTS'
@@ -58,6 +67,10 @@ jobs:
           node-version: '24'
       - name: Install cloud dependencies on GitHub runner
         run: npm install --ignore-scripts
+      - name: Check provider diagnostic script syntax on GitHub runner
+        run: node --check ../tools/diagnose_nmts_provider.mjs
+      - name: Check bounded provider diagnostics with fixture transports
+        run: node --test ../tools/test_nmts_provider_diagnostics.cjs
       - name: Check mocked cloud contracts
         run: node --test test/*.cjs sources.test.js
       - name: Check category catalog parity
