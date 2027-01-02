@@ -2,12 +2,16 @@ name: NMTS account deployment verification
 
 on:
   workflow_dispatch:
+  push:
+    branches: ['nmts/sxyd-account-login']
+    paths: ['.github/workflows/nmts-account-deployment.yml']
 
 permissions:
   contents: read
 
 jobs:
   deployment:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:

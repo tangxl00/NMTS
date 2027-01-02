@@ -35,9 +35,10 @@ Android 和 iOS 均从「我的 → 账户」进入。注册需要用户名、�
 
 所有依赖安装、契约测试、Flutter 测试与分析、Xcode 测试、构建、打包和运行验证均只在 GitHub Actions 的 GitHub 托管 runner 上执行。不得在本地运行或下载产物。
 
-- `NMTS accounts` 验证账户服务契约、Cookie、角色、邀请码、会话和本次变更范围，并在 GitHub 打包函数。
+- `NMTS account contracts` 验证账户服务契约、Cookie、角色、邀请码、会话和本次变更范围，并在 GitHub 打包函数。
 - 原有 `NMTS Android` 与 `NMTS iOS` 工作流验证新增客户端代码并保存 APK、IPA 和检测报告。
 - 包上传仅从 GitHub runner 使用短期 `NMTS_ACCOUNT_UPLOAD_URL` 和 `NMTS_ACCOUNT_UPLOAD_HEADERS` Secrets 直接 PUT 到 CloudBase。上传凭据过期后重新签发，完成后删除这两个临时 Secrets。不能把部署包下载到开发机器再上传。
+- 临时 COS 上传主机无法从 GitHub runner 访问时，使用 `NMTS compact account deployment`：在 GitHub runner 使用固定版本 esbuild 打包 SDK，ZIP 小于 1.5 MB 后通过 Manager SDK `deployMode=zip` / `Code.ZipFile` 管理 API 直接创建独立函数。运行时依赖仍在 GitHub 构建，不启用云端安装。此工作流仅手动部署，使用短期管理凭证和初始化摘要，完成后删除临时 Secrets。
 - 云端 `NMTS_ACCOUNT_DEPLOY_SHA` 必须记录实际部署提交；`GET /nmts/accounts/health` 仅公开固定服务标识和该 SHA。线上验证也由 GitHub runner 完成。
 
 验证结论以相同提交 SHA 的 Actions 运行结果为准。源码、后端部署和安装包是不同状态，未执行或尚未部署时必须明确说明。

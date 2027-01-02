@@ -1,0 +1,44 @@
+name: NMTS compact account deployment
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['nmts/sxyd-account-login']
+    paths: ['tools/deploy_nmts_account.cjs', 'tools/account-deploy/package.json', '.github/workflows/nmts-account-direct-deploy.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'tangxl00/NMTS'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      NMTS_ACCOUNT_CI_ENV_ID: ${{ secrets.NMTS_ACCOUNT_CI_ENV_ID }}
+      NMTS_ACCOUNT_CI_SECRET_ID: ${{ secrets.NMTS_ACCOUNT_CI_SECRET_ID }}
+      NMTS_ACCOUNT_CI_SECRET_KEY: ${{ secrets.NMTS_ACCOUNT_CI_SECRET_KEY }}
+      NMTS_ACCOUNT_CI_SESSION_TOKEN: ${{ secrets.NMTS_ACCOUNT_CI_SESSION_TOKEN }}
+      NMTS_ACCOUNT_SETUP_HASH: ${{ secrets.NMTS_ACCOUNT_SETUP_HASH }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Test source account contracts
+        run: node --test tools/test_nmts_accounts.cjs
+      - name: Install fixed runtime and deployment tools on GitHub runner
+        run: |
+          npm install --prefix cloudfunctions/nmts-auth --omit=dev --ignore-scripts --no-audit --no-fund
+          npm install --prefix tools/account-deploy --omit=dev --no-audit --no-fund
+      - name: Bundle and deploy through the direct management API
+        run: node tools/deploy_nmts_account.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nmts-compact-function-${{ github.sha }}
+          path: ${{ runner.temp }}/nmts-account-direct/function.zip
+          if-no-files-found: warn
+          retention-days: 14
