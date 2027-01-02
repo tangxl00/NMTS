@@ -11,8 +11,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.tangxl00.nmts.ios
-        MARKETING_VERSION: 1.0.2
-        CURRENT_PROJECT_VERSION: 3
+        MARKETING_VERSION: 1.0.3
+        CURRENT_PROJECT_VERSION: 4
         NMTS_CLOUD_BASE_URL: ""
         INFOPLIST_FILE: tingshu/Info.plist
         SWIFT_VERSION: "5.0"
@@ -33,8 +33,8 @@ targets:
       path: tingshu/Info.plist
       properties:
         CFBundleDisplayName: 牛马听书
-        CFBundleShortVersionString: "1.0.2"
-        CFBundleVersion: "3"
+        CFBundleShortVersionString: "1.0.3"
+        CFBundleVersion: "4"
         NMTSCloudBaseURL: "$(NMTS_CLOUD_BASE_URL)"
         CFBundleIconName: AppIcon
         # v2.6.1：备选图标只由 build settings 的

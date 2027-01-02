@@ -35,6 +35,14 @@ struct TingYouApp: App {
                 .preferredColorScheme(
                     ThemeStore.colorScheme(for: container.themeStore.themeMode)
                 )
+                .alert("书架数据已保留", isPresented: Binding(
+                    get: { container.storageWarning != nil },
+                    set: { if !$0 { container.storageWarning = nil } }
+                )) {
+                    Button("知道了") { container.storageWarning = nil }
+                } message: {
+                    Text(container.storageWarning ?? "")
+                }
         }
         .modelContainer(container.modelContainer)
     }

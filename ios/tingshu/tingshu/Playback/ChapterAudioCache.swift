@@ -43,8 +43,7 @@ final class ChapterAudioCache {
     }
 
     private var rootDirectory: URL {
-        let base = fileManager.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-        let dir = base.appendingPathComponent("ChapterAudioPrefetch", isDirectory: true)
+        let dir = NMTSStorage.cacheDirectory("ChapterAudioPrefetch")
         if !fileManager.fileExists(atPath: dir.path) {
             try? fileManager.createDirectory(at: dir, withIntermediateDirectories: true)
         }

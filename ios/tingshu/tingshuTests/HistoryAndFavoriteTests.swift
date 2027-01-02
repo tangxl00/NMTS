@@ -163,8 +163,8 @@ final class HistoryAndFavoriteTests: XCTestCase {
         ],"books":[]}
         """#.utf8)
         let archive = try JSONDecoder().decode(LibraryArchive.self, from: data)
-        try archive.merge(ctx)
-        try archive.merge(ctx)
+        try archive.merge(ctx, allowLegacy: true)
+        try archive.merge(ctx, allowLegacy: true)
         XCTAssertEqual(try ctx.fetch(FetchDescriptor<FavoriteModel>()).map(\.src), ["xm_rss"])
         XCTAssertEqual(try ctx.fetchCount(FetchDescriptor<HistoryModel>()), 0)
         XCTAssertEqual(try LibraryArchive.snapshot(ctx).favorites.map(\.source), ["xm_rss"])
@@ -177,7 +177,7 @@ final class HistoryAndFavoriteTests: XCTestCase {
         {"version":1,"favorites":[],"histories":[{"source":"bili","albumId":42,"albumTitle":"书","chapterIdx":1,"chapterTitle":"序","positionMs":456,"durationMs":100000,"updatedAt":1000}],"books":[]}
         """#.utf8)
         let archive = try JSONDecoder().decode(LibraryArchive.self, from: legacy)
-        try archive.merge(ctx)
+        try archive.merge(ctx, allowLegacy: true)
         let visible = FetchDescriptor<HistoryModel>(predicate: HistoryModel.visibleHistory)
         let row = try XCTUnwrap(try ctx.fetch(visible).first)
         row.hiddenFromHistory = true
@@ -189,7 +189,7 @@ final class HistoryAndFavoriteTests: XCTestCase {
         row.hiddenFromHistory = false
         try ctx.save()
         try progress.merge(ctx)
-        try archive.merge(ctx)
+        try archive.merge(ctx, allowLegacy: true)
         XCTAssertEqual(try ctx.fetchCount(visible), 0)
         XCTAssertEqual(row.positionMs, 456)
         ctx.delete(row)

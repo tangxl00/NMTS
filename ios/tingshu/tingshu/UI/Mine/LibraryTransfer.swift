@@ -43,6 +43,23 @@ struct LibraryArchive: Codable {
     let favorites: [Favorite]
     let histories: [History]
     let books: [Book]
+    var application: String? = NMTSStorage.application
+
+    enum OriginError: LocalizedError {
+        case missingApplication, differentApplication
+        var errorDescription: String? {
+            switch self {
+            case .missingApplication: return "此备份没有牛马听书标识，请通过手动导入确认来源。"
+            case .differentApplication: return "此备份属于其他应用，未导入或覆盖任何数据。"
+            }
+        }
+    }
+
+    func validateOrigin(allowLegacy: Bool = false) throws {
+        if application == NMTSStorage.application { return }
+        if application == nil, allowLegacy { return }
+        throw application == nil ? OriginError.missingApplication : OriginError.differentApplication
+    }
 
     @MainActor static func snapshot(_ context: ModelContext) throws -> Self {
         let favorites = try context.fetch(FetchDescriptor<FavoriteModel>()).filter { $0.src != "import" && !Self.retired($0.src) }.map {
@@ -62,7 +79,8 @@ struct LibraryArchive: Codable {
         return Self(version: 1, favorites: favorites, histories: histories, books: books)
     }
 
-    @MainActor func merge(_ context: ModelContext) throws {
+    @MainActor func merge(_ context: ModelContext, allowLegacy: Bool = false) throws {
+        try validateOrigin(allowLegacy: allowLegacy)
         func valid(_ key: String) -> Bool {
             !key.hasPrefix("import:") && key.range(of: #"^[\w.-]+:-?\d+$"#,options: .regularExpression) != nil
         }
@@ -130,6 +148,7 @@ private struct BackupFile: FileDocument {
 
 struct LibraryTransfer: View {
     @Environment(\.modelContext) private var context
+    @Environment(\.appContainer) private var container
     @State private var address = ""
     @State private var login = ""
     @State private var password = ""
@@ -140,6 +159,8 @@ struct LibraryTransfer: View {
     @State private var importing = false
     @State private var exporting = false
     @State private var file = BackupFile(data: Data())
+    @State private var legacyImport: Data?
+    @State private var confirmingLegacyImport = false
     private let limit = 8 * 1024 * 1024
     var body: some View {
         Form {
@@ -160,17 +181,20 @@ struct LibraryTransfer: View {
             }
             if busy { ProgressView() }
             if !message.isEmpty { Text(message) }
+            if container?.storageIsTemporary == true {
+                Text("书架处于临时模式，备份与同步已暂停，防止覆盖已有备份。请关闭 App 后重试。")
+            }
             Text("手动同步收藏、历史、已听章节、书签、分组、置顶和倍速。备份为明文，不包含账号、密码或本地导入的书籍。仅使用可信服务器。").font(.footnote)
         }
-        .disabled(busy)
+        .disabled(busy || container?.storageIsTemporary == true)
         .navigationTitle("备份与同步")
         .confirmationDialog(action, isPresented: $confirm, titleVisibility: .visible) {
             Button("继续") {
                 if action == "导入 JSON" { importing = true }
                 else { Task { await connect(upload: action == "上传备份") } }
             }
-        } message: { Text(action == "上传备份" ? "将覆盖远端 tingshu-v1.json，建议先下载合并。" : "保留较新的进度，合并收藏与书签，分组和倍速采用备份值。") }
-        .fileExporter(isPresented: $exporting, document: file, contentType: .json, defaultFilename: "tingshu-v1") { result in
+        } message: { Text(action == "上传备份" ? "将覆盖远端 nmts-v1.json，仅用于牛马听书，建议先下载合并。" : "保留较新的进度，合并收藏与书签，分组和倍速采用备份值。") }
+        .fileExporter(isPresented: $exporting, document: file, contentType: .json, defaultFilename: "nmts-v1") { result in
             if case .failure = result { message = "未能导出文件" }
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
@@ -181,28 +205,46 @@ struct LibraryTransfer: View {
                 let handle = try FileHandle(forReadingFrom: url)
                 defer { try? handle.close() }
                 let bytes = try handle.read(upToCount: limit + 1) ?? Data()
+                guard bytes.count <= limit else { throw CocoaError(.fileReadTooLarge) }
+                let archive = try JSONDecoder().decode(LibraryArchive.self, from: bytes)
+                if archive.application == nil { legacyImport = bytes; confirmingLegacyImport = true; return }
                 try merge(bytes)
                 message = "已合并"
-            } catch { message = "请检查文件格式及大小（最多 8 MB）" }
+            } catch let error as LibraryArchive.OriginError { message = error.localizedDescription }
+            catch { message = "请检查文件格式及大小（最多 8 MB）" }
+        }
+        .alert("导入旧版备份？", isPresented: $confirmingLegacyImport) {
+            Button("确认导入") {
+                guard let data = legacyImport else { return }
+                do { try merge(data, allowLegacy: true); message = "已合并" }
+                catch { message = "未能导入，请检查备份文件" }
+                legacyImport = nil
+            }
+            Button("取消", role: .cancel) { legacyImport = nil }
+        } message: {
+            Text("此文件没有牛马听书标识，可能来自其他应用。确认后仅合并到牛马听书，不修改原应用或原文件。")
         }
     }
     @MainActor private func snapshot() throws -> Data {
+        guard container?.storageIsTemporary != true else { throw CocoaError(.fileWriteUnknown) }
         let bytes = try JSONEncoder().encode(LibraryArchive.snapshot(context))
         guard bytes.count <= limit else { throw CocoaError(.fileReadTooLarge) }
         return bytes
     }
-    @MainActor private func merge(_ data: Data) throws {
+    @MainActor private func merge(_ data: Data, allowLegacy: Bool = false) throws {
+        guard container?.storageIsTemporary != true else { throw CocoaError(.fileWriteUnknown) }
         guard data.count <= limit else { throw CocoaError(.fileReadTooLarge) }
-        try JSONDecoder().decode(LibraryArchive.self, from: data).merge(context)
+        try JSONDecoder().decode(LibraryArchive.self, from: data).merge(context, allowLegacy: allowLegacy)
     }
     @MainActor private func connect(upload: Bool) async {
+        guard container?.storageIsTemporary != true else { return }
         guard let url = URL(string: address), url.scheme?.lowercased() == "https", url.host != nil, url.user == nil, url.password == nil, url.query == nil, url.fragment == nil else {
             message = "请输入 HTTPS 目录地址"; return
         }
         busy = true
         defer { busy = false }
         do {
-            var request = URLRequest(url: url.appendingPathComponent("tingshu-v1.json"), timeoutInterval: 30)
+            var request = URLRequest(url: url.appendingPathComponent(NMTSStorage.backupFilename), timeoutInterval: 30)
             request.httpMethod = upload ? "PUT" : "GET"
             if !login.isEmpty { request.setValue("Basic " + Data("\(login):\(password)".utf8).base64EncodedString(), forHTTPHeaderField: "Authorization") }
             if upload {
@@ -224,6 +266,7 @@ struct LibraryTransfer: View {
                 try merge(data)
             }
             message = upload ? "上传成功" : "已合并"
-        } catch { message = "操作未完成，请检查连接、文件格式及大小（最多 8 MB）" }
+        } catch let error as LibraryArchive.OriginError { message = error.localizedDescription }
+        catch { message = "操作未完成，请检查连接、文件格式及大小（最多 8 MB）" }
     }
 }

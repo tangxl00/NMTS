@@ -558,16 +558,13 @@ final class YtysxsDiskCache: @unchecked Sendable {
     }
 
     init(directory: URL? = nil) {
-        let base = directory ?? FileManager.default
-            .urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("YtysxsCache", isDirectory: true)
+        let base = directory ?? NMTSStorage.cacheDirectory("YtysxsCache")
         self.dir = base
         try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
     }
 
     static func directoryURL() -> URL {
-        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("YtysxsCache", isDirectory: true)
+        NMTSStorage.cacheDirectory("YtysxsCache")
     }
 
     func load(bookId: Int64, ttl: TimeInterval) -> [YtysxsAdapter.Track]? {

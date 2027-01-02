@@ -8,6 +8,8 @@ import 'models.dart';
 import 'storage.dart';
 
 const backupLimit = 8 * 1024 * 1024;
+const libraryBackupFileName = 'nmts-v1.json';
+const libraryBackupApplication = 'com.tangxl00.nmts';
 Uri davFile(String input) {
   final uri = Uri.parse(input.trim());
   if (uri.scheme != 'https' ||
@@ -20,7 +22,7 @@ Uri davFile(String input) {
   return uri.replace(
     pathSegments: [
       ...uri.pathSegments.where((s) => s.isNotEmpty),
-      'tingshu-v1.json',
+      libraryBackupFileName,
     ],
   );
 }
@@ -44,6 +46,7 @@ class LibraryBackup {
     };
     return jsonEncode({
       'version': 1,
+      'application': libraryBackupApplication,
       'favorites': fav,
       'histories': hist,
       'books': [
@@ -70,10 +73,24 @@ class LibraryBackup {
     });
   }
 
-  static Future<void> merge(LocalStore store, String json) async {
+  static bool isUnmarked(String json) =>
+      (jsonDecode(json) as Map<String, dynamic>)['application'] == null;
+
+  /// 未标记的旧备份仅由用户主动选择文件并确认后导入。WebDAV 不回退
+  /// 到旧应用的文件名，也不接受来源不明或明确属于其他应用的内容。
+  static Future<void> merge(
+    LocalStore store,
+    String json, {
+    bool allowLegacy = false,
+  }) async {
     if (utf8.encode(json).length > backupLimit) throw const FormatException();
     final m = jsonDecode(json) as Map<String, dynamic>;
     if (m['version'] != 1) throw const FormatException();
+    final application = m['application'];
+    if (application != libraryBackupApplication &&
+        !(allowLegacy && application == null)) {
+      throw const FormatException('不是牛马听书备份');
+    }
     for (final entry in [
       ...m['favorites'] as List,
       ...m['histories'] as List,
@@ -177,7 +194,7 @@ class _SyncScreenState extends State<SyncScreen> {
           title: Text(action),
           content: Text(
             action == '上传备份'
-                ? '将在所填服务器覆盖 tingshu-v1.json。建议先合并远端记录。'
+                ? '将在所填服务器覆盖 nmts-v1.json，不会修改其他应用的备份。建议先合并远端记录。'
                 : '将合并收藏、书签和已听章节，进度采用较新记录，同名分组和倍速采用备份值。',
           ),
           actions: [
@@ -214,7 +231,7 @@ class _SyncScreenState extends State<SyncScreen> {
         if (data.length > backupLimit) throw const FormatException();
         if (action == '导出 JSON') {
           if (await FilePicker.platform.saveFile(
-                fileName: 'tingshu-v1.json',
+                fileName: libraryBackupFileName,
                 bytes: data,
               ) ==
               null) {
@@ -266,7 +283,28 @@ class _SyncScreenState extends State<SyncScreen> {
           }
           json = utf8.decode(bytes.takeBytes());
         }
-        await LibraryBackup.merge(store, json);
+        if (action == '导入 JSON' && LibraryBackup.isUnmarked(json)) {
+          if (!mounted) return;
+          final confirmed = await showDialog<bool>(
+            context: context,
+            builder: (c) => AlertDialog(
+              title: const Text('旧版备份未标明应用来源'),
+              content: const Text('这份备份可能来自其他听书应用。确认后只合并到牛马听书，原备份文件不会修改。'),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(c, false),
+                  child: const Text('取消'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(c, true),
+                  child: const Text('确认导入'),
+                ),
+              ],
+            ),
+          );
+          if (!mounted || confirmed != true) return;
+        }
+        await LibraryBackup.merge(store, json, allowLegacy: action == '导入 JSON');
       }
       message = '$action完成';
     } on DioException catch (e) {
@@ -290,7 +328,7 @@ class _SyncScreenState extends State<SyncScreen> {
     body: ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        const Text('手动合并两台设备的书架、播放历史、已听章节、书签、分组、置顶和倍速。本地导入的音频和链接不参与同步。'),
+        const Text('手动合并两台设备上牛马听书的书架、播放历史、已听章节、书签、分组、置顶和倍速。本地导入的音频和链接不参与同步。WebDAV 使用独立的 nmts-v1.json；旧备份请主动选择 JSON 文件导入。'),
         const SizedBox(height: 20),
         const Text(
           'WebDAV',

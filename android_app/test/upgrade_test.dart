@@ -142,6 +142,7 @@ void main() {
         'histories': [cross],
         'books': [],
       }),
+      allowLegacy: true,
     );
     final restored = store.historyFor(a.key)!;
     expect(restored.locate(chapters), 0);
@@ -154,6 +155,7 @@ void main() {
           'histories': [cross..remove('albumId')],
           'books': [],
         }),
+        allowLegacy: true,
       ),
       throwsFormatException,
     );
@@ -226,14 +228,17 @@ void main() {
         ],
         'books': [],
       });
-      await expectLater(LibraryBackup.merge(store, backup), throwsFormatException);
+      await expectLater(
+        LibraryBackup.merge(store, backup, allowLegacy: true),
+        throwsFormatException,
+      );
       expect(store.historyFor(a.key)?.positionMs, h.positionMs);
     }
   });
   test('WebDAV 限制 HTTPS 和固定文件名', () {
     expect(
       davFile('https://example.org/dav/books/').path,
-      '/dav/books/tingshu-v1.json',
+      '/dav/books/nmts-v1.json',
     );
     expect(() => davFile('http://example.org/dav/'), throwsFormatException);
     expect(

@@ -51,19 +51,16 @@ final class Build29RegressionTests: XCTestCase {
 
     /// AppContainer 启动关键路径不得因磁盘 store 损坏而 `try!` 崩溃。
     /// CI 取证（b55/b56 test.log）：长寿单测宿主随机崩溃后磁盘 store 半写
-    /// → 每次冷启动 `try! ModelContainer` 读损坏库直接 fatalError →
-    /// 「重启即崩」死循环（用例 0.000s failed、缺失 "Test case started" 行、
-    /// pid 逐条更替）。修复 = 删库重建 / 内存降级，本条锚定该路径不被回退。
+    /// → 冷启动崩溃。NMTS 隔离升级后保留原库，显式提示临时模式，不再删库重建。
     func testAppContainerRecoversFromCorruptStoreInsteadOfTrapping() throws {
         let src = Self.codeOnly(try Self.source("tingshu/App/AppContainer.swift"))
         XCTAssertFalse(src.contains("modelContainer = try! ModelContainer"),
                        "启动关键路径不得裸 try! ModelContainer（损坏库 → 冷启动必崩 → 重启即崩死循环）")
-        XCTAssertTrue(src.contains("try? ModelContainer(for: schema, configurations: [config])"),
-                      "必须先尝试磁盘库（正常路径零行为变化）")
-        XCTAssertTrue(src.contains("removeItem"),
-                      "磁盘库打不开时必须删库（含 -shm/-wal sidecar）重建，而非启动即死")
+        XCTAssertTrue(src.contains("try NMTSStorage.openLibrary(schema: schema)"))
+        XCTAssertFalse(src.contains("removeItem"), "磁盘库失败时必须保留原始数据")
+        XCTAssertTrue(src.contains("storageIsTemporary"), "临时模式须阻止用空库覆盖备份")
         XCTAssertTrue(src.contains("isStoredInMemoryOnly: true"),
-                      "删库重建仍失败时必须降级内存库保 App 可用")
+                      "磁盘库失败时降级内存态并提示用户")
     }
 
     /// 启动恢复必须在测试宿主环境跳过：单测宿主（App 本体）冷启动若有磁盘
@@ -178,10 +175,10 @@ final class Build29RegressionTests: XCTestCase {
             XCTFail("project.yml 不可读：\(ymlPath)")
             return
         }
-        XCTAssertEqual(Self.yamlFirstValue(of: "MARKETING_VERSION", in: yml), "1.0.2",
-                       "project.yml MARKETING_VERSION 必须为 1.0.2（升版本时同步改此断言）")
-        XCTAssertEqual(Self.yamlFirstValue(of: "CURRENT_PROJECT_VERSION", in: yml), "3",
-                       "project.yml CURRENT_PROJECT_VERSION 必须为 3（升版本时同步改此断言）")
+        XCTAssertEqual(Self.yamlFirstValue(of: "MARKETING_VERSION", in: yml), "1.0.3",
+                       "project.yml MARKETING_VERSION 必须为 1.0.3（升版本时同步改此断言）")
+        XCTAssertEqual(Self.yamlFirstValue(of: "CURRENT_PROJECT_VERSION", in: yml), "4",
+                       "project.yml CURRENT_PROJECT_VERSION 必须为 4（升版本时同步改此断言）")
     }
 
     /// build 39-41 · 回归守卫：键盘收焦与点书导航的形态约束（防 build 37/39/40

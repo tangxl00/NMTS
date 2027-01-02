@@ -24,6 +24,20 @@ def main():
     ios = (ROOT / 'ios/tingshu/project.yml').read_text(encoding='utf-8')
     if 'NMTSCloudBaseURL: "$(NMTS_CLOUD_BASE_URL)"' not in ios:
         failures.append('The iOS public endpoint must be mapped into the generated Info.plist')
+    storage = (ROOT / 'ios/tingshu/tingshu/Services/NMTSStorage.swift').read_text(encoding='utf-8')
+    container = (ROOT / 'ios/tingshu/tingshu/App/AppContainer.swift').read_text(encoding='utf-8')
+    if 'NMTSStorage.openLibrary' not in container:
+        failures.append('The production iOS library must use the isolated NMTS store')
+    if not all(value in storage for value in [
+        'com.tangxl00.nmts', 'nmts.store', 'url: url, cloudKitDatabase: .none',
+        'SQLITE_OPEN_READONLY', 'sqlite3_backup_init',
+    ]):
+        failures.append('The isolated iOS store must disable CloudKit and preserve the legacy database')
+    for name in ['ios/tingshu/tingshu/UI/Mine/LibraryTransfer.swift',
+                 'android_app/lib/ios_style/library_sync.dart']:
+        text = (ROOT / name).read_text(encoding='utf-8')
+        if not any(value in text for value in ['com.tangxl00.nmts', 'NMTSStorage.application']) or 'tingshu-v1.json' in text:
+            failures.append(name + ': backup application identity must be isolated')
     android_version = re.search(r'^version: ([0-9]+\.[0-9]+\.[0-9]+)\+([1-9][0-9]*)$', android, re.M)
     ios_version = re.search(r'^\s*MARKETING_VERSION: ([0-9]+\.[0-9]+\.[0-9]+)$', ios, re.M)
     ios_build = re.search(r'^\s*CURRENT_PROJECT_VERSION: ([1-9][0-9]*)$', ios, re.M)
