@@ -1,6 +1,6 @@
 # NMTS 发现页实际组件预览
 
-Source commit: d08ae4b23671b73248b2c7d6e5bdfc1eca6edbf7
+Source commit: 089d2e2132bd26908e25576787a562c31f68389b
 
 由实际 Flutter DiscoverScreen 在 GitHub 托管 runner 渲染；非真机截图。
 顶部五个横向菜单：有声书、相声评书、儿童、历史、广播剧；点击父分类直接下拉选择全部或文学等子分类，书籍三列宫格。
