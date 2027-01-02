@@ -17,7 +17,7 @@ async function main() {
     throw new Error('Invalid upload headers');
   }
   const response = await fetch(target, {
-    method: 'PUT', redirect: 'error', signal: AbortSignal.timeout(90000),
+    method: 'PUT', redirect: 'error', signal: AbortSignal.timeout(150000),
     headers: { 'Content-Type': 'application/zip', ...supplied },
     body: fs.readFileSync(process.argv[2]),
   });
@@ -28,6 +28,8 @@ async function main() {
 }
 main().catch(error => {
   // Do not log fetch errors: they can contain signed upload URLs or headers.
-  console.error(error.message.startsWith('CloudBase upload failed') ? error.message : 'Account function upload failed');
+  const code = error.cause?.code || error.code || error.name;
+  const safeCode = typeof code === 'string' && /^[A-Z_a-z0-9]{1,40}$/.test(code) ? code : 'UNKNOWN';
+  console.error(error.message.startsWith('CloudBase upload failed') ? error.message : 'Account function upload failed: ' + safeCode);
   process.exitCode = 1;
 });
