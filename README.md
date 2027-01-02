@@ -10,7 +10,7 @@ NMTS 是一个独立的 Android / iOS 听书应用，保留书架、章节续听
 
 [GitHub Releases](https://github.com/tangxl00/NMTS/releases) · [构建记录](https://github.com/tangxl00/NMTS/actions) · [云端接入说明](docs/nmts-cloud.md)
 
-当前源码版本为 **1.0.2（3）**。版本号表示源码目标；安装包是否可用、构建是否通过，以对应提交的 Actions 和正式 Release 为准。仓库中的历史 `v2.*` 文档记录了继承代码的历史，不是 NMTS 的发布承诺。
+当前源码版本为 **1.0.3（4）**。版本号表示源码目标；安装包是否可用、构建是否通过，以对应提交的 Actions 和正式 Release 为准。仓库中的历史 `v2.*` 文档记录了继承代码的历史，不是 NMTS 的发布承诺。
 
 仓库使用现有环境中的专属 `nmts-api` 云函数与 `/nmts` 路径，保留原版函数、路由和配置。普通喜马拉雅接口在云端适配；部署版本、分类可用性及客户端构建结果以对应提交的 Actions 为准。目录元数据检查不代表实际音频播放已经验证。
 

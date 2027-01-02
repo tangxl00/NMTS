@@ -121,14 +121,20 @@ final class NMTSOnboardingUITests: XCTestCase {
     private func tapCategory(_ category: XCUIElement, in tabs: XCUIElement) {
         // 选中的子分类文字会扩大父菜单；只滚动分类栏，不移动下方书籍网格。
         for _ in 0..<4 {
-            if category.isHittable && tabs.frame.contains(category.frame) { break }
+            if !category.frame.isEmpty && tabs.frame.contains(category.frame) { break }
             if category.frame.minX < tabs.frame.minX {
                 tabs.swipeRight()
             } else {
                 tabs.swipeLeft()
             }
         }
-        XCTAssertTrue(category.isHittable, "父分类菜单必须滚动到可点击范围")
+        // 屏幕外元素查询 isHittable 会直接触发 XCTest 的 activation-point 错误。
+        let frame = category.frame
+        guard !frame.isEmpty && tabs.frame.contains(frame) else {
+            XCTFail("父分类菜单必须完整滚动到分类栏可见范围")
+            return
+        }
+        XCTAssertTrue(category.isHittable, "可见父分类菜单必须可以点击")
         category.tap()
     }
 
