@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
+import '../account/account_screen.dart';
 import '../core/app_meta.dart';
 import '../services/app_icon_service.dart';
 import '../services/app_update.dart';
@@ -385,6 +386,7 @@ class _MineScreenState extends State<MineScreen> {
     return TabScaffold(
       body: ListView(
         children: [
+          const NmtsAccountEntry(),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
             child: Text('听书数据',
