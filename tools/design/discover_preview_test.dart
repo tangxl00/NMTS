@@ -100,6 +100,10 @@ void main() {
       expect(find.byKey(const Key('ximalaya_option_3_all')), findsOneWidget);
       expect(find.text('文学'), findsOneWidget);
       await capture('bottom');
+      await tester.tap(find.text('文学'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<Text>(find.byKey(const Key('ximalaya_selection_3'))).data, '文学');
+      await capture('selected');
       expect(tester.takeException(), isNull);
       // Printed only in the GitHub-hosted preview workflow.
       // ignore: avoid_print

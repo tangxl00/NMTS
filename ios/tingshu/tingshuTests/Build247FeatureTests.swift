@@ -117,7 +117,7 @@ final class Build247FeatureTests: XCTestCase {
         let and = try Self.source("../../android_app/lib/ios_style/discover_screen.dart")
         XCTAssertTrue(and.contains("XimalayaCatalog.discoveryCategories"))
         XCTAssertTrue(and.contains("void _openCategory(int id, {String? sub})"))
-        XCTAssertTrue(and.contains("ValueKey('ximalaya_category_${item.id}')"))
+        XCTAssertTrue(and.contains("ValueKey('ximalaya_category_${entry.value.id}')"))
         XCTAssertTrue(and.contains("PopupMenuButton<String>"))
         // 发现页音源选择入口已移除
         XCTAssertFalse(ios.contains("browseSource"))

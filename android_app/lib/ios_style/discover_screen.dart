@@ -24,6 +24,32 @@ class DiscoverScreen extends StatefulWidget {
 class DiscoverScreenState extends State<DiscoverScreen> {
   final TextEditingController _controller = TextEditingController();
   final FocusNode _focus = FocusNode();
+  static const _capsuleColors = [
+    Colors.teal, Colors.deepPurple, Colors.amber, Colors.blue,
+  ];
+
+  Widget _capsuleChild(String label, Color color, {
+    required Key labelKey, required bool selected,
+  }) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+    decoration: BoxDecoration(
+      color: color.withValues(alpha: 0.12),
+      borderRadius: BorderRadius.circular(8),
+      border: Border.all(
+        color: color.withValues(alpha: selected ? 0.5 : 0.35),
+        width: 0.5,
+      ),
+    ),
+    child: Row(mainAxisSize: MainAxisSize.min, children: [
+      Text(label, key: labelKey, style: TextStyle(
+        fontSize: 16,
+        fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+        color: color,
+      )),
+      const SizedBox(width: 6),
+      Icon(Icons.expand_more, size: 14, color: color),
+    ]),
+  );
 
   /// 当前菜单和三级分类；格式 "3" 或 "3|文学"（| 后为云端 classification 值）。
   String _category = '3';
@@ -332,65 +358,60 @@ class DiscoverScreenState extends State<DiscoverScreen> {
     final parts = _category.split('|');
     final id = int.tryParse(parts.first) ?? 3;
     final currentSub = parts.length > 1 ? parts[1] : '';
-    final colors = Theme.of(context).colorScheme;
     return Column(
       children: [
-        SingleChildScrollView(
-          key: const ValueKey('discover_category_tabs'),
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Row(children: [
-            for (final item in XimalayaCatalog.discoveryCategories)
-              Semantics(
-                selected: item.id == id,
-                child: PopupMenuButton<String>(
-                  key: ValueKey('ximalaya_category_${item.id}'),
-                  tooltip: '选择${item.name}分类',
-                  position: PopupMenuPosition.under,
-                  onSelected: (value) => _openCategory(item.id, sub: value),
-                  itemBuilder: (_) => [
-                    CheckedPopupMenuItem(
-                      key: ValueKey('ximalaya_option_${item.id}_all'),
-                      value: '',
-                      checked: item.id == id && currentSub.isEmpty,
-                      child: const Text('全部'),
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: LayoutBuilder(builder: (context, constraints) => SingleChildScrollView(
+            key: const ValueKey('discover_category_tabs'),
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minWidth: constraints.maxWidth - 24),
+              child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                for (final entry in XimalayaCatalog.discoveryCategories.asMap().entries) ...[
+                  if (entry.key > 0) const SizedBox(width: 10),
+                  Semantics(
+                    selected: entry.value.id == id,
+                    child: PopupMenuButton<String>(
+                      key: ValueKey('ximalaya_category_${entry.value.id}'),
+                      tooltip: '选择${entry.value.name}分类',
+                      onSelected: (value) => _openCategory(entry.value.id, sub: value),
+                      itemBuilder: (_) => [
+                        PopupMenuItem<String>(
+                          key: ValueKey('ximalaya_option_${entry.value.id}_all'),
+                          value: '',
+                          child: Row(children: [
+                            const Text('全部'),
+                            if (entry.value.id == id && currentSub.isEmpty)
+                              const Icon(Icons.check, size: 16),
+                          ]),
+                        ),
+                        for (final sub in entry.value.subs)
+                          PopupMenuItem<String>(
+                            key: ValueKey('ximalaya_option_${entry.value.id}_${sub.value}'),
+                            value: sub.value,
+                            child: Row(children: [
+                              Text(sub.name),
+                              if (entry.value.id == id && currentSub == sub.value)
+                                const Icon(Icons.check, size: 16),
+                            ]),
+                          ),
+                      ],
+                      child: _capsuleChild(
+                        entry.value.id == id
+                            ? entry.value.subs.where((sub) => sub.value == currentSub).firstOrNull?.name ?? entry.value.name
+                            : entry.value.name,
+                        _capsuleColors[entry.key % _capsuleColors.length],
+                        labelKey: ValueKey('ximalaya_selection_${entry.value.id}'),
+                        selected: entry.value.id == id,
+                      ),
                     ),
-                    for (final sub in item.subs)
-                      CheckedPopupMenuItem(
-                        key: ValueKey('ximalaya_option_${item.id}_${sub.value}'),
-                        value: sub.value,
-                        checked: item.id == id && currentSub == sub.value,
-                        child: Text(sub.name),
-                      ),
-                  ],
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-                    child: Column(mainAxisSize: MainAxisSize.min, children: [
-                      Row(mainAxisSize: MainAxisSize.min, children: [
-                        Text(item.name, style: TextStyle(fontSize: 14,
-                          color: item.id == id ? colors.primary : colors.onSurface,
-                          fontWeight: item.id == id ? FontWeight.w700 : FontWeight.w500)),
-                        const SizedBox(width: 2),
-                        Icon(Icons.expand_more, size: 16,
-                          color: item.id == id ? colors.primary : colors.onSurfaceVariant),
-                      ]),
-                      const SizedBox(height: 4),
-                      Text(
-                        item.id == id
-                            ? item.subs.where((sub) => sub.value == currentSub).firstOrNull?.name ?? '全部'
-                            : ' ',
-                        key: ValueKey('ximalaya_selection_${item.id}'),
-                        style: TextStyle(fontSize: 11, color: colors.primary),
-                      ),
-                      const SizedBox(height: 5),
-                      Container(width: 24, height: 3,
-                        decoration: BoxDecoration(borderRadius: BorderRadius.circular(2),
-                          color: item.id == id ? colors.primary : Colors.transparent)),
-                    ]),
                   ),
-                ),
-              ),
-          ]),
+                ],
+              ]),
+            ),
+          )),
         ),
         const Divider(height: 1),
         Expanded(child: _libraryList()),

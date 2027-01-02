@@ -16,18 +16,22 @@ final class Build250FeatureTests: XCTestCase {
         XCTAssertTrue(ios.contains("openCategory(item.id)"))
         XCTAssertTrue(ios.contains("openCategory(item.id, sub: sub.value)"))
         XCTAssertTrue(ios.contains("Menu {"))
-        XCTAssertFalse(ios.contains("capsuleColors"),
-                       "旧四色胶囊导航已随发现页改版移除")
+        XCTAssertTrue(ios.contains("Label(sub.name, systemImage: \"checkmark\")"),
+                      "菜单须标记当前子分类")
+        XCTAssertTrue(ios.contains("discoveryMenuColor(item.id)"))
+        XCTAssertTrue(ios.contains(".clipShape(RoundedRectangle(cornerRadius: 8))"))
+        XCTAssertTrue(ios.contains("Text(categoryID == item.id && !subValue.isEmpty ? subName : item.name)"),
+                      "当前胶囊显示子类，其余胶囊恢复父类名")
 
         let and = try Self.source("../../android_app/lib/ios_style/discover_screen.dart")
         XCTAssertTrue(and.contains("BookGrid("))
         XCTAssertTrue(and.contains("_libraryList()"))
         XCTAssertTrue(and.contains("XimalayaCatalog.discoveryCategories"))
         XCTAssertTrue(and.contains("PopupMenuButton<String>"))
-        XCTAssertTrue(and.contains("_openCategory(item.id, sub: value)"),
+        XCTAssertTrue(and.contains("_openCategory(entry.value.id, sub: value)"),
                       "父菜单须把全部或子分类选择交给所属父分类加载")
-        XCTAssertFalse(and.contains("_capsuleColors"),
-                       "旧四色胶囊导航已随发现页改版移除")
+        XCTAssertTrue(and.contains("_capsuleColors[entry.key % _capsuleColors.length]"),
+                      "父分类胶囊须与朝夕一致使用分组颜色")
     }
 
     func testVersionLanding250() throws {
