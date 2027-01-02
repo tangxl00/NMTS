@@ -41,6 +41,11 @@ function candidate(value) {
   } catch { return 'invalid-url'; }
 }
 const fields = ['play_path_64', 'play_path_32', 'play_path'];
+const shape = value => value && typeof value === 'object'
+  ? Object.keys(value).filter(key => /^[A-Za-z_][A-Za-z0-9_]{0,63}$/.test(key)).sort().slice(0, 80) : [];
+const codes = value => Object.fromEntries(['ret', 'code', 'error_code', 'errCode', 'status']
+  .filter(key => Number.isSafeInteger(value?.[key]) && Math.abs(value[key]) <= 1000000)
+  .map(key => [key, value[key]]));
 try {
   const search = await json('/revision/search', { core: 'album', kw: title, page: 1, rows: 20 });
   const albums = search.data?.result?.response?.docs; assert.ok(Array.isArray(albums));
@@ -55,7 +60,7 @@ try {
     for (const row of rows.slice(0, 2)) {
       const chapterId = id(row.trackId); const data = await json(`/tracks/${chapterId}.json`, {}, true);
       record({ stage: 'track-shape', albumId, chapterId,
-        apiStatus: typeof data.ret === 'number' ? data.ret : null,
+        rootKeys: shape(data), dataKeys: shape(data.data), rootCodes: codes(data), dataCodes: codes(data.data),
         root: Object.fromEntries(fields.map(key => [key, candidate(data[key])])),
         data: Object.fromEntries(fields.map(key => [key, candidate(data.data?.[key])])) });
     }
