@@ -12,7 +12,7 @@ import 'storage.dart';
 import 'widgets.dart';
 import 'ximalaya_catalog.dart';
 
-/// 发现页：五个横向分类菜单、三级分类下拉筛选和书籍封面宫格。
+/// 发现页：五个横向父分类直接展开子分类下拉菜单和书籍封面宫格。
 /// 搜索走聚合搜索（当前仅 ximalaya_fm 一个音源）。
 class DiscoverScreen extends StatefulWidget {
   const DiscoverScreen({super.key});
@@ -24,6 +24,32 @@ class DiscoverScreen extends StatefulWidget {
 class DiscoverScreenState extends State<DiscoverScreen> {
   final TextEditingController _controller = TextEditingController();
   final FocusNode _focus = FocusNode();
+  static const _capsuleColors = [
+    Colors.teal, Colors.deepPurple, Colors.amber, Colors.blue,
+  ];
+
+  Widget _capsuleChild(String label, Color color, {
+    required Key labelKey, required bool selected,
+  }) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+    decoration: BoxDecoration(
+      color: color.withValues(alpha: 0.12),
+      borderRadius: BorderRadius.circular(8),
+      border: Border.all(
+        color: color.withValues(alpha: selected ? 0.5 : 0.35),
+        width: 0.5,
+      ),
+    ),
+    child: Row(mainAxisSize: MainAxisSize.min, children: [
+      Text(label, key: labelKey, style: TextStyle(
+        fontSize: 16,
+        fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+        color: color,
+      )),
+      const SizedBox(width: 6),
+      Icon(Icons.expand_more, size: 14, color: color),
+    ]),
+  );
 
   /// 当前菜单和三级分类；格式 "3" 或 "3|文学"（| 后为云端 classification 值）。
   String _category = '3';
@@ -327,68 +353,65 @@ class DiscoverScreenState extends State<DiscoverScreen> {
     );
   }
 
-  /// 五个横向菜单常驻；下拉选择当前菜单的三级分类。
+  /// 每个父分类直接展开自己的选项，选择后才加载对应目录。
   Widget _categoryView() {
     final parts = _category.split('|');
     final id = int.tryParse(parts.first) ?? 3;
-    final cat = XimalayaCatalog.find(id)!;
     final currentSub = parts.length > 1 ? parts[1] : '';
-    final colors = Theme.of(context).colorScheme;
     return Column(
       children: [
-        SingleChildScrollView(
-          key: const ValueKey('discover_category_tabs'),
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Row(children: [
-            for (final item in XimalayaCatalog.discoveryCategories)
-              Semantics(
-                selected: item.id == id,
-                child: TextButton(
-                  key: ValueKey('ximalaya_category_${item.id}'),
-                  onPressed: () => _openCategory(item.id),
-                  style: TextButton.styleFrom(
-                    foregroundColor: item.id == id ? colors.primary : colors.onSurface,
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-                    minimumSize: const Size(44, 44),
-                    shape: const RoundedRectangleBorder(),
-                  ),
-                  child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    Text(item.name, style: TextStyle(fontSize: 14,
-                      fontWeight: item.id == id ? FontWeight.w700 : FontWeight.w500)),
-                    const SizedBox(height: 9),
-                    Container(width: 24, height: 3,
-                      decoration: BoxDecoration(borderRadius: BorderRadius.circular(2),
-                        color: item.id == id ? colors.primary : Colors.transparent)),
-                  ]),
-                ),
-              ),
-          ]),
-        ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-          child: Row(children: [
-            Text('三级分类', style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant)),
-            const SizedBox(width: 16),
-            Expanded(child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              decoration: BoxDecoration(color: colors.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(10)),
-              child: DropdownButtonHideUnderline(child: DropdownButton<String>(
-                key: const ValueKey('discover_subcategory_menu'),
-                value: currentSub,
-                isExpanded: true,
-                borderRadius: BorderRadius.circular(12),
-                items: [
-                  const DropdownMenuItem(value: '', child: Text('全部', maxLines: 1)),
-                  for (final sub in cat.subs)
-                    DropdownMenuItem(value: sub.value, child: Text(sub.name,
-                      maxLines: 1, overflow: TextOverflow.ellipsis)),
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: LayoutBuilder(builder: (context, constraints) => SingleChildScrollView(
+            key: const ValueKey('discover_category_tabs'),
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minWidth: constraints.maxWidth - 24),
+              child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                for (final entry in XimalayaCatalog.discoveryCategories.asMap().entries) ...[
+                  if (entry.key > 0) const SizedBox(width: 10),
+                  Semantics(
+                    selected: entry.value.id == id,
+                    child: PopupMenuButton<String>(
+                      key: ValueKey('ximalaya_category_${entry.value.id}'),
+                      tooltip: '选择${entry.value.name}分类',
+                      onSelected: (value) => _openCategory(entry.value.id, sub: value),
+                      itemBuilder: (_) => [
+                        PopupMenuItem<String>(
+                          key: ValueKey('ximalaya_option_${entry.value.id}_all'),
+                          value: '',
+                          child: Row(children: [
+                            const Text('全部'),
+                            if (entry.value.id == id && currentSub.isEmpty)
+                              const Icon(Icons.check, size: 16),
+                          ]),
+                        ),
+                        for (final sub in entry.value.subs)
+                          PopupMenuItem<String>(
+                            key: ValueKey('ximalaya_option_${entry.value.id}_${sub.value}'),
+                            value: sub.value,
+                            child: Row(children: [
+                              Text(sub.name),
+                              if (entry.value.id == id && currentSub == sub.value)
+                                const Icon(Icons.check, size: 16),
+                            ]),
+                          ),
+                      ],
+                      child: _capsuleChild(
+                        entry.value.id == id
+                            ? entry.value.subs.where((sub) => sub.value == currentSub).firstOrNull?.name ?? entry.value.name
+                            : entry.value.name,
+                        _capsuleColors[entry.key % _capsuleColors.length],
+                        labelKey: ValueKey('ximalaya_selection_${entry.value.id}'),
+                        selected: entry.value.id == id,
+                      ),
+                    ),
+                  ),
                 ],
-                onChanged: (value) { if (value != null) _openCategory(id, sub: value); },
-              )),
-            )),
-          ]),
+              ]),
+            ),
+          )),
         ),
         const Divider(height: 1),
         Expanded(child: _libraryList()),

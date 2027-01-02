@@ -142,6 +142,7 @@ void main() {
         'histories': [cross],
         'books': [],
       }),
+      allowLegacy: true,
     );
     final restored = store.historyFor(a.key)!;
     expect(restored.locate(chapters), 0);
@@ -154,6 +155,7 @@ void main() {
           'histories': [cross..remove('albumId')],
           'books': [],
         }),
+        allowLegacy: true,
       ),
       throwsFormatException,
     );
@@ -226,14 +228,17 @@ void main() {
         ],
         'books': [],
       });
-      await expectLater(LibraryBackup.merge(store, backup), throwsFormatException);
+      await expectLater(
+        LibraryBackup.merge(store, backup, allowLegacy: true),
+        throwsFormatException,
+      );
       expect(store.historyFor(a.key)?.positionMs, h.positionMs);
     }
   });
   test('WebDAV 限制 HTTPS 和固定文件名', () {
     expect(
       davFile('https://example.org/dav/books/').path,
-      '/dav/books/tingshu-v1.json',
+      '/dav/books/nmts-v1.json',
     );
     expect(() => davFile('http://example.org/dav/'), throwsFormatException);
     expect(
@@ -527,7 +532,8 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byType(AppBar), findsNothing);
     expect(find.byKey(const ValueKey('discover_category_tabs')), findsOneWidget);
-    expect(find.byKey(const ValueKey('discover_subcategory_menu')), findsOneWidget);
+    expect(find.byKey(const ValueKey('ximalaya_category_3')), findsOneWidget);
+    expect(find.byKey(const ValueKey('discover_subcategory_menu')), findsNothing);
     expect(find.text('有声书'), findsOneWidget);
     final input = find.byKey(const ValueKey('discover_search_field'));
     await t.enterText(input, '长安');
@@ -573,7 +579,8 @@ void main() {
     await t.tap(find.byIcon(Icons.cancel));
     await t.pumpAndSettle();
     expect(find.byKey(const ValueKey('discover_category_tabs')), findsOneWidget);
-    expect(find.byKey(const ValueKey('discover_subcategory_menu')), findsOneWidget);
+    expect(find.byKey(const ValueKey('ximalaya_category_3')), findsOneWidget);
+    expect(find.byKey(const ValueKey('discover_subcategory_menu')), findsNothing);
     expect(t.takeException(), isNull);
   });
 

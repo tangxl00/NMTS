@@ -1,14 +1,15 @@
 name: NMTS deployed transport
 on:
-  push:
-    branches: [main, 'nmts/**']
-    paths: ['tools/check_nmts_deployment.mjs', '.github/workflows/nmts-deployment.yml']
   workflow_dispatch:
+  workflow_call:
+    secrets:
+      NMTS_AUDIO_CHECK_TOKEN:
+        required: true
 permissions:
   contents: read
 jobs:
   transport:
-    if: github.repository == 'tangxl00/NMTS' && vars.NMTS_DEPLOYED_SHA != ''
+    if: github.repository == 'tangxl00/NMTS'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:

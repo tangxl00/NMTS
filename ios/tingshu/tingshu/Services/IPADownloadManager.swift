@@ -108,7 +108,8 @@ actor IPAFileTransfer {
         let fm = FileManager.default
         guard version.range(of: #"^[0-9]{1,5}(?:\.[0-9]{1,5}){1,2}\z"#, options: .regularExpression) != nil,
               let base = directory ?? fm.urls(for: .cachesDirectory, in: .userDomainMask).first else { return }
-        let root = base.appendingPathComponent("IPAUpdates", isDirectory: true)
+        let root = directory != nil ? base.appendingPathComponent("IPAUpdates", isDirectory: true)
+            : NMTSStorage.cacheDirectory("IPAUpdates")
         func children(_ dir: URL) -> [URL] {
             guard let attrs = try? dir.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]),
                   attrs.isDirectory == true, attrs.isSymbolicLink == false else { return [] }
@@ -173,7 +174,9 @@ actor IPAFileTransfer {
 
         let fm = FileManager.default
         let base = try directory ?? fm.url(for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-        let folder = base.appendingPathComponent("IPAUpdates", isDirectory: true)
+        let root = directory != nil ? base.appendingPathComponent("IPAUpdates", isDirectory: true)
+            : NMTSStorage.cacheDirectory("IPAUpdates")
+        let folder = root
             .appendingPathComponent(digest, isDirectory: true)
         guard writing.insert(folder).inserted else { throw Failure.busy }
         defer { writing.remove(folder) }

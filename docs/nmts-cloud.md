@@ -10,6 +10,8 @@
 
 云端音源接口使用六种操作：`search`、`browse`、`ranks`、`album`、`chapters`、`play`。内置适配器请求现有普通目录接口；播放地址只取普通 `/tracks/<id>.json` 响应中的现成 HTTPS 直链，缺失时返回内容不可用，不进行付费接口回退或解密。另可选择提供已取得使用授权、与下方契约一致的 HTTPS 内容服务。
 
+普通播放响应中的 `play_path_64`、`play_path_32`、`play_path` 按顺序独立规范化并检查；去除首尾空白、将 `http://` 和 `//` 规范为 HTTPS。空值、非字符串或不符合媒体域名与地址校验的候选不会遮住后续有效候选；没有可用候选时返回 `PLAYBACK_URL_UNAVAILABLE`，只请求一次普通接口，不探测媒体。
+
 在云平台的密钥管理或受保护的服务环境配置中设置：
 
 | 云端运行时变量 | 用途 |
@@ -48,11 +50,33 @@ GitHub 仓库 Variables 只需要公开的 `NMTS_CLOUD_BASE_URL`，例如服务�
 
 专辑字段包括 `albumId`、`title`、`author`、`teller`、`coverUrl`、`intro`、`category`、`categoryId`、`type`、`typeId`、`status`、`chapterCount`、`updatedAt`、`playCount`、`available`；`source` 由 NMTS 服务固定提供。章节字段包括 `chapterId`、`index`、`title`、`durationSec`、`isPaid`。上游不得在这些字段中回显任何服务凭据。
 
+内置目录的封面沿用原客户端的地址规范化：支持绝对地址、`//` 协议相对地址以及补到 `https://imagev2.xmcdn.com/` 的存储相对路径；移除 `!` 图片处理后缀，返回原图的 HTTPS 地址。仅接受 `xmcdn.com` 及其子域，多个已知封面字段按首个有效值选择，空值或无效值不会挡住后续有效封面。规范化不请求或代理图片，也不将平台 Cookie 或个人授权头发往图片地址。
+
 未授权、未配置、超时和上游故障保留独立错误状态。只有成功返回的空数组才能标记为空分类；不能依据一次错误请求删除分类。固定数据契约测试通过，也不能证明某个真实分类已经可用。
 
 公开的 `GET /v1/sources` 只下发 NMTS 单音源的目录元数据与能力说明，不包含私有上游地址或服务凭据。旧 `/xmly-session` 永久返回 `410 Gone`，不再下发 Cookie。应用访问令牌、平台 Cookie 和媒体短时地址应分别管理。
 
+## 个人接入授权与内容平台权限
+
+`GET /audio/v1/access` 只核对 NMTS 接入权限，个人凭据成功返回 `{"access":"personal"}`，不请求上游服务、播放地址或媒体。目录检查专用凭据只能 `browse`，不能通过此验证；即使误把同一摘要加入个人列表，也仍保持目录权限。新版客户端先核对该能力，再验证目录结构。旧服务未提供此接口时明确提示更新云端，不降级把目录凭据当成个人码。
+
+个人授权码只允许访问 NMTS 服务，不能代替内容平台账号的登录状态、订阅或购买权益。云端 Cookie 配置项存在，不代表平台会话仍有效或某章节可访问。
+
+错误仅返回固定、脱敏的 `code`，客户端使用本地文案，不展示上游原始错误正文：
+
+| code | 含义 |
+|---|---|
+| `ACCESS_REQUIRED` | 未提供有效 NMTS 接入凭据（401） |
+| `ACCESS_SCOPE_DENIED` | NMTS 接入权限不允许当前操作，例如目录专用码（403） |
+| `UPSTREAM_ACCESS_DENIED` | 内容平台拒绝云端请求，可能涉及登录状态或内容权限（403） |
+| `PLAYBACK_URL_UNAVAILABLE` | 普通响应未提供可用播放地址，不能据此断言未购买（502） |
+| `UPSTREAM_UNAVAILABLE` | 上游服务或响应暂不可用 |
+
+本次诊断不增加付费接口回退或解密，也不改变内容权限。线上日志中目录成功、播放返回 403 只能定位到播放阶段；旧响应没有细分原因，不能单靠旧文案判定是否缺少会员权益。
+
 ## 验证与交付
+
+`NMTS deployed transport` 只在部署完成后手动触发，或作为正式发布的前置检查执行，不随检查脚本的 push 自动探测旧服务。它要求线上服务支持个人授权能力校验；云端仍为旧版时会明确失败，正式发布不能绕过此检查。源码契约测试仍在每次相关 push / PR 的 GitHub runner 上运行。
 
 1. 在 GitHub Actions 运行 `NMTS source guards` 与 `NMTS cloud contracts`，记录提交 SHA、运行链接和实际结果。
 2. 在同一提交运行 Android 与 iOS 工作流，核对应用身份、版本号和测试结果。

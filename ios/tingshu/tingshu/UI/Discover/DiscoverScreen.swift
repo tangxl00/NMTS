@@ -16,6 +16,7 @@ struct DiscoverScreen: View {
     @State private var viewModel = DiscoverViewModel()
     /// 默认有声书；格式 "3" 或 "3|文学"，顶部分类始终可见。
     @State private var selectedCategoryId = "3"
+    @ScaledMetric(relativeTo: .body) private var categoryMenuHeight: CGFloat = 58
     @FocusState private var searchFieldFocused: Bool
     @State private var keyword = ""
     @State private var searchMode = false
@@ -349,48 +350,65 @@ struct DiscoverScreen: View {
         let subValue = parts.count > 1 ? parts[1] : ""
         let subName = category?.subs.first(where: { $0.value == subValue })?.name ?? "全部"
         return VStack(spacing: 0) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 12) {
+            GeometryReader { geometry in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 10) {
                     ForEach(XimalayaCatalog.discoveryCategories) { item in
-                        Button { openCategory(item.id) } label: {
-                            VStack(spacing: 9) {
-                                Text(item.name)
-                                    .font(.subheadline.weight(categoryID == item.id ? .bold : .medium))
-                                    .foregroundStyle(categoryID == item.id ? Color.accentColor : Color.primary)
-                                    .fixedSize()
-                                Capsule().fill(categoryID == item.id ? Color.accentColor : Color.clear)
-                                    .frame(height: 3)
+                        let tint = discoveryMenuColor(item.id)
+                        Menu {
+                            Button { openCategory(item.id) } label: {
+                                if categoryID == item.id && subValue.isEmpty {
+                                    Label("全部", systemImage: "checkmark")
+                                } else {
+                                    Text("全部")
+                                }
                             }
-                            .padding(.horizontal, 4).padding(.top, 12).padding(.bottom, 3)
+                            .accessibilityIdentifier("ximalaya_subcategory_\(item.id)_all")
+                            ForEach(item.subs, id: \.value) { sub in
+                                Button { openCategory(item.id, sub: sub.value) } label: {
+                                    if categoryID == item.id && subValue == sub.value {
+                                        Label(sub.name, systemImage: "checkmark")
+                                    } else {
+                                        Text(sub.name)
+                                    }
+                                }
+                                .accessibilityIdentifier("ximalaya_subcategory_\(item.id)_\(sub.value)")
+                            }
+                        } label: {
+                            HStack(spacing: 6) {
+                                Text(categoryID == item.id && !subValue.isEmpty ? subName : item.name)
+                                    .font(.body)
+                                    .fontWeight(categoryID == item.id ? .semibold : .regular)
+                                Image(systemName: "chevron.down")
+                                    .font(.footnote)
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(tint.opacity(0.12))
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 8)
+                                    .stroke(tint.opacity(categoryID == item.id ? 0.5 : 0.3), lineWidth: 0.5)
+                            )
+                            .foregroundStyle(tint)
                             .contentShape(Rectangle())
                         }
+                        .fixedSize()
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("ximalaya_category_\(item.id)")
+                        .accessibilityLabel(categoryID == item.id && !subValue.isEmpty ? subName : item.name)
+                        .accessibilityValue(categoryID == item.id ? subName : "全部")
                         .accessibilityAddTraits(categoryID == item.id ? .isSelected : [])
                     }
-                }.padding(.horizontal, 16)
-            }
-            .accessibilityIdentifier("discover_category_tabs")
-            HStack {
-                Text("三级分类").font(.footnote).foregroundStyle(.secondary)
-                Spacer()
-                Menu {
-                    Button("全部") { openCategory(categoryID) }
-                    ForEach(category?.subs ?? [], id: \.value) { sub in
-                        Button(sub.name) { openCategory(categoryID, sub: sub.value) }
                     }
-                } label: {
-                    HStack(spacing: 7) {
-                        Text(subName).lineLimit(1)
-                        Image(systemName: "chevron.down").font(.caption.weight(.semibold))
-                    }
-                    .font(.subheadline.weight(.medium))
-                    .padding(.horizontal, 12).frame(minHeight: 44)
-                    .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10))
+                    // 窄屏横滑，宽屏仍与朝夕发现页一样整组居中。
+                    .frame(minWidth: max(0, geometry.size.width - 32), alignment: .center)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
                 }
-                .accessibilityIdentifier("discover_subcategory_menu")
-                .accessibilityValue(subName)
-            }.padding(.horizontal, 16).padding(.vertical, 8)
+                .accessibilityIdentifier("discover_category_tabs")
+            }
+            .frame(height: categoryMenuHeight)
             Divider().padding(.bottom, 8)
             if let error = viewModel.loadError, viewModel.albums.isEmpty {
                 ContentUnavailableView {
@@ -404,7 +422,7 @@ struct DiscoverScreen: View {
                 if viewModel.isLoading {
                     ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
-                    ContentUnavailableView("暂无内容", systemImage: "books.vertical", description: Text("试试其他三级分类"))
+                    ContentUnavailableView("暂无内容", systemImage: "books.vertical", description: Text("点击上方分类选择其他内容"))
                 }
             } else {
                 ScrollView {
@@ -455,6 +473,12 @@ struct DiscoverScreen: View {
                     src: SourceRegistry.XIMALAYA_FM, categoryId: requestedCategory))
             }
         }
+    }
+
+    private func discoveryMenuColor(_ id: Int) -> Color {
+        let colors: [Color] = [.teal, .purple, .orange, .blue, .teal]
+        let index = XimalayaCatalog.discoveryCategories.firstIndex(where: { $0.id == id }) ?? 0
+        return colors[index % colors.count]
     }
     /// build 41 · 收焦实现（build 43 沿用）：UIKit resignFirstResponder 零重渲染。
     /// build 45 · 反馈 4：五处局部挂载全删后已无调用点，方法一并移除——

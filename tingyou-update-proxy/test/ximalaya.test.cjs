@@ -50,6 +50,53 @@ test('normal search, rank and album metadata match the client contract', async (
   assert.equal((await f.get('album', { albumId: '12' })).album.intro, '简介');
 });
 
+test('catalog cover paths retain the original client normalization across every album operation', async () => {
+  const fixtures = [
+    { operation: 'browse', query: { category: '3' },
+      data: { ret: 200, data: { albums: [{ ...row,
+        albumCoverPath: '  group1/M00/fixture.jpg!op_type=5&upload_type=cover  ' }], total: 1 } },
+      expected: 'https://imagev2.xmcdn.com/group1/M00/fixture.jpg',
+      read: result => result.items[0] },
+    { operation: 'search', query: { q: '公开' },
+      data: { ret: 200, data: { result: { response: { docs: [{ ...row, albumCoverPath: '',
+        cover_path: '//image.xmcdn.com/group1/fixture.png!op_type=3&columns=290' }], numFound: 1 } } } },
+      expected: 'https://image.xmcdn.com/group1/fixture.png',
+      read: result => result.items[0] },
+    { operation: 'ranks', query: {},
+      data: { ret: 200, data: { rankList: [{ title: '榜单', albums: [{ ...row, albumCoverPath: null,
+        cover: 'HTTP://imagev2.xmcdn.com/group1/fixture.jpeg!op_type=5&name=webp' }] }] } },
+      expected: 'https://imagev2.xmcdn.com/group1/fixture.jpeg',
+      read: result => result.boards[0].albums[0] },
+    { operation: 'album', query: { albumId: '12' },
+      data: { ret: 200, data: { albumPageMainInfo: { ...row,
+        albumCoverPath: 'https://image.xmcdn.com.evil/fixture.jpg', cover: '/storages/fixture.jpg!op_type=5' } } },
+      expected: 'https://imagev2.xmcdn.com/storages/fixture.jpg',
+      read: result => result.album }
+  ];
+  for (const fixture of fixtures) {
+    const f = provider(() => fixture.data);
+    const album = fixture.read(await f.get(fixture.operation, fixture.query));
+    assert.equal(album.coverUrl, fixture.expected, fixture.operation);
+    assert.equal(f.calls.length, 1, 'normalizing covers must not fetch any image or media');
+    assert.equal(f.calls[0].url.origin, 'https://www.ximalaya.com');
+  }
+});
+
+test('cover normalization keeps the CDN boundary and skips invalid or empty field candidates', async () => {
+  for (const candidate of ['https://evilxmcdn.com/fixture.jpg', '//image.xmcdn.com.evil/fixture.jpg',
+    'https://user@image.xmcdn.com/fixture.jpg', 'https://image.xmcdn.com:8443/fixture.jpg',
+    'javascript:alert(1)', 'data:image/png;base64,fixture',
+    'https://image.xmcdn.com/fixture.jpg#fragment', 'group1/fixture' + String.fromCharCode(10) + '.jpg',
+    '', null, { url: 'https://image.xmcdn.com/fixture.jpg' }]) {
+    const f = provider(() => ({ ret: 200, data: { albums: [{ ...row, albumCoverPath: candidate }], total: 1 } }));
+    assert.equal((await f.get('browse', { category: '3' })).items[0].coverUrl, '');
+    assert.equal(f.calls.length, 1);
+  }
+  const f = provider(() => ({ ret: 200, data: { albums: [{ ...row, albumCoverPath: '',
+    cover_path: 'https://evil.test/cover.jpg', coverUrl: '//imagev2.xmcdn.com/fixture.jpg' }], total: 1 } }));
+  assert.equal((await f.get('browse', { category: '3' })).items[0].coverUrl, 'https://imagev2.xmcdn.com/fixture.jpg');
+});
+
 test('chapter pagination deduplicates and preserves paid flags instead of inventing free access', async () => {
   const f = provider(url => ({ ret: 200, data: { tracksAudioPlay: url.searchParams.get('num') === '1'
     ? Array.from({ length: 30 }, (_, n) => ({ trackId: n + 1, index: n + 1, trackName: '第' + (n + 1) + '集', isPaid: n === 0 }))
@@ -95,8 +142,46 @@ test('playback uses only a normal direct URL and never falls back to a paid endp
   assert.equal(f.calls[0].init.headers.Cookie, 'session=fixture-cloud-cookie');
   assert.equal(f.calls[0].init.headers.Authorization, undefined);
   const unavailable = provider(() => ({ is_paid: true, ep: 'unsupported-encrypted-response' }));
-  await assert.rejects(unavailable.get('play', { chapterId: '77' }), error => error.status === 403);
+  await assert.rejects(unavailable.get('play', { chapterId: '77' }),
+    error => error.status === 502 && error.code === 'PLAYBACK_URL_UNAVAILABLE');
   assert.equal(unavailable.calls.length, 1);
+});
+
+test('ordinary playback candidates normalize separately and retain an available lower-quality URL', async () => {
+  const direct = 'https://audio.xmcdn.com/fixture.m4a?token=fixture-signed-query';
+  const fixtures = [
+    { play_path_64: '  ' + direct + '  ' },
+    { play_path_64: '//audio.xmcdn.com/fixture.m4a?token=fixture-signed-query' },
+    { play_path_64: '   ', play_path_32: ' HTTP://audio.xmcdn.com/fixture.m4a?token=fixture-signed-query ' },
+    { play_path_64: { url: direct }, play_path_32: null, play_path: direct },
+    { play_path_64: 'https://evilxmcdn.com/fixture.m4a', play_path_32: direct }
+  ];
+  for (const data of fixtures) {
+    const f = provider(() => data);
+    assert.deepEqual(await f.get('play', { chapterId: '77' }), { url: direct });
+    assert.equal(f.calls.length, 1, 'the provider must not probe media or try another endpoint');
+    assert.equal(f.calls[0].url.href, 'https://m.ximalaya.com/tracks/77.json');
+  }
+});
+
+test('unusable ordinary playback candidates never bypass the media boundary or hide valid alternatives', async () => {
+  const direct = 'https://audio.xmcdn.com/fixture.m4a';
+  const candidates = [null, 64, '', '   ', { url: direct },
+    'https://evilxmcdn.com/fixture.m4a', '//audio.xmcdn.com.evil/fixture.m4a',
+    'https://user:password@audio.xmcdn.com/fixture.m4a',
+    'https://audio.xmcdn.com:8443/fixture.m4a', 'https://audio.xmcdn.com/fixture.m4a#fragment',
+    'javascript:alert(1)', 'ftp://audio.xmcdn.com/fixture.m4a',
+    'https://audio.' + String.fromCharCode(10) + 'xmcdn.com/fixture.m4a',
+    'https://audio.xmcdn.com/' + String.fromCharCode(92) + 'fixture.m4a'];
+  for (const candidate of candidates) {
+    const fallback = provider(() => ({ play_path_64: candidate, play_path_32: candidate, play_path: direct }));
+    assert.deepEqual(await fallback.get('play', { chapterId: '77' }), { url: direct });
+    assert.equal(fallback.calls.length, 1);
+    const unavailable = provider(() => ({ play_path_64: candidate, play_path_32: candidate }));
+    await assert.rejects(unavailable.get('play', { chapterId: '77' }),
+      error => error.status === 502 && error.code === 'PLAYBACK_URL_UNAVAILABLE');
+    assert.equal(unavailable.calls.length, 1);
+  }
 });
 
 test('anonymous mode is opt-in, Cookie-free, and rejects supplied invalid credentials', async () => {

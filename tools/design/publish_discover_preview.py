@@ -35,7 +35,7 @@ except HTTPError as error:
     head = source
 tree = api('GET', '/git/commits/' + head)['tree']['sha']
 files = sorted((Path(os.environ['RUNNER_TEMP']) / 'nmts-discover').glob('*.png'))
-assert len(files) == 4, 'Expected light/dark, top/bottom renders'
+assert len(files) == 6, 'Expected light/dark, initial/menu/selected renders'
 entries = []
 for file in files:
     with Image.open(file) as image:
@@ -48,12 +48,15 @@ readme = chr(10).join([
     '# NMTS 发现页实际组件预览', '',
     'Source commit: ' + source, '',
     '由实际 Flutter DiscoverScreen 在 GitHub 托管 runner 渲染；非真机截图。',
-    '顶部五个横向菜单：有声书、相声评书、儿童、历史、广播剧；下拉选择三级分类，书籍三列宫格。',
+    '分类菜单参考朝夕听书发现页：单行彩色胶囊，点击直接下拉，当前选项带勾；选择文学等子分类后胶囊显示子分类名，切换其他父分类后原胶囊恢复父类名。五分类在窄屏可横滑，书籍三列宫格。',
+    '参考实现：tangxl00/tingshu 的 225a74b0d39c19db4c6a5cb85e8287ef68939aca；沿用 NMTS 自己的分类与目录数据。',
     '使用实际页面组件与 CI 模拟目录元数据，非真实推荐书籍，不包含音频或个人书架数据。全部图像仅保留在 GitHub。', '',
     '| 浅色首屏 | 浅色下拉菜单 |', '| --- | --- |',
     '| ![](discover-light-top.png) | ![](discover-light-bottom.png) |', '',
     '| 深色首屏 | 深色下拉菜单 |', '| --- | --- |',
     '| ![](discover-dark-top.png) | ![](discover-dark-bottom.png) |', '',
+    '| 浅色选中文学 | 深色选中文学 |', '| --- | --- |',
+    '| ![](discover-light-selected.png) | ![](discover-dark-selected.png) |', '',
 ])
 blob = api('POST', '/git/blobs', {'content': readme, 'encoding': 'utf-8'})
 entries.append({'path': 'docs/discover/README.md', 'mode': '100644',

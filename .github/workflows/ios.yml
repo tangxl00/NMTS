@@ -114,6 +114,15 @@ jobs:
           test "$(plutil -extract CFBundleIdentifier raw -o - "$PLIST")" = com.tangxl00.nmts.ios
           test "$(plutil -extract CFBundleDisplayName raw -o - "$PLIST")" = 牛马听书
           test "$(plutil -extract NMTSCloudBaseURL raw -o - "$PLIST")" = "$NMTS_CLOUD_BASE_URL"
+          python3 - "$PLIST" <<'PY'
+          import plistlib
+          import sys
+          from pathlib import Path
+          info = plistlib.loads(Path(sys.argv[1]).read_bytes())
+          schemes = [scheme for entry in info.get('CFBundleURLTypes', [])
+                     for scheme in entry.get('CFBundleURLSchemes', [])]
+          assert schemes == ['nmts'], 'The archive must not claim another app URL scheme'
+          PY
           if find "$APP" -type f \( -name '*.store' -o -name '*.sqlite' -o -name '*.sqlite3' \) | grep -q .; then
             echo '::error::App bundle must not contain a prepopulated bookshelf database'; exit 1
           fi
@@ -133,7 +142,7 @@ jobs:
             echo '## NMTS iOS'
             echo "Commit: $GITHUB_SHA"
             echo "Version: $VERSION ($BUILD)"
-            echo 'Unit tests, fresh-install empty shelf, real cloud authorization navigation, and archived endpoint verification passed. IPA requires personal signing.'
+            echo 'Unit tests including private-store migration/deletion isolation, fresh-install empty shelf, real cloud authorization navigation, and archived endpoint/URL scheme verification passed. IPA requires personal signing; re-signed permissions still need device confirmation.'
             shasum -a 256 artifact/*.ipa
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4

@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 
 const read = file => readFileSync(new URL('../src/' + file, import.meta.url), 'utf8');
 const page = '<!doctype html><html lang="zh-CN"><meta charset="utf-8">' +
@@ -88,22 +88,121 @@ const page = '<!doctype html><html lang="zh-CN"><meta charset="utf-8">' +
   })().catch(e => parent.document.body.setAttribute('data-result', e.message));
 </script></html>`;
 
+// Observe the page's completion signal through DevTools. --dump-dom can finish
+// when a fixed virtual-time budget expires before an iframe's module starts.
+async function browserResult(file, dir) {
+  const browser = spawn('google-chrome', [
+    '--headless', '--disable-background-networking', '--no-first-run', '--disable-gpu',
+    '--user-data-dir=' + join(dir, 'browser'), '--window-size=1360,1050',
+    '--remote-debugging-pipe', '--no-startup-window'
+  ], { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'] });
+  const exited = new Promise(resolve => browser.once('close', resolve));
+  let stderr = '';
+  browser.stderr.setEncoding('utf8').on('data', data => { stderr = (stderr + data).slice(-4000); });
+  const pending = new Map();
+  const listeners = new Set();
+  let serial = 0;
+  let buffer = '';
+  const rejectPending = error => {
+    for (const entry of pending.values()) entry.reject(error);
+    pending.clear();
+  };
+  browser.once('error', rejectPending);
+  browser.once('exit', code => rejectPending(new Error('Chrome exited ' + code + ': ' + stderr)));
+  browser.stdio[3].on('error', rejectPending);
+  browser.stdio[4].setEncoding('utf8').on('data', data => {
+    buffer += data;
+    let end;
+    while ((end = buffer.indexOf('\0')) !== -1) {
+      const message = JSON.parse(buffer.slice(0, end));
+      buffer = buffer.slice(end + 1);
+      if (message.id) {
+        const entry = pending.get(message.id);
+        if (!entry) continue;
+        pending.delete(message.id);
+        if (message.error) entry.reject(new Error(JSON.stringify(message.error)));
+        else entry.resolve(message.result);
+      } else {
+        for (const listener of listeners) listener(message);
+      }
+    }
+  });
+  const request = (method, params = {}, sessionId) => new Promise((resolve, reject) => {
+    const id = ++serial;
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      reject(new Error('DevTools timed out: ' + method + ': ' + stderr));
+    }, 20000);
+    pending.set(id, {
+      resolve: value => { clearTimeout(timer); resolve(value); },
+      reject: error => { clearTimeout(timer); reject(error); },
+    });
+    browser.stdio[3].write(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }) + '\0');
+  });
+  let cancelLoad = () => {};
+  try {
+    const { targetId } = await request('Target.createTarget', { url: 'about:blank' });
+    const { sessionId } = await request('Target.attachToTarget', { targetId, flatten: true });
+    await request('Page.enable', {}, sessionId);
+    await request('Page.setLifecycleEventsEnabled', { enabled: true }, sessionId);
+    const completedLoads = new Set();
+    let expectedLoader;
+    let finishLoad;
+    const loaded = new Promise((resolve, reject) => {
+      const timer = setTimeout(() => { listeners.delete(listener); reject(new Error('Dashboard page did not load')); }, 15000);
+      finishLoad = () => { clearTimeout(timer); listeners.delete(listener); resolve(); };
+      cancelLoad = finishLoad;
+      const listener = message => {
+        if (message.sessionId === sessionId && message.method === 'Page.lifecycleEvent' && message.params.name === 'load') {
+          completedLoads.add(message.params.loaderId);
+          if (message.params.loaderId === expectedLoader) finishLoad();
+        }
+      };
+      listeners.add(listener);
+    });
+    const navigation = await request('Page.navigate', { url: pathToFileURL(file).href }, sessionId);
+    if (navigation.errorText) throw new Error('Dashboard navigation failed: ' + navigation.errorText);
+    expectedLoader = navigation.loaderId;
+    if (completedLoads.has(expectedLoader)) finishLoad();
+    await loaded;
+    const value = await request('Runtime.evaluate', {
+      expression: String.raw`new Promise(resolve => {
+        let timer;
+        const finish = result => { clearTimeout(timer); observer.disconnect(); resolve(result); };
+        const read = () => {
+          const value = document.body?.dataset.result;
+          if (value && value !== 'running') finish(value);
+        };
+        const observer = new MutationObserver(read);
+        observer.observe(document.body, { attributes: true, attributeFilter: ['data-result'] });
+        timer = setTimeout(() => finish('Timed out waiting for dashboard completion'), 10000);
+        read();
+      })`,
+      awaitPromise: true, returnByValue: true,
+    }, sessionId);
+    assert.equal(value.exceptionDetails, undefined, JSON.stringify(value.exceptionDetails));
+    return value.result.value;
+  } finally {
+    cancelLoad();
+    const force = setTimeout(() => browser.kill('SIGKILL'), 1000);
+    if (browser.pid && browser.exitCode === null && browser.signalCode === null) {
+      try { await request('Browser.close'); } catch {}
+    }
+    await exited;
+    clearTimeout(force);
+  }
+}
+
 for (const width of [360, 760, 800, 1200]) {
-  test('dashboard renders, refreshes and cleans up at ' + width + 'px', t => {
+  test('dashboard renders, refreshes and cleans up at ' + width + 'px', { timeout: 45000 }, async t => {
     const dir = mkdtempSync(join(tmpdir(), 'device-dashboard-'));
     t.after(() => rmSync(dir, { recursive: true, force: true }));
     const file = join(dir, 'page.html');
     // Chrome may clamp the outer window on narrow screens. Give the dashboard
     // its own CSS viewport and verify the actual width in the frame.
     const srcdoc = page.replaceAll('&', '&amp;').replaceAll('"', '&quot;');
-    writeFileSync(file, '<!doctype html><meta charset="utf-8"><body>' +
+    writeFileSync(file, '<!doctype html><meta charset="utf-8"><body data-result="running">' +
       '<iframe name="' + width + '" width="' + width + '" height="950" srcdoc="' + srcdoc + '"></iframe>');
-    const run = spawnSync('google-chrome', [
-      '--headless', '--disable-background-networking', '--no-first-run', '--disable-gpu',
-      '--user-data-dir=' + join(dir, 'browser'), '--window-size=1360,1050',
-      '--virtual-time-budget=3000', '--dump-dom', pathToFileURL(file).href
-    ], { encoding: 'utf8', timeout: 15000 });
-    assert.equal(run.status, 0, run.error?.message || run.stderr?.slice(-400));
-    assert.equal(run.stdout.match(/<body[^>]*data-result="([^"]+)"/)?.[1], 'passed');
+    assert.equal(await browserResult(file, dir), 'passed');
   });
 }

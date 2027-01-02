@@ -2,10 +2,6 @@ import Foundation
 
 /// 只访问 NMTS 云端授权服务；上游音源、账号会话和播放解析均由云端管理。
 enum XimalayaAdapter {
-    struct PaidError: LocalizedError, Sendable {
-        var errorDescription: String? { "当前账号没有此内容的访问权限" }
-    }
-
     private struct AlbumDTO: Decodable {
         let albumId: Int64
         let title: String
@@ -32,10 +28,19 @@ enum XimalayaAdapter {
         }
     }
     private struct Page: Decodable { let items: [AlbumDTO]; let hasMore: Bool? }
+    private struct Access: Decodable { let access: String }
 
     /// 成功响应还须符合真实目录结构，避免把 HTML 或错误 JSON 当成授权成功。
     static func validateAccessCode(_ candidate: String, baseURL: URL? = NMTSCloud.baseURL,
                                    session: URLSession = NMTSCloud.session) async throws {
+        do {
+            let identity = try await NMTSCloud.request("audio/v1/access", baseURL: baseURL, token: candidate, session: session)
+            guard let access = try? JSONDecoder().decode(Access.self, from: identity), access.access == "personal" else {
+                throw NMTSCloud.ServiceError(status: 501, code: .accessCheckUnsupported)
+            }
+        } catch let error as NMTSCloud.ServiceError where [404, 405, 501].contains(error.status) {
+            throw NMTSCloud.ServiceError(status: error.status, code: .accessCheckUnsupported)
+        }
         let data = try await NMTSCloud.request("audio/v1/browse",
             query: ["category": "3", "page": "1"], baseURL: baseURL, token: candidate, session: session)
         _ = try JSONDecoder().decode(Page.self, from: data)
@@ -119,16 +124,17 @@ enum XimalayaAdapter {
         return ["albumId": String(albumId), "chapterId": String(chapterId)]
     }
 
-    static func playUrl(albumId: Int64, chapterId: Int64) async throws -> String {
-        do {
-            let response = try await load("play", query: playbackQuery(albumId: albumId, chapterId: chapterId), as: Playback.self)
-            guard let url = URL(string: response.url), url.scheme?.lowercased() == "https",
-                  let host = url.host, !host.isEmpty, url.user == nil, url.password == nil else {
-                throw NMTSCloud.ServiceError(status: 502)
-            }
-            return url.absoluteString
-        } catch let error as NMTSCloud.ServiceError where error.status == 403 {
-            throw PaidError()
+    static func playUrl(albumId: Int64, chapterId: Int64, baseURL: URL? = NMTSCloud.baseURL,
+                        token: String? = NMTSAccessCodeStore.token, session: URLSession = NMTSCloud.session) async throws -> String {
+        clearLegacySession()
+        let data = try await NMTSCloud.request("audio/v1/play",
+            query: playbackQuery(albumId: albumId, chapterId: chapterId),
+            baseURL: baseURL, token: token, session: session)
+        let response = try JSONDecoder().decode(Playback.self, from: data)
+        guard let url = URL(string: response.url), url.scheme?.lowercased() == "https",
+              let host = url.host, !host.isEmpty, url.user == nil, url.password == nil else {
+            throw NMTSCloud.ServiceError(status: 502, code: .playbackURLUnavailable)
         }
+        return url.absoluteString
     }
 }

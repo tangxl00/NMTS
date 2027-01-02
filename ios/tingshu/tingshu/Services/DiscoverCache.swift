@@ -46,9 +46,7 @@ final class DiskDiscoverCache: DiscoverCacheStore, @unchecked Sendable {
     private let maxTotalBytes: Int
 
     init(directory: URL? = nil, maxTotalBytes: Int = 2 * 1024 * 1024, validKeyPrefixes: [String]? = nil) {
-        let base = directory ?? FileManager.default
-            .urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("DiscoverCache", isDirectory: true)
+        let base = directory ?? NMTSStorage.cacheDirectory("DiscoverCache")
         self.dir = base
         self.maxTotalBytes = maxTotalBytes
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

@@ -65,15 +65,15 @@ final class Build247FeatureTests: XCTestCase {
 
     func testVersionLanding247() throws {
         let yml = try Self.source("project.yml")
-        XCTAssertTrue(yml.contains("MARKETING_VERSION: 1.0.2"))
-        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 3"))
+        XCTAssertTrue(yml.contains("MARKETING_VERSION: 1.0.3"))
+        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 4"))
         let plist = try Self.source("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>1.0.2</string>"))
-        XCTAssertTrue(plist.contains("<string>3</string>"))
+        XCTAssertTrue(plist.contains("<string>1.0.3</string>"))
+        XCTAssertTrue(plist.contains("<string>4</string>"))
         let pubspec = try Self.source("../../android_app/pubspec.yaml")
-        XCTAssertTrue(pubspec.contains("version: 1.0.2+3"))
+        XCTAssertTrue(pubspec.contains("version: 1.0.3+4"))
         let meta = try Self.source("../../android_app/lib/core/app_meta.dart")
-        XCTAssertTrue(meta.contains("version = '1.0.2'"))
+        XCTAssertTrue(meta.contains("version = '1.0.3'"))
     }
 
     // MARK: - 5. 发现页三段式（所有音源）
@@ -112,12 +112,13 @@ final class Build247FeatureTests: XCTestCase {
         XCTAssertTrue(ios.contains("ForEach(XimalayaCatalog.discoveryCategories)"))
         XCTAssertTrue(ios.contains("openCategory(item.id)"))
         XCTAssertTrue(ios.contains("accessibilityIdentifier(\"ximalaya_category_\\(item.id)\")"))
-        XCTAssertTrue(ios.contains("accessibilityIdentifier(\"discover_subcategory_menu\")"))
+        XCTAssertTrue(ios.contains("openCategory(item.id, sub: sub.value)"))
+        XCTAssertFalse(ios.contains("Text(\"三级分类\")"))
         let and = try Self.source("../../android_app/lib/ios_style/discover_screen.dart")
         XCTAssertTrue(and.contains("XimalayaCatalog.discoveryCategories"))
         XCTAssertTrue(and.contains("void _openCategory(int id, {String? sub})"))
-        XCTAssertTrue(and.contains("ValueKey('ximalaya_category_${item.id}')"))
-        XCTAssertTrue(and.contains("ValueKey('discover_subcategory_menu')"))
+        XCTAssertTrue(and.contains("ValueKey('ximalaya_category_${entry.value.id}')"))
+        XCTAssertTrue(and.contains("PopupMenuButton<String>"))
         // 发现页音源选择入口已移除
         XCTAssertFalse(ios.contains("browseSource"))
         XCTAssertFalse(and.contains("_browseSources"))

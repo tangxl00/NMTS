@@ -2,7 +2,9 @@
 
 // Normal catalog endpoints only. This adapter never decrypts a paid response or
 // follows a content URL; playback returns only a URL supplied by the normal API.
-const reject = status => { throw Object.assign(new Error('内容服务暂不可用'), { status }); };
+const reject = (status, code = status === 403 ? 'UPSTREAM_ACCESS_DENIED' : 'UPSTREAM_UNAVAILABLE') => {
+  throw Object.assign(new Error('内容服务暂不可用'), { status, code });
+};
 const text = value => String(value ?? '').replace(/<[^>]*>/g, '').trim().slice(0, 8192);
 const number = value => Number.isFinite(Number(value)) && Number(value) >= 0
   ? Math.min(Number.MAX_SAFE_INTEGER, Math.trunc(Number(value))) : 0;
@@ -12,13 +14,41 @@ const id = value => {
   return parsed;
 };
 const rows = value => Array.isArray(value) && value.length <= 12000 ? value : reject(502);
-const https = value => typeof value !== 'string' ? '' :
-  value.toLowerCase().startsWith('http://') ? 'https://' + value.slice(7) : value;
-const cover = value => {
+const https = value => {
+  if (typeof value !== 'string') return '';
+  const raw = value.trim();
+  if (raw.startsWith('//')) return 'https:' + raw;
+  return raw.toLowerCase().startsWith('http://') ? 'https://' + raw.slice(7) : raw;
+};
+const playbackURL = value => {
+  const raw = https(value);
+  if (!raw || /[\\\u0000-\u001f\u007f]/.test(raw)) return '';
   try {
-    const url = new URL(https(value));
-    if (url.protocol === 'https:' && !url.username && !url.password && !url.port &&
+    const url = new URL(raw);
+    if (url.protocol === 'https:' && !url.username && !url.password && !url.port && !url.hash &&
         (url.hostname === 'xmcdn.com' || url.hostname.endsWith('.xmcdn.com'))) return url.href;
+  } catch {}
+  return '';
+};
+const cover = value => {
+  if (typeof value !== 'string') return '';
+  let raw = value.trim();
+  if (!raw || /[\\\u0000-\u001f\u007f]/.test(raw)) return '';
+  // The normal catalog also returns protocol-relative and storage-relative
+  // image paths. Keep the same CDN resolution as the original client adapter.
+  if (raw.startsWith('//')) raw = 'https:' + raw;
+  else if (!/^[A-Za-z][A-Za-z0-9+.-]*:/.test(raw)) {
+    raw = 'https://imagev2.xmcdn.com/' + raw.replace(/^\/+/, '');
+  }
+  try {
+    const url = new URL(https(raw));
+    if (url.protocol === 'https:' && !url.username && !url.password && !url.port && !url.hash &&
+        (url.hostname === 'xmcdn.com' || url.hostname.endsWith('.xmcdn.com'))) {
+      // CDN processing suffixes can force a different image format. The source
+      // image before ! is the established cross-platform cover contract.
+      url.pathname = url.pathname.split('!')[0];
+      return url.href;
+    }
   } catch {}
   return '';
 };
@@ -26,7 +56,8 @@ const book = row => ({
   albumId: id(row.albumId ?? row.id),
   title: text(row.albumTitle ?? row.title),
   author: text(row.albumUserNickName ?? row.anchorName ?? row.nickname ?? row.author),
-  coverUrl: cover(row.albumCoverPath ?? row.cover_path ?? row.coverUrl ?? row.imgPath ?? row.cover),
+  coverUrl: [row.albumCoverPath, row.cover_path, row.coverUrl, row.imgPath, row.cover]
+    .map(cover).find(Boolean) || '',
   intro: text(row.shortIntro) || text(row.richIntro) || text(row.intro),
   chapterCount: number(row.albumTrackCount ?? row.tracksCount ?? row.tracks_count ?? row.trackCount ?? row.tracks),
   playCount: number(row.albumPlayCount ?? row.playCount ?? row.play),
@@ -128,8 +159,13 @@ exports.createXimalayaProvider = function ({ env = process.env, request = global
     }
     if (operation === 'play') {
       const data = await json('/tracks/' + id(query.get('chapterId')) + '.json', {}, true);
-      const url = https(data.play_path_64 || data.play_path_32 || data.play_path);
-      if (!url) reject(403);
+      // Ordinary candidates are independent: an empty or unsafe higher-quality
+      // entry must not hide a usable URL already supplied by the same response.
+      const url = [data.play_path_64, data.play_path_32, data.play_path]
+        .map(playbackURL).find(Boolean);
+      // A missing ordinary URL does not establish whether a session, entitlement,
+      // provider response format or content availability caused the omission.
+      if (!url) reject(502, 'PLAYBACK_URL_UNAVAILABLE');
       return { url };
     }
     reject(404);

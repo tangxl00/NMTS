@@ -20,7 +20,7 @@ final class CoverImageCache: @unchecked Sendable {
         config.urlCache = URLCache(
             memoryCapacity: 512 * 1024,
             diskCapacity: 20 * 1024 * 1024,
-            diskPath: "CoverImages"
+            diskPath: NMTSStorage.cacheDirectory("CoverImages").path
         )
         config.requestCachePolicy = .useProtocolCachePolicy
         config.httpAdditionalHeaders = ["User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)"]
@@ -73,4 +73,6 @@ final class CoverImageCache: @unchecked Sendable {
         memory.removeAllObjects()
         session.configuration.urlCache?.removeAllCachedResponses()
     }
+
+    var diskUsage: Int64 { Int64(session.configuration.urlCache?.currentDiskUsage ?? 0) }
 }
