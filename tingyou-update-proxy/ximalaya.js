@@ -14,8 +14,22 @@ const id = value => {
   return parsed;
 };
 const rows = value => Array.isArray(value) && value.length <= 12000 ? value : reject(502);
-const https = value => typeof value !== 'string' ? '' :
-  value.toLowerCase().startsWith('http://') ? 'https://' + value.slice(7) : value;
+const https = value => {
+  if (typeof value !== 'string') return '';
+  const raw = value.trim();
+  if (raw.startsWith('//')) return 'https:' + raw;
+  return raw.toLowerCase().startsWith('http://') ? 'https://' + raw.slice(7) : raw;
+};
+const playbackURL = value => {
+  const raw = https(value);
+  if (!raw || /[\\\u0000-\u001f\u007f]/.test(raw)) return '';
+  try {
+    const url = new URL(raw);
+    if (url.protocol === 'https:' && !url.username && !url.password && !url.port && !url.hash &&
+        (url.hostname === 'xmcdn.com' || url.hostname.endsWith('.xmcdn.com'))) return url.href;
+  } catch {}
+  return '';
+};
 const cover = value => {
   if (typeof value !== 'string') return '';
   let raw = value.trim();
@@ -145,7 +159,10 @@ exports.createXimalayaProvider = function ({ env = process.env, request = global
     }
     if (operation === 'play') {
       const data = await json('/tracks/' + id(query.get('chapterId')) + '.json', {}, true);
-      const url = https(data.play_path_64 || data.play_path_32 || data.play_path);
+      // Ordinary candidates are independent: an empty or unsafe higher-quality
+      // entry must not hide a usable URL already supplied by the same response.
+      const url = [data.play_path_64, data.play_path_32, data.play_path]
+        .map(playbackURL).find(Boolean);
       // A missing ordinary URL does not establish whether a session, entitlement,
       // provider response format or content availability caused the omission.
       if (!url) reject(502, 'PLAYBACK_URL_UNAVAILABLE');

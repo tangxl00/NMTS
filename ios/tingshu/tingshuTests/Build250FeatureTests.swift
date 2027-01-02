@@ -1,8 +1,7 @@
 import XCTest
 @testable import tingshu
 
-/// v2.5.0 守卫：发现页四色胶囊导航（音源蓝 / 分段青紫橙，整组居中，
-/// 字号同搜索提示，间距 10pt，文字与箭头 6pt），双端同步。
+/// 发现页书籍网格与父分类菜单保持双端一致，子分类直接从所属父菜单选择。
 final class Build250FeatureTests: XCTestCase {
     private static func source(_ rel: String) throws -> String {
         let root = URL(fileURLWithPath: #filePath)
@@ -15,6 +14,7 @@ final class Build250FeatureTests: XCTestCase {
         XCTAssertTrue(ios.contains("BookGrid {"))
         XCTAssertTrue(ios.contains("ForEach(XimalayaCatalog.discoveryCategories)"))
         XCTAssertTrue(ios.contains("openCategory(item.id)"))
+        XCTAssertTrue(ios.contains("openCategory(item.id, sub: sub.value)"))
         XCTAssertTrue(ios.contains("Menu {"))
         XCTAssertFalse(ios.contains("capsuleColors"),
                        "旧四色胶囊导航已随发现页改版移除")
@@ -23,7 +23,9 @@ final class Build250FeatureTests: XCTestCase {
         XCTAssertTrue(and.contains("BookGrid("))
         XCTAssertTrue(and.contains("_libraryList()"))
         XCTAssertTrue(and.contains("XimalayaCatalog.discoveryCategories"))
-        XCTAssertTrue(and.contains("_openCategory(item.id)"))
+        XCTAssertTrue(and.contains("PopupMenuButton<String>"))
+        XCTAssertTrue(and.contains("_openCategory(item.id, sub: value)"),
+                      "父菜单须把全部或子分类选择交给所属父分类加载")
         XCTAssertFalse(and.contains("_capsuleColors"),
                        "旧四色胶囊导航已随发现页改版移除")
     }

@@ -147,6 +147,43 @@ test('playback uses only a normal direct URL and never falls back to a paid endp
   assert.equal(unavailable.calls.length, 1);
 });
 
+test('ordinary playback candidates normalize separately and retain an available lower-quality URL', async () => {
+  const direct = 'https://audio.xmcdn.com/fixture.m4a?token=fixture-signed-query';
+  const fixtures = [
+    { play_path_64: '  ' + direct + '  ' },
+    { play_path_64: '//audio.xmcdn.com/fixture.m4a?token=fixture-signed-query' },
+    { play_path_64: '   ', play_path_32: ' HTTP://audio.xmcdn.com/fixture.m4a?token=fixture-signed-query ' },
+    { play_path_64: { url: direct }, play_path_32: null, play_path: direct },
+    { play_path_64: 'https://evilxmcdn.com/fixture.m4a', play_path_32: direct }
+  ];
+  for (const data of fixtures) {
+    const f = provider(() => data);
+    assert.deepEqual(await f.get('play', { chapterId: '77' }), { url: direct });
+    assert.equal(f.calls.length, 1, 'the provider must not probe media or try another endpoint');
+    assert.equal(f.calls[0].url.href, 'https://m.ximalaya.com/tracks/77.json');
+  }
+});
+
+test('unusable ordinary playback candidates never bypass the media boundary or hide valid alternatives', async () => {
+  const direct = 'https://audio.xmcdn.com/fixture.m4a';
+  const candidates = [null, 64, '', '   ', { url: direct },
+    'https://evilxmcdn.com/fixture.m4a', '//audio.xmcdn.com.evil/fixture.m4a',
+    'https://user:password@audio.xmcdn.com/fixture.m4a',
+    'https://audio.xmcdn.com:8443/fixture.m4a', 'https://audio.xmcdn.com/fixture.m4a#fragment',
+    'javascript:alert(1)', 'ftp://audio.xmcdn.com/fixture.m4a',
+    'https://audio.' + String.fromCharCode(10) + 'xmcdn.com/fixture.m4a',
+    'https://audio.xmcdn.com/' + String.fromCharCode(92) + 'fixture.m4a'];
+  for (const candidate of candidates) {
+    const fallback = provider(() => ({ play_path_64: candidate, play_path_32: candidate, play_path: direct }));
+    assert.deepEqual(await fallback.get('play', { chapterId: '77' }), { url: direct });
+    assert.equal(fallback.calls.length, 1);
+    const unavailable = provider(() => ({ play_path_64: candidate, play_path_32: candidate }));
+    await assert.rejects(unavailable.get('play', { chapterId: '77' }),
+      error => error.status === 502 && error.code === 'PLAYBACK_URL_UNAVAILABLE');
+    assert.equal(unavailable.calls.length, 1);
+  }
+});
+
 test('anonymous mode is opt-in, Cookie-free, and rejects supplied invalid credentials', async () => {
   for (const [runtime, authorization, expected] of [
     [env, undefined, 200],
