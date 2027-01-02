@@ -10,11 +10,12 @@ const expected = baseline.source;
 const base = new URL(process.env.NMTS_CLOUD_BASE_URL);
 assert.ok(base.protocol === 'https:' && !base.username && !base.password && !base.search && !base.hash);
 const endpoint = path => new URL(base.href.replace(/\/?$/, '/') + path);
-async function checkedFetch(stage, url, options = {}, timeout = 20000) {
+async function checkedFetch(stage, url, options = {}, timeout = 20000, inspect = response => response) {
   console.log('Checking ' + stage);
   for (let attempt = 1; attempt <= 3; attempt++) {
     try {
-      return await fetch(url, { ...options, signal: AbortSignal.timeout(timeout) });
+      const response = await fetch(url, { ...options, signal: AbortSignal.timeout(timeout) });
+      return await inspect(response);
     } catch (error) {
       const transient = ['UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_SOCKET', 'ETIMEDOUT', 'ECONNRESET', 'EAI_AGAIN']
         .includes(error.cause?.code) || error.name === 'TimeoutError';
@@ -69,17 +70,18 @@ for (const cover of [...new Set(covers)].slice(0, 3)) {
   const url = new URL(cover);
   assert.ok(url.protocol === 'https:' && !url.username && !url.password && !url.port && !url.hash);
   assert.ok(url.hostname === 'xmcdn.com' || url.hostname.endsWith('.xmcdn.com'));
-  const image = await checkedFetch('catalog cover ' + (checkedCovers + 1), url,
-    { redirect: 'error', cache: 'no-store' }, 15000);
-  assert.equal(image.status, 200, 'Sampled cover image request must succeed');
-  assert.ok(image.headers.get('content-type')?.toLowerCase().startsWith('image/'), 'Cover must have an image Content-Type');
-  assert.ok(image.body, 'Cover image must contain a body');
-  const reader = image.body.getReader();
-  try {
-    assert.ok((await reader.read()).value?.byteLength > 0, 'Cover image must contain bytes');
-  } finally {
-    await reader.cancel();
-  }
+  await checkedFetch('catalog cover ' + (checkedCovers + 1), url,
+    { redirect: 'error', cache: 'no-store' }, 30000, async image => {
+      assert.equal(image.status, 200, 'Sampled cover image request must succeed');
+      assert.ok(image.headers.get('content-type')?.toLowerCase().startsWith('image/'), 'Cover must have an image Content-Type');
+      assert.ok(image.body, 'Cover image must contain a body');
+      const reader = image.body.getReader();
+      try {
+        assert.ok((await reader.read()).value?.byteLength > 0, 'Cover image must contain bytes');
+      } finally {
+        await reader.cancel();
+      }
+    });
   checkedCovers++;
 }
 console.log('NMTS deployed transport, exact runtime identifier, retired cookie route and unauthorized browse passed.');
