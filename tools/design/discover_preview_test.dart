@@ -95,8 +95,10 @@ void main() {
         });
       }
       await capture('top');
-      await tester.tap(find.byKey(const Key('discover_subcategory_menu')));
+      await tester.tap(find.byKey(const Key('ximalaya_category_3')));
       await tester.pumpAndSettle();
+      expect(find.byKey(const Key('ximalaya_option_3_all')), findsOneWidget);
+      expect(find.text('文学'), findsOneWidget);
       await capture('bottom');
       expect(tester.takeException(), isNull);
       // Printed only in the GitHub-hosted preview workflow.

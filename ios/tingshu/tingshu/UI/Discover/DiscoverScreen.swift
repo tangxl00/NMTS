@@ -352,12 +352,24 @@ struct DiscoverScreen: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 12) {
                     ForEach(XimalayaCatalog.discoveryCategories) { item in
-                        Button { openCategory(item.id) } label: {
+                        Menu {
+                            Button("全部") { openCategory(item.id) }
+                                .accessibilityIdentifier("ximalaya_subcategory_\(item.id)_all")
+                            ForEach(item.subs, id: \.value) { sub in
+                                Button(sub.name) { openCategory(item.id, sub: sub.value) }
+                                    .accessibilityIdentifier("ximalaya_subcategory_\(item.id)_\(sub.value)")
+                            }
+                        } label: {
                             VStack(spacing: 9) {
-                                Text(item.name)
+                                HStack(spacing: 4) {
+                                    Text(categoryID == item.id && !subValue.isEmpty ? "\(item.name) · \(subName)" : item.name)
                                     .font(.subheadline.weight(categoryID == item.id ? .bold : .medium))
                                     .foregroundStyle(categoryID == item.id ? Color.accentColor : Color.primary)
                                     .fixedSize()
+                                    Image(systemName: "chevron.down")
+                                        .font(.caption2.weight(.semibold))
+                                        .foregroundStyle(categoryID == item.id ? Color.accentColor : Color.secondary)
+                                }
                                 Capsule().fill(categoryID == item.id ? Color.accentColor : Color.clear)
                                     .frame(height: 3)
                             }
@@ -366,31 +378,12 @@ struct DiscoverScreen: View {
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("ximalaya_category_\(item.id)")
+                        .accessibilityValue(categoryID == item.id ? subName : "全部")
                         .accessibilityAddTraits(categoryID == item.id ? .isSelected : [])
                     }
                 }.padding(.horizontal, 16)
             }
             .accessibilityIdentifier("discover_category_tabs")
-            HStack {
-                Text("三级分类").font(.footnote).foregroundStyle(.secondary)
-                Spacer()
-                Menu {
-                    Button("全部") { openCategory(categoryID) }
-                    ForEach(category?.subs ?? [], id: \.value) { sub in
-                        Button(sub.name) { openCategory(categoryID, sub: sub.value) }
-                    }
-                } label: {
-                    HStack(spacing: 7) {
-                        Text(subName).lineLimit(1)
-                        Image(systemName: "chevron.down").font(.caption.weight(.semibold))
-                    }
-                    .font(.subheadline.weight(.medium))
-                    .padding(.horizontal, 12).frame(minHeight: 44)
-                    .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10))
-                }
-                .accessibilityIdentifier("discover_subcategory_menu")
-                .accessibilityValue(subName)
-            }.padding(.horizontal, 16).padding(.vertical, 8)
             Divider().padding(.bottom, 8)
             if let error = viewModel.loadError, viewModel.albums.isEmpty {
                 ContentUnavailableView {
@@ -404,7 +397,7 @@ struct DiscoverScreen: View {
                 if viewModel.isLoading {
                     ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
-                    ContentUnavailableView("暂无内容", systemImage: "books.vertical", description: Text("试试其他三级分类"))
+                    ContentUnavailableView("暂无内容", systemImage: "books.vertical", description: Text("点击上方分类选择其他内容"))
                 }
             } else {
                 ScrollView {

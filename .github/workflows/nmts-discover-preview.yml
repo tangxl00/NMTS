@@ -2,7 +2,7 @@ name: NMTS discovery component previews
 
 on:
   push:
-    branches: [main, nmts/discovery-tabs]
+    branches: [main, 'nmts/**']
     paths:
       - 'tools/design/discover_preview_test.dart'
       - 'tools/design/publish_discover_preview.py'

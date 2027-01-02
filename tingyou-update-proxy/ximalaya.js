@@ -17,10 +17,24 @@ const rows = value => Array.isArray(value) && value.length <= 12000 ? value : re
 const https = value => typeof value !== 'string' ? '' :
   value.toLowerCase().startsWith('http://') ? 'https://' + value.slice(7) : value;
 const cover = value => {
+  if (typeof value !== 'string') return '';
+  let raw = value.trim();
+  if (!raw || /[\\\u0000-\u001f\u007f]/.test(raw)) return '';
+  // The normal catalog also returns protocol-relative and storage-relative
+  // image paths. Keep the same CDN resolution as the original client adapter.
+  if (raw.startsWith('//')) raw = 'https:' + raw;
+  else if (!/^[A-Za-z][A-Za-z0-9+.-]*:/.test(raw)) {
+    raw = 'https://imagev2.xmcdn.com/' + raw.replace(/^\/+/, '');
+  }
   try {
-    const url = new URL(https(value));
-    if (url.protocol === 'https:' && !url.username && !url.password && !url.port &&
-        (url.hostname === 'xmcdn.com' || url.hostname.endsWith('.xmcdn.com'))) return url.href;
+    const url = new URL(https(raw));
+    if (url.protocol === 'https:' && !url.username && !url.password && !url.port && !url.hash &&
+        (url.hostname === 'xmcdn.com' || url.hostname.endsWith('.xmcdn.com'))) {
+      // CDN processing suffixes can force a different image format. The source
+      // image before ! is the established cross-platform cover contract.
+      url.pathname = url.pathname.split('!')[0];
+      return url.href;
+    }
   } catch {}
   return '';
 };
@@ -28,7 +42,8 @@ const book = row => ({
   albumId: id(row.albumId ?? row.id),
   title: text(row.albumTitle ?? row.title),
   author: text(row.albumUserNickName ?? row.anchorName ?? row.nickname ?? row.author),
-  coverUrl: cover(row.albumCoverPath ?? row.cover_path ?? row.coverUrl ?? row.imgPath ?? row.cover),
+  coverUrl: [row.albumCoverPath, row.cover_path, row.coverUrl, row.imgPath, row.cover]
+    .map(cover).find(Boolean) || '',
   intro: text(row.shortIntro) || text(row.richIntro) || text(row.intro),
   chapterCount: number(row.albumTrackCount ?? row.tracksCount ?? row.tracks_count ?? row.trackCount ?? row.tracks),
   playCount: number(row.albumPlayCount ?? row.playCount ?? row.play),

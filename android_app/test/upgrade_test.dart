@@ -532,7 +532,8 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byType(AppBar), findsNothing);
     expect(find.byKey(const ValueKey('discover_category_tabs')), findsOneWidget);
-    expect(find.byKey(const ValueKey('discover_subcategory_menu')), findsOneWidget);
+    expect(find.byKey(const ValueKey('ximalaya_category_3')), findsOneWidget);
+    expect(find.byKey(const ValueKey('discover_subcategory_menu')), findsNothing);
     expect(find.text('有声书'), findsOneWidget);
     final input = find.byKey(const ValueKey('discover_search_field'));
     await t.enterText(input, '长安');
@@ -578,7 +579,8 @@ void main() {
     await t.tap(find.byIcon(Icons.cancel));
     await t.pumpAndSettle();
     expect(find.byKey(const ValueKey('discover_category_tabs')), findsOneWidget);
-    expect(find.byKey(const ValueKey('discover_subcategory_menu')), findsOneWidget);
+    expect(find.byKey(const ValueKey('ximalaya_category_3')), findsOneWidget);
+    expect(find.byKey(const ValueKey('discover_subcategory_menu')), findsNothing);
     expect(t.takeException(), isNull);
   });
 

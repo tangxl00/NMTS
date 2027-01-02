@@ -50,6 +50,53 @@ test('normal search, rank and album metadata match the client contract', async (
   assert.equal((await f.get('album', { albumId: '12' })).album.intro, '简介');
 });
 
+test('catalog cover paths retain the original client normalization across every album operation', async () => {
+  const fixtures = [
+    { operation: 'browse', query: { category: '3' },
+      data: { ret: 200, data: { albums: [{ ...row,
+        albumCoverPath: '  group1/M00/fixture.jpg!op_type=5&upload_type=cover  ' }], total: 1 } },
+      expected: 'https://imagev2.xmcdn.com/group1/M00/fixture.jpg',
+      read: result => result.items[0] },
+    { operation: 'search', query: { q: '公开' },
+      data: { ret: 200, data: { result: { response: { docs: [{ ...row, albumCoverPath: '',
+        cover_path: '//image.xmcdn.com/group1/fixture.png!op_type=3&columns=290' }], numFound: 1 } } } },
+      expected: 'https://image.xmcdn.com/group1/fixture.png',
+      read: result => result.items[0] },
+    { operation: 'ranks', query: {},
+      data: { ret: 200, data: { rankList: [{ title: '榜单', albums: [{ ...row, albumCoverPath: null,
+        cover: 'HTTP://imagev2.xmcdn.com/group1/fixture.jpeg!op_type=5&name=webp' }] }] } },
+      expected: 'https://imagev2.xmcdn.com/group1/fixture.jpeg',
+      read: result => result.boards[0].albums[0] },
+    { operation: 'album', query: { albumId: '12' },
+      data: { ret: 200, data: { albumPageMainInfo: { ...row,
+        albumCoverPath: 'https://image.xmcdn.com.evil/fixture.jpg', cover: '/storages/fixture.jpg!op_type=5' } } },
+      expected: 'https://imagev2.xmcdn.com/storages/fixture.jpg',
+      read: result => result.album }
+  ];
+  for (const fixture of fixtures) {
+    const f = provider(() => fixture.data);
+    const album = fixture.read(await f.get(fixture.operation, fixture.query));
+    assert.equal(album.coverUrl, fixture.expected, fixture.operation);
+    assert.equal(f.calls.length, 1, 'normalizing covers must not fetch any image or media');
+    assert.equal(f.calls[0].url.origin, 'https://www.ximalaya.com');
+  }
+});
+
+test('cover normalization keeps the CDN boundary and skips invalid or empty field candidates', async () => {
+  for (const candidate of ['https://evilxmcdn.com/fixture.jpg', '//image.xmcdn.com.evil/fixture.jpg',
+    'https://user@image.xmcdn.com/fixture.jpg', 'https://image.xmcdn.com:8443/fixture.jpg',
+    'javascript:alert(1)', 'data:image/png;base64,fixture',
+    'https://image.xmcdn.com/fixture.jpg#fragment', 'group1/fixture' + String.fromCharCode(10) + '.jpg',
+    '', null, { url: 'https://image.xmcdn.com/fixture.jpg' }]) {
+    const f = provider(() => ({ ret: 200, data: { albums: [{ ...row, albumCoverPath: candidate }], total: 1 } }));
+    assert.equal((await f.get('browse', { category: '3' })).items[0].coverUrl, '');
+    assert.equal(f.calls.length, 1);
+  }
+  const f = provider(() => ({ ret: 200, data: { albums: [{ ...row, albumCoverPath: '',
+    cover_path: 'https://evil.test/cover.jpg', coverUrl: '//imagev2.xmcdn.com/fixture.jpg' }], total: 1 } }));
+  assert.equal((await f.get('browse', { category: '3' })).items[0].coverUrl, 'https://imagev2.xmcdn.com/fixture.jpg');
+});
+
 test('chapter pagination deduplicates and preserves paid flags instead of inventing free access', async () => {
   const f = provider(url => ({ ret: 200, data: { tracksAudioPlay: url.searchParams.get('num') === '1'
     ? Array.from({ length: 30 }, (_, n) => ({ trackId: n + 1, index: n + 1, trackName: '第' + (n + 1) + '集', isPaid: n === 0 }))

@@ -48,6 +48,8 @@ GitHub 仓库 Variables 只需要公开的 `NMTS_CLOUD_BASE_URL`，例如服务�
 
 专辑字段包括 `albumId`、`title`、`author`、`teller`、`coverUrl`、`intro`、`category`、`categoryId`、`type`、`typeId`、`status`、`chapterCount`、`updatedAt`、`playCount`、`available`；`source` 由 NMTS 服务固定提供。章节字段包括 `chapterId`、`index`、`title`、`durationSec`、`isPaid`。上游不得在这些字段中回显任何服务凭据。
 
+内置目录的封面沿用原客户端的地址规范化：支持绝对地址、`//` 协议相对地址以及补到 `https://imagev2.xmcdn.com/` 的存储相对路径；移除 `!` 图片处理后缀，返回原图的 HTTPS 地址。仅接受 `xmcdn.com` 及其子域，多个已知封面字段按首个有效值选择，空值或无效值不会挡住后续有效封面。规范化不请求或代理图片，也不将平台 Cookie 或个人授权头发往图片地址。
+
 未授权、未配置、超时和上游故障保留独立错误状态。只有成功返回的空数组才能标记为空分类；不能依据一次错误请求删除分类。固定数据契约测试通过，也不能证明某个真实分类已经可用。
 
 公开的 `GET /v1/sources` 只下发 NMTS 单音源的目录元数据与能力说明，不包含私有上游地址或服务凭据。旧 `/xmly-session` 永久返回 `410 Gone`，不再下发 Cookie。应用访问令牌、平台 Cookie 和媒体短时地址应分别管理。

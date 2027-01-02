@@ -12,7 +12,7 @@ import 'storage.dart';
 import 'widgets.dart';
 import 'ximalaya_catalog.dart';
 
-/// 发现页：五个横向分类菜单、三级分类下拉筛选和书籍封面宫格。
+/// 发现页：五个横向父分类直接展开子分类下拉菜单和书籍封面宫格。
 /// 搜索走聚合搜索（当前仅 ximalaya_fm 一个音源）。
 class DiscoverScreen extends StatefulWidget {
   const DiscoverScreen({super.key});
@@ -327,11 +327,10 @@ class DiscoverScreenState extends State<DiscoverScreen> {
     );
   }
 
-  /// 五个横向菜单常驻；下拉选择当前菜单的三级分类。
+  /// 每个父分类直接展开自己的选项，选择后才加载对应目录。
   Widget _categoryView() {
     final parts = _category.split('|');
     final id = int.tryParse(parts.first) ?? 3;
-    final cat = XimalayaCatalog.find(id)!;
     final currentSub = parts.length > 1 ? parts[1] : '';
     final colors = Theme.of(context).colorScheme;
     return Column(
@@ -344,50 +343,53 @@ class DiscoverScreenState extends State<DiscoverScreen> {
             for (final item in XimalayaCatalog.discoveryCategories)
               Semantics(
                 selected: item.id == id,
-                child: TextButton(
+                child: PopupMenuButton<String>(
                   key: ValueKey('ximalaya_category_${item.id}'),
-                  onPressed: () => _openCategory(item.id),
-                  style: TextButton.styleFrom(
-                    foregroundColor: item.id == id ? colors.primary : colors.onSurface,
+                  tooltip: '选择${item.name}分类',
+                  position: PopupMenuPosition.under,
+                  onSelected: (value) => _openCategory(item.id, sub: value),
+                  itemBuilder: (_) => [
+                    CheckedPopupMenuItem(
+                      key: ValueKey('ximalaya_option_${item.id}_all'),
+                      value: '',
+                      checked: item.id == id && currentSub.isEmpty,
+                      child: const Text('全部'),
+                    ),
+                    for (final sub in item.subs)
+                      CheckedPopupMenuItem(
+                        key: ValueKey('ximalaya_option_${item.id}_${sub.value}'),
+                        value: sub.value,
+                        checked: item.id == id && currentSub == sub.value,
+                        child: Text(sub.name),
+                      ),
+                  ],
+                  child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-                    minimumSize: const Size(44, 44),
-                    shape: const RoundedRectangleBorder(),
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      Row(mainAxisSize: MainAxisSize.min, children: [
+                        Text(item.name, style: TextStyle(fontSize: 14,
+                          color: item.id == id ? colors.primary : colors.onSurface,
+                          fontWeight: item.id == id ? FontWeight.w700 : FontWeight.w500)),
+                        const SizedBox(width: 2),
+                        Icon(Icons.expand_more, size: 16,
+                          color: item.id == id ? colors.primary : colors.onSurfaceVariant),
+                      ]),
+                      const SizedBox(height: 4),
+                      Text(
+                        item.id == id
+                            ? item.subs.where((sub) => sub.value == currentSub).firstOrNull?.name ?? '全部'
+                            : ' ',
+                        key: ValueKey('ximalaya_selection_${item.id}'),
+                        style: TextStyle(fontSize: 11, color: colors.primary),
+                      ),
+                      const SizedBox(height: 5),
+                      Container(width: 24, height: 3,
+                        decoration: BoxDecoration(borderRadius: BorderRadius.circular(2),
+                          color: item.id == id ? colors.primary : Colors.transparent)),
+                    ]),
                   ),
-                  child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    Text(item.name, style: TextStyle(fontSize: 14,
-                      fontWeight: item.id == id ? FontWeight.w700 : FontWeight.w500)),
-                    const SizedBox(height: 9),
-                    Container(width: 24, height: 3,
-                      decoration: BoxDecoration(borderRadius: BorderRadius.circular(2),
-                        color: item.id == id ? colors.primary : Colors.transparent)),
-                  ]),
                 ),
               ),
-          ]),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-          child: Row(children: [
-            Text('三级分类', style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant)),
-            const SizedBox(width: 16),
-            Expanded(child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              decoration: BoxDecoration(color: colors.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(10)),
-              child: DropdownButtonHideUnderline(child: DropdownButton<String>(
-                key: const ValueKey('discover_subcategory_menu'),
-                value: currentSub,
-                isExpanded: true,
-                borderRadius: BorderRadius.circular(12),
-                items: [
-                  const DropdownMenuItem(value: '', child: Text('全部', maxLines: 1)),
-                  for (final sub in cat.subs)
-                    DropdownMenuItem(value: sub.value, child: Text(sub.name,
-                      maxLines: 1, overflow: TextOverflow.ellipsis)),
-                ],
-                onChanged: (value) { if (value != null) _openCategory(id, sub: value); },
-              )),
-            )),
           ]),
         ),
         const Divider(height: 1),

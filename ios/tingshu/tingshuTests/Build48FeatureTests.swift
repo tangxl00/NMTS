@@ -35,8 +35,8 @@ final class Build48FeatureTests: XCTestCase {
                       "点宫格须进入分类页")
         XCTAssertTrue(src.contains("accessibilityIdentifier(\"ximalaya_category_\\(item.id)\")"),
                       "宫格项须有可测标识")
-        XCTAssertTrue(src.contains("discover_subcategory_menu"),
-                      "分类页须有返回宫格按钮")
+        XCTAssertTrue(src.contains("openCategory(item.id, sub: sub.value)"),
+                      "父分类菜单须直接选择其子分类")
         XCTAssertTrue(src.contains("Menu {"),
                       "分类页须有二级 chip")
     }
