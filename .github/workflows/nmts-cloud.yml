@@ -12,12 +12,32 @@ on:
       - 'tingyou-update-proxy/**'
       - '.github/workflows/nmts-cloud.yml'
   workflow_dispatch:
+    inputs:
+      diagnose_book:
+        description: 'Optional exact book title for read-only anonymous provider JSON diagnostics (no media)'
+        type: string
+        default: ''
   workflow_call:
 
 permissions:
   contents: read
 
 jobs:
+  provider_metadata:
+    if: github.repository == 'tangxl00/NMTS' && github.event_name == 'workflow_dispatch' && inputs.diagnose_book != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Inspect ordinary provider JSON without requesting media
+        env:
+          NMTS_DIAGNOSE_BOOK: ${{ inputs.diagnose_book }}
+        run: node tools/diagnose_nmts_provider.mjs
   contracts:
     if: github.repository == 'tangxl00/NMTS'
     runs-on: ubuntu-latest
