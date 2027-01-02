@@ -1,6 +1,6 @@
 # NMTS 发现页实际组件预览
 
-Source commit: 84387147225283af4e8271ef22eda030bb443a3d
+Source commit: acaa0f511b881a32690dc37781e12e5b8b358007
 
 由实际 Flutter DiscoverScreen 在 GitHub 托管 runner 渲染；非真机截图。
 分类菜单参考朝夕听书发现页：单行彩色胶囊，点击直接下拉，当前选项带勾；选择文学等子分类后胶囊显示子分类名，切换其他父分类后原胶囊恢复父类名。五分类在窄屏可横滑，书籍三列宫格。
