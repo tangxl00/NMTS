@@ -9,6 +9,18 @@ permissions:
   contents: read
 
 jobs:
+  linux-http-reference:
+    if: github.repository == 'tangxl00/NMTS'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      NMTS_CLOUD_BASE_URL: ${{ vars.NMTS_CLOUD_BASE_URL }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compare public JSON metadata over Linux HTTP
+        run: python3 tools/nmts_update_probe.py
   metadata:
     if: github.repository == 'tangxl00/NMTS'
     runs-on: macos-15
