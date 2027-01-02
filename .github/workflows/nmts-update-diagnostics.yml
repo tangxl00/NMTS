@@ -1,0 +1,42 @@
+name: NMTS iOS 1.0.3 update metadata diagnostics
+
+on:
+  push:
+    branches: [ci/nmts-update-diagnostics]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  metadata:
+    if: github.repository == 'tangxl00/NMTS'
+    runs-on: macos-15
+    timeout-minutes: 5
+    env:
+      NMTS_CLOUD_BASE_URL: ${{ vars.NMTS_CLOUD_BASE_URL }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Record source provenance and unchanged production update implementation
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          echo "Diagnostic commit: $GITHUB_SHA"
+          git rev-parse v1.0.3
+          git diff --exit-code v1.0.3 "$GITHUB_SHA" -- ios/tingshu/tingshu/Services/AppUpdate.swift
+          {
+            echo '## iOS 1.0.3 update metadata diagnostics'
+            echo "Diagnostic commit: $GITHUB_SHA"
+            echo "Old release: $(git rev-parse v1.0.3)"
+            echo 'Production AppUpdate.swift is unchanged from v1.0.3.'
+            echo 'Requests run on a GitHub hosted macOS runner. They do not establish reachability from the user iPhone or iPad network.'
+            echo 'Only JSON release metadata is requested. No installation packages are requested or downloaded.'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Reproduce old URLSession update requests on the GitHub runner
+        run: |
+          set -euo pipefail
+          swiftc -parse-as-library tools/nmts_update_probe.swift -o "$RUNNER_TEMP/nmts-update-probe"
+          "$RUNNER_TEMP/nmts-update-probe"
