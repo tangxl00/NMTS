@@ -15,6 +15,7 @@ jobs:
     env:
       NMTS_CLOUD_BASE_URL: ${{ vars.NMTS_CLOUD_BASE_URL }}
       NMTS_DEPLOYED_SHA: ${{ vars.NMTS_DEPLOYED_SHA }}
+      NMTS_DEPLOYED_SOURCE: ${{ vars.NMTS_DEPLOYED_SOURCE }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -22,6 +23,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - name: Test explicit deployment baseline selection
+        run: node --test tools/test_nmts_deployment_baseline.mjs
       - name: Verify deployed transport and credential retirement
         env:
           NMTS_AUDIO_CHECK_TOKEN: ${{ secrets.NMTS_AUDIO_CHECK_TOKEN }}

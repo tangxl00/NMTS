@@ -1,11 +1,12 @@
 // Transport verification runs only on a GitHub hosted runner and never fetches audio.
 import assert from 'node:assert/strict';
 import { appendFile } from 'node:fs/promises';
+import { resolveDeploymentBaseline, verifyDeployedHealth } from './nmts_deployment_baseline.mjs';
 assert.equal(process.env.GITHUB_ACTIONS, 'true');
 assert.equal(process.env.RUNNER_ENVIRONMENT, 'github-hosted');
 assert.equal(process.env.GITHUB_REPOSITORY, 'tangxl00/NMTS');
-const expected = process.env.NMTS_DEPLOYED_SHA;
-assert.match(expected, /^[a-f0-9]{40}$/);
+const baseline = resolveDeploymentBaseline(process.env);
+const expected = baseline.source;
 const base = new URL(process.env.NMTS_CLOUD_BASE_URL);
 assert.ok(base.protocol === 'https:' && !base.username && !base.password && !base.search && !base.hash);
 const endpoint = path => new URL(base.href.replace(/\/?$/, '/') + path);
@@ -15,7 +16,8 @@ const request = async (path, method = 'GET') => fetch(endpoint(path), {
 });
 const health = await request('health');
 assert.equal(health.status, 200);
-assert.deepEqual(await health.json(), { ok: true, service: 'nmts-cloud', source: expected });
+const actualHealth = await health.json();
+verifyDeployedHealth(actualHealth, baseline);
 for (const method of ['GET', 'POST']) {
   const retired = await request('xmly-session', method);
   assert.equal(retired.status, 410);
@@ -63,10 +65,15 @@ for (const cover of [...new Set(covers)].slice(0, 3)) {
   }
   checkedCovers++;
 }
-console.log('NMTS deployed transport, source provenance, retired cookie route and unauthorized browse passed.');
+console.log('NMTS deployed transport, exact runtime identifier, retired cookie route and unauthorized browse passed.');
 await appendFile(process.env.GITHUB_STEP_SUMMARY, [
-  '## NMTS 云端部署验证', '', '实际部署提交：`' + expected + '`',
+  '## NMTS 云端部署验证', '', '预期线上标识：`' + expected + '`',
+  '实际线上标识：`' + actualHealth.source + '`；基准模式：`' + baseline.mode + '`。',
+  '历史部署 SHA：`' + (baseline.historicalSha || '未记录') + '`。',
   '检查代码提交：`' + process.env.GITHUB_SHA + '`（客户端更新不改变已部署后端）。',
+  baseline.mode === 'runtime-marker'
+    ? '维护者确认以现网标识为基准；本次只核对标识完全相同，尚未将该运行版本关联至 Git 源码提交或部署包字节。'
+    : '健康接口返回的提交标识匹配；这不证明线上部署包字节与 Git 源码完全相同。',
   '独立函数健康检查、GET/POST 旧凭据接口 410、无效授权码被拒绝、响应禁止缓存：通过。',
   '匿名访问拒绝、目录专用凭据不能作为个人授权、目录 JSON 结构：通过。',
   '有声书首页封面：' + covers.length + '/' + catalog.items.length + '；抽样 ' + checkedCovers + ' 张图片的 HTTP、图片类型及非空响应：通过。',
