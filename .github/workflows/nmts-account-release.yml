@@ -1,0 +1,55 @@
+name: NMTS account-gated release draft
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version matching both clients (without v)'
+        type: string
+        required: true
+        default: '1.0.4'
+      build:
+        description: 'Build number matching both clients'
+        type: string
+        required: true
+        default: '5'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nmts-account-release
+  cancel-in-progress: false
+
+jobs:
+  accounts:
+    if: github.repository == 'tangxl00/NMTS'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Test account transactions and HTTP contracts
+        run: node --test tools/test_nmts_accounts.cjs
+      - name: Verify deployed account ancestry and unchanged release inputs
+        id: provenance
+        run: node tools/verify_nmts_account_release.cjs
+      - name: Verify the recorded deployed account service
+        env:
+          NMTS_CLOUD_BASE_URL: ${{ vars.NMTS_CLOUD_BASE_URL }}
+          NMTS_ACCOUNT_DEPLOYED_SHA: ${{ steps.provenance.outputs.deployed_sha }}
+        run: node tools/check_nmts_account_deployment.cjs
+  draft:
+    needs: accounts
+    uses: ./.github/workflows/nmts-release.yml
+    with:
+      version: ${{ inputs.version }}
+      build: ${{ inputs.build }}
+    secrets: inherit
+    permissions:
+      contents: write
