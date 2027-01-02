@@ -2,6 +2,9 @@ name: NMTS live account transactions
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths: ['tools/test_nmts_accounts_live.cjs', '.github/workflows/nmts-accounts-live.yml']
 
 permissions:
   contents: read
@@ -12,7 +15,7 @@ concurrency:
 
 jobs:
   integration:
-    if: github.repository == 'tangxl00/NMTS'
+    if: github.repository == 'tangxl00/NMTS' && (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
