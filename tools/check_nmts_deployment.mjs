@@ -10,8 +10,24 @@ const expected = baseline.source;
 const base = new URL(process.env.NMTS_CLOUD_BASE_URL);
 assert.ok(base.protocol === 'https:' && !base.username && !base.password && !base.search && !base.hash);
 const endpoint = path => new URL(base.href.replace(/\/?$/, '/') + path);
-const request = async (path, method = 'GET') => fetch(endpoint(path), {
-  method, redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(20000),
+async function checkedFetch(stage, url, options = {}, timeout = 20000) {
+  console.log('Checking ' + stage);
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      return await fetch(url, { ...options, signal: AbortSignal.timeout(timeout) });
+    } catch (error) {
+      const transient = ['UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_SOCKET', 'ETIMEDOUT', 'ECONNRESET', 'EAI_AGAIN']
+        .includes(error.cause?.code) || error.name === 'TimeoutError';
+      if (!transient || attempt === 3) {
+        throw new Error('Transport check failed during ' + stage, { cause: error });
+      }
+      console.warn('Transient network failure during ' + stage + '; retry ' + (attempt + 1) + '/3');
+      await new Promise(resolve => setTimeout(resolve, 1000 * attempt));
+    }
+  }
+}
+const request = async (path, method = 'GET') => checkedFetch(method + ' ' + path, endpoint(path), {
+  method, redirect: 'error', cache: 'no-store',
   headers: { Accept: 'application/json' }
 });
 const health = await request('health');
@@ -23,9 +39,9 @@ for (const method of ['GET', 'POST']) {
   assert.equal(retired.status, 410);
   assert.equal(Object.hasOwn(await retired.json(), 'cookie'), false);
 }
-const unauthorized = await fetch(endpoint('audio/v1/browse?category=3'), {
+const unauthorized = await checkedFetch('invalid credential rejection', endpoint('audio/v1/browse?category=3'), {
   headers: { Authorization: 'Bearer invalid', Accept: 'application/json' },
-  redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(20000)
+  redirect: 'error', cache: 'no-store'
 });
 assert.equal(unauthorized.status, 401);
 assert.ok(unauthorized.headers.get('cache-control')?.split(',').map(part => part.trim()).includes('no-store'));
@@ -33,15 +49,15 @@ const anonymous = await request('audio/v1/browse?category=3');
 assert.equal(anonymous.status, 401, 'A configured private source must deny anonymous access');
 const metadataToken = process.env.NMTS_AUDIO_CHECK_TOKEN;
 assert.ok(metadataToken, 'Metadata-only check credential must be configured');
-const capability = await fetch(endpoint('audio/v1/access'), {
+const capability = await checkedFetch('directory-only credential scope', endpoint('audio/v1/access'), {
   headers: { Authorization: 'Bearer ' + metadataToken, Accept: 'application/json' },
-  redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(20000)
+  redirect: 'error', cache: 'no-store'
 });
 assert.equal(capability.status, 403, 'Directory-only credentials must not validate as personal access');
 assert.equal((await capability.json()).code, 'ACCESS_SCOPE_DENIED');
-const browse = await fetch(endpoint('audio/v1/browse?category=3&page=1'), {
+const browse = await checkedFetch('authorized directory metadata', endpoint('audio/v1/browse?category=3&page=1'), {
   headers: { Authorization: 'Bearer ' + metadataToken, Accept: 'application/json' },
-  redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(20000)
+  redirect: 'error', cache: 'no-store'
 });
 assert.equal(browse.status, 200);
 const catalog = await browse.json();
@@ -53,7 +69,8 @@ for (const cover of [...new Set(covers)].slice(0, 3)) {
   const url = new URL(cover);
   assert.ok(url.protocol === 'https:' && !url.username && !url.password && !url.port && !url.hash);
   assert.ok(url.hostname === 'xmcdn.com' || url.hostname.endsWith('.xmcdn.com'));
-  const image = await fetch(url, { redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(15000) });
+  const image = await checkedFetch('catalog cover ' + (checkedCovers + 1), url,
+    { redirect: 'error', cache: 'no-store' }, 15000);
   assert.equal(image.status, 200, 'Sampled cover image request must succeed');
   assert.ok(image.headers.get('content-type')?.toLowerCase().startsWith('image/'), 'Cover must have an image Content-Type');
   assert.ok(image.body, 'Cover image must contain a body');
