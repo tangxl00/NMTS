@@ -1,0 +1,101 @@
+name: NMTS account contracts
+
+on:
+  push:
+    branches: [main, 'nmts/**']
+    paths:
+      - 'cloudfunctions/nmts-auth/**'
+      - 'tools/*nmts_account*'
+      - 'tools/upload_nmts_account.cjs'
+      - 'android_app/lib/account/**'
+      - 'android_app/test/account_*'
+      - 'android_app/lib/ios_style/mine_screen.dart'
+      - 'ios/tingshu/tingshu/Account/**'
+      - 'ios/tingshu/tingshu/UI/Mine/MineScreen.swift'
+      - '.github/workflows/nmts-accounts.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'cloudfunctions/nmts-auth/**'
+      - 'tools/*nmts_account*'
+      - 'tools/upload_nmts_account.cjs'
+      - 'android_app/lib/account/**'
+      - 'android_app/test/account_*'
+      - 'android_app/lib/ios_style/mine_screen.dart'
+      - 'ios/tingshu/tingshu/Account/**'
+      - 'ios/tingshu/tingshu/UI/Mine/MineScreen.swift'
+      - '.github/workflows/nmts-accounts.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nmts-accounts-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify approved existing-file scope for this integration
+        if: startsWith(github.head_ref || github.ref_name, 'nmts/sxyd-account-login')
+        run: python3 tools/check_nmts_account_scope.py
+      - name: Test isolated account transactions and HTTP contracts
+        run: node --test tools/test_nmts_accounts.cjs
+      - name: Record account verification scope
+        if: always()
+        run: |
+          {
+            echo '## NMTS account contracts'
+            echo "Commit: $GITHUB_SHA"
+            echo 'The transactional service and HTTP transport use a memory database fixture on a GitHub hosted runner.'
+            echo 'Coverage includes setup ownership, invitation concurrency, roles, expiry, device sessions, password changes, cookies, request limits and response privacy.'
+            echo 'No real accounts or content-provider credentials are used by these tests.'
+          } >> "$GITHUB_STEP_SUMMARY"
+  package:
+    needs: contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      NMTS_ACCOUNT_UPLOAD_URL: ${{ secrets.NMTS_ACCOUNT_UPLOAD_URL }}
+      NMTS_ACCOUNT_UPLOAD_HEADERS: ${{ secrets.NMTS_ACCOUNT_UPLOAD_HEADERS }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install fixed account SDK and package on GitHub runner
+        working-directory: cloudfunctions/nmts-auth
+        run: |
+          set -euo pipefail
+          npm install --omit=dev --ignore-scripts --no-audit --no-fund
+          mkdir -p "$RUNNER_TEMP/nmts-auth"
+          zip -qr "$RUNNER_TEMP/nmts-auth/service.zip" .
+          cd "$RUNNER_TEMP/nmts-auth"
+          sha256sum service.zip > SHA256SUMS.txt
+      - name: Upload directly to one-time CloudBase staging URL
+        if: github.event_name == 'workflow_dispatch' && env.NMTS_ACCOUNT_UPLOAD_URL != ''
+        run: node tools/upload_nmts_account.cjs "$RUNNER_TEMP/nmts-auth/service.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nmts-accounts-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/nmts-auth/service.zip
+            ${{ runner.temp }}/nmts-auth/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
+      - name: Record package status
+        run: |
+          echo "Account source package commit: $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          echo 'The package stays in GitHub. An optional single-use upload only stages it for an explicitly configured deployment.' >> "$GITHUB_STEP_SUMMARY"

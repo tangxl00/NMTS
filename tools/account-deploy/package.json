@@ -1,0 +1,8 @@
+{
+  "name": "nmts-account-hosted-deployment",
+  "private": true,
+  "dependencies": {
+    "@cloudbase/manager-node": "5.9.1",
+    "esbuild": "0.25.5"
+  }
+}

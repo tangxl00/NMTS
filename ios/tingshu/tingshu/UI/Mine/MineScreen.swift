@@ -64,6 +64,7 @@ struct MineScreen: View {
                 }
 
                 Section("常用") {
+                    NmtsAccountEntry()
                     NavigationLink {
                         SourceManageScreen()
                     } label: {
