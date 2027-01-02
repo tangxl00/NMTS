@@ -10,7 +10,11 @@ permissions:
 jobs:
   transport:
     if: github.repository == 'tangxl00/NMTS'
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 5
     env:
       NMTS_CLOUD_BASE_URL: ${{ vars.NMTS_CLOUD_BASE_URL }}
@@ -22,6 +26,30 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - name: Diagnose public endpoint connectivity on GitHub runner
+        shell: bash
+        run: |
+          node --input-type=module <<'JS'
+          import { resolve4, resolve6 } from 'node:dns/promises';
+          import { spawnSync } from 'node:child_process';
+          const base = new URL(process.env.NMTS_CLOUD_BASE_URL);
+          const health = new URL(base.href.replace(/\/?$/, '/') + 'health');
+          console.log('Runner platform:', process.platform);
+          for (const [kind, resolve] of [['A', resolve4], ['AAAA', resolve6]]) {
+            try { console.log(kind, JSON.stringify(await resolve(base.hostname))); }
+            catch (error) { console.log(kind, error.code); }
+          }
+          for (const family of ['-4', '-6']) {
+            const result = spawnSync('curl', [family, '--silent', '--show-error',
+              '--max-time', '25', '--connect-timeout', '10',
+              '--output', process.platform === 'win32' ? 'NUL' : '/dev/null',
+              '--write-out', 'HTTP=%{http_code} IP=%{remote_ip} DNS=%{time_namelookup} TCP=%{time_connect} TLS=%{time_appconnect} FIRST=%{time_starttransfer} TOTAL=%{time_total}\n',
+              health.href], { encoding: 'utf8', timeout: 35000 });
+            console.log(family, 'curl exit:', result.status);
+            console.log((result.stdout || '').trim());
+            console.log((result.stderr || result.error?.message || '').trim());
+          }
+          JS
       - name: Verify deployed transport and credential retirement
         env:
           NMTS_AUDIO_CHECK_TOKEN: ${{ secrets.NMTS_AUDIO_CHECK_TOKEN }}
