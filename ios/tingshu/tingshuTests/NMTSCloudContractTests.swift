@@ -16,7 +16,7 @@ final class NMTSCloudContractTests: XCTestCase {
         let base = URL(string: "https://nmts.example/nmts")!
         let fixture = String(repeating: "a", count: 32)
         RetryStubURLProtocol.handler = { request in
-            XCTAssertEqual(request.url?.path, "/nmts/audio/v1/browse")
+            XCTAssertEqual(request.url?.path, "/nmts/audio/v1/access")
             XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer " + fixture)
             XCTAssertNil(request.value(forHTTPHeaderField: "Cookie"))
             return (401, Data())
@@ -27,12 +27,18 @@ final class NMTSCloudContractTests: XCTestCase {
         } catch let error as NMTSCloud.ServiceError {
             XCTAssertEqual(error.status, 401)
         }
-        RetryStubURLProtocol.handler = { _ in (200, Data("<html>login</html>".utf8)) }
+        RetryStubURLProtocol.handler = { request in
+            if request.url?.lastPathComponent == "access" { return (200, Data(#"{"access":"personal"}"#.utf8)) }
+            return (200, Data("<html>login</html>".utf8))
+        }
         do {
             try await XimalayaAdapter.validateAccessCode(fixture, baseURL: base, session: session)
             XCTFail("登录页不能被视为授权成功")
         } catch is DecodingError {}
-        RetryStubURLProtocol.handler = { _ in (200, Data(#"{"items":[],"hasMore":false}"#.utf8)) }
+        RetryStubURLProtocol.handler = { request in
+            if request.url?.lastPathComponent == "access" { return (200, Data(#"{"access":"personal"}"#.utf8)) }
+            return (200, Data(#"{"items":[],"hasMore":false}"#.utf8))
+        }
         try await XimalayaAdapter.validateAccessCode(fixture, baseURL: base, session: session)
     }
 

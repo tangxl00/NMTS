@@ -75,6 +75,7 @@ final class NMTSOnboardingUITests: XCTestCase {
         let networkError = NSPredicate(format: "label CONTAINS %@", "App 无法联网")
         expectation(for: networkError, evaluatedWith: status)
         waitForExpectations(timeout: 5)
+        XCTAssertFalse(app.alerts["云端授权已验证并保存"].exists, "离线验证失败不能弹出保存成功提示")
         XCTAssertTrue(save.isEnabled, "验证失败后应能修改或重试")
         XCTAssertTrue(field.isEnabled)
         XCTAssertEqual((field.value as? String)?.count, 32, "验证失败应保留全部输入，不能误触清空")

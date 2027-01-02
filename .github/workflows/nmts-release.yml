@@ -30,6 +30,8 @@ on:
         required: true
       NMTS_ANDROID_KEY_PASSWORD:
         required: true
+      NMTS_AUDIO_CHECK_TOKEN:
+        required: true
 
 permissions:
   contents: read
@@ -74,6 +76,11 @@ jobs:
   cloud:
     needs: preflight
     uses: ./.github/workflows/nmts-cloud.yml
+  transport:
+    needs: preflight
+    uses: ./.github/workflows/nmts-deployment.yml
+    secrets:
+      NMTS_AUDIO_CHECK_TOKEN: ${{ secrets.NMTS_AUDIO_CHECK_TOKEN }}
   android:
     needs: preflight
     uses: ./.github/workflows/android.yml
@@ -88,7 +95,7 @@ jobs:
     needs: preflight
     uses: ./.github/workflows/ios.yml
   draft:
-    needs: [guards, cloud, android, ios]
+    needs: [guards, cloud, transport, android, ios]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

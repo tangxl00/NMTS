@@ -29,6 +29,7 @@ struct SourceManageScreen: View {
     @State private var accessCodeMessage = ""
     @State private var savingAccessCode = false
     @State private var accessCodeIsError = false
+    @State private var showingAccessCodeSaved = false
     @FocusState private var accessCodeFocused: Bool
 
     var body: some View {
@@ -124,7 +125,7 @@ struct SourceManageScreen: View {
                 if model.lastToggleRejected {
                     Text("至少保留一个音源")
                 } else {
-                    Text("检测为瞬时状态，重新点右上角「检测」可重测")
+                    Text("检测仅确认目录连接，不能代表章节可播放；重新点右上角「检测」可重测")
                 }
             }
         }
@@ -144,6 +145,11 @@ struct SourceManageScreen: View {
             didAutoProbe = true
             startProbing()
         }
+        .alert("云端授权已验证并保存", isPresented: $showingAccessCodeSaved) {
+            Button("知道了", role: .cancel) {}
+        } message: {
+            Text("个人接入权限和目录连接已验证。章节播放仍需内容平台提供可用地址。")
+        }
     }
 
     private func saveAccessCode() {
@@ -159,7 +165,7 @@ struct SourceManageScreen: View {
         }
         savingAccessCode = true
         accessCodeIsError = false
-        accessCodeMessage = "正在连接云端验证，请稍候（最长约 30 秒）…"
+        accessCodeMessage = "正在验证个人授权和云端目录，请稍候…"
         Task { @MainActor in
             defer { savingAccessCode = false }
             do {
@@ -167,8 +173,9 @@ struct SourceManageScreen: View {
                 try NMTSAccessCodeStore.save(candidate)
                 accessCode = ""
                 hasSavedAccessCode = true
-                accessCodeMessage = "云端授权已验证并保存"
+                accessCodeMessage = "云端授权已验证并保存；具体章节仍由内容平台校验访问权限"
                 accessCodeIsError = false
+                showingAccessCodeSaved = true
                 startProbing()
             } catch let error as NMTSCloud.ServiceError {
                 accessCodeIsError = true
@@ -229,7 +236,7 @@ struct SourceManageScreen: View {
                     .foregroundStyle(.secondary)
             }
         case .ok(let ms):
-            Text(ms >= 2000 ? "较慢 · \(ms) ms" : "正常 · \(ms) ms")
+            Text(ms >= 2000 ? "目录较慢 · \(ms) ms" : "目录正常 · \(ms) ms")
                 .font(.caption)
                 .foregroundStyle(ms >= 2000 ? Color.orange : Color.green)
         case .unavailable:

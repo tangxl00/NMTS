@@ -33,6 +33,43 @@ class XimalayaApi {
   final Future<String?> Function() _tokenProvider;
   Future<void>? _cleanup;
 
+  static const _accessUpgradeMessage = '云端需更新授权验证接口，请联系服务管理员';
+  static const _diagnosticCodes = {
+    'ACCESS_REQUIRED',
+    'ACCESS_SCOPE_DENIED',
+    'UPSTREAM_ACCESS_DENIED',
+    'PLAYBACK_URL_UNAVAILABLE',
+    'UPSTREAM_UNAVAILABLE',
+  };
+
+  // Only the cloud contract's fixed codes select local messages. Provider text
+  // may contain private details and must never become a user-facing error.
+  static String _failureMessage(int? status, Object? data) {
+    final rawCode = data is Map ? data['code'] : null;
+    final code = rawCode is String && _diagnosticCodes.contains(rawCode)
+        ? rawCode : null;
+    switch (code) {
+      case 'ACCESS_REQUIRED':
+        return '请到「我的 → 云端授权」填写有效的个人授权码';
+      case 'ACCESS_SCOPE_DENIED':
+        return '此授权码仅用于目录检查，请填写个人云端授权码';
+      case 'UPSTREAM_ACCESS_DENIED':
+        return '内容平台拒绝了云端请求，请联系服务管理员检查平台登录状态或内容权限';
+      case 'PLAYBACK_URL_UNAVAILABLE':
+        return '云端未获取到可用播放地址，请稍后重试';
+      case 'UPSTREAM_UNAVAILABLE':
+        return '内容服务暂不可用，请稍后重试';
+      default:
+        if (status == 401) {
+          return '请到「我的 → 云端授权」填写有效的个人授权码';
+        }
+        if (status == 403) {
+          return '云端请求被拒绝，暂时无法确认原因，请联系服务管理员';
+        }
+        return '云音源暂不可用，请稍后重试';
+    }
+  }
+
   Uri _endpoint(String route) {
     final base = Uri.tryParse(_baseUrl);
     if (base == null || base.scheme != 'https' || base.host.isEmpty ||
@@ -68,19 +105,23 @@ class XimalayaApi {
           responseType: ResponseType.json,
           connectTimeout: const Duration(seconds: 15),
           receiveTimeout: const Duration(seconds: 20),
-          validateStatus: (status) => status != null && status >= 200 && status < 500,
+          validateStatus: (status) => status != null && status >= 200 && status < 600,
         ),
       );
-      if (response.statusCode == 401) {
-        throw ApiException('云端授权码无效或已过期，请到「我的 → 云端授权」更新');
-      }
-      if (response.statusCode == 403) {
-        throw ApiException('当前云端授权码无权访问此内容');
-      }
-      if (response.statusCode != 200 || response.redirects.isNotEmpty ||
+      if (response.redirects.isNotEmpty ||
           response.realUri.origin != endpoint.origin ||
-          response.realUri.path != endpoint.path || response.data is! Map) {
+          response.realUri.path != endpoint.path) {
         throw ApiException('云音源暂不可用，请稍后重试');
+      }
+      if (route == 'access' && {404, 405, 501}.contains(response.statusCode)) {
+        throw ApiException(_accessUpgradeMessage);
+      }
+      if (response.statusCode != 200) {
+        throw ApiException(_failureMessage(response.statusCode, response.data));
+      }
+      if (response.data is! Map) {
+        throw ApiException(route == 'access'
+            ? _accessUpgradeMessage : '云音源暂不可用，请稍后重试');
       }
       return Map<String, dynamic>.from(response.data as Map);
     } on DioException {
@@ -183,6 +224,10 @@ class XimalayaApi {
   }
 
   Future<void> probe() async {
+    final access = await _request('access');
+    if (access['access'] != 'personal') {
+      throw ApiException(_accessUpgradeMessage);
+    }
     await categoryAlbums(3);
   }
 }

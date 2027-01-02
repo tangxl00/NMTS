@@ -26,7 +26,7 @@ class _SourceManageScreenState extends State<SourceManageScreen> {
 
   // v2.8.3（牛马听书）：仅保留喜马拉雅FM；导入为本地功能入口。
   static const _rows = <({String id, String name, String? note})>[
-    (id: SourceRegistry.ximalayaFm, name: '喜马拉雅FM', note: '个人云端授权'),
+    (id: SourceRegistry.ximalayaFm, name: '喜马拉雅FM', note: '仅检测目录'),
     (
       id: SourceRegistry.importSource,
       name: '导入',
@@ -144,7 +144,7 @@ class _SourceManageScreenState extends State<SourceManageScreen> {
         );
       case ProbeState.ok:
         return Text(
-          '${(_latency[id]??0)>2500?"较慢":"正常"} · ${_latency[id] ?? 0} ms',
+          '${id == SourceRegistry.ximalayaFm ? "目录" : ""}${(_latency[id]??0)>2500?"较慢":"正常"} · ${_latency[id] ?? 0} ms',
           style: TextStyle(fontSize: 12, color: (_latency[id]??0)>2500?Colors.orange:Colors.green),
         );
       case ProbeState.unavailable:

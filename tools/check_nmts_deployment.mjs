@@ -31,6 +31,12 @@ const anonymous = await request('audio/v1/browse?category=3');
 assert.equal(anonymous.status, 401, 'A configured private source must deny anonymous access');
 const metadataToken = process.env.NMTS_AUDIO_CHECK_TOKEN;
 assert.ok(metadataToken, 'Metadata-only check credential must be configured');
+const capability = await fetch(endpoint('audio/v1/access'), {
+  headers: { Authorization: 'Bearer ' + metadataToken, Accept: 'application/json' },
+  redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(20000)
+});
+assert.equal(capability.status, 403, 'Directory-only credentials must not validate as personal access');
+assert.equal((await capability.json()).code, 'ACCESS_SCOPE_DENIED');
 const browse = await fetch(endpoint('audio/v1/browse?category=3&page=1'), {
   headers: { Authorization: 'Bearer ' + metadataToken, Accept: 'application/json' },
   redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(20000)
@@ -42,6 +48,6 @@ await appendFile(process.env.GITHUB_STEP_SUMMARY, [
   '## NMTS 云端部署验证', '', '实际部署提交：`' + expected + '`',
   '检查代码提交：`' + process.env.GITHUB_SHA + '`（客户端更新不改变已部署后端）。',
   '独立函数健康检查、GET/POST 旧凭据接口 410、无效授权码被拒绝、响应禁止缓存：通过。',
-  '匿名访问拒绝、专用只读目录凭据和目录 JSON 结构：通过。',
+  '匿名访问拒绝、目录专用凭据不能作为个人授权、目录 JSON 结构：通过。',
   '未使用个人授权码，不请求播放地址或媒体；不证明个人摘要配置与真实播放成功。', ''
 ].join('\n'));

@@ -52,7 +52,7 @@ test('catalog check credentials cannot resolve playback or become ordinary user 
   try {
     const { verifyAudio } = require('../verify');
     assert.equal(await verifyAudio('Bearer ' + code, 'browse'), 200);
-    for (const op of ['play', 'chapters', 'album', 'search', 'ranks', undefined]) {
+    for (const op of ['access', 'play', 'chapters', 'album', 'search', 'ranks', undefined]) {
       assert.equal(await verifyAudio('Bearer ' + code, op), 403);
     }
     assert.equal(await verifyAudio(undefined, 'browse'), 401);

@@ -1,3 +1,7 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -10,18 +14,32 @@ import 'package:tingyou/services/nmts_cloud.dart';
 
 const _album = {'albumId': 42, 'title': '云端专辑'};
 
+class _FixtureAdapter implements HttpClientAdapter {
+  _FixtureAdapter(this.respond, this.status);
+
+  final Object? Function(RequestOptions request) respond;
+  final int status;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async => ResponseBody.fromString(
+    jsonEncode(respond(options)), status,
+    headers: {Headers.contentTypeHeader: [Headers.jsonContentType]},
+  );
+
+  @override
+  void close({bool force = false}) {}
+}
+
 Dio _fixture(
   Object? Function(RequestOptions request) respond, {
   int status = 200,
 }) {
   final dio = Dio();
-  dio.interceptors.add(InterceptorsWrapper(onRequest: (request, handler) {
-    handler.resolve(Response<dynamic>(
-      requestOptions: request,
-      statusCode: status,
-      data: respond(request),
-    ));
-  }));
+  dio.httpClientAdapter = _FixtureAdapter(respond, status);
   return dio;
 }
 
@@ -69,19 +87,41 @@ void main() {
     expect(preferences.containsKey('xmly_cookie_at_v1'), isFalse);
   });
 
-  test('路由保留二级分类，音源检测始终探测数字分类 3', () async {
+  test('路由保留二级分类，保存验证先检查个人权限再探测分类 3', () async {
+    final routes = <String>[];
     final queries = <Map<String, dynamic>>[];
     final api = _api(_fixture((request) {
+      routes.add(request.uri.path);
       queries.add(Map<String, dynamic>.from(request.queryParameters));
+      expect(request.headers['Authorization'], 'Bearer personal-code-for-nmts-user-0001');
+      if (request.uri.path.endsWith('/access')) return {'access': 'personal'};
       return {'items': <Object>[], 'hasMore': false};
     }));
     await SourceRouter(ximalaya: api)
         .discoverCategory(SourceRegistry.ximalayaFm, '3|文学', page: 2);
     await api.probe();
+    expect(routes, [
+      '/nmts/audio/v1/browse',
+      '/nmts/audio/v1/access',
+      '/nmts/audio/v1/browse',
+    ]);
     expect(queries, [
       {'category': 3, 'subcategory': '文学', 'page': 2},
+      <String, dynamic>{},
       {'category': 3, 'page': 1},
     ]);
+  });
+
+  test('目录检查专用码在个人权限检查时被拒绝且不会继续请求目录', () async {
+    final routes = <String>[];
+    final api = _api(_fixture((request) {
+      routes.add(request.uri.path);
+      return {'code': 'ACCESS_SCOPE_DENIED', 'error': 'untrusted provider details'};
+    }, status: 403));
+    await expectLater(api.probe(), throwsA(isA<ApiException>().having(
+      (error) => error.message, 'message', '此授权码仅用于目录检查，请填写个人云端授权码',
+    )));
+    expect(routes, ['/nmts/audio/v1/access']);
   });
 
   test('播放传递 albumId 与 chapterId，不把授权码传给音频站点', () async {
@@ -114,7 +154,7 @@ void main() {
       return {'items': <Object>[], 'hasMore': false};
     });
     for (final token in [null, '']) {
-      await _api(dio, token: token).probe();
+      await _api(dio, token: token).categoryAlbums(3);
     }
     expect(requests, 2);
     for (final token in ['bad code']) {
@@ -128,6 +168,64 @@ void main() {
     test('云端返回 $status 时报告授权或服务错误', () async {
       final api = _api(_fixture((_) => {'error': 'rejected'}, status: status));
       await expectLater(api.probe(), throwsA(isA<ApiException>()));
+    });
+  }
+
+  test('502 播放地址缺失保留固定诊断，不被 Dio 通用网络错误覆盖', () async {
+    final api = _api(_fixture((request) {
+      expect(request.uri.path, '/nmts/audio/v1/play');
+      return {'code': 'PLAYBACK_URL_UNAVAILABLE', 'error': 'secret upstream response'};
+    }, status: 502));
+    await expectLater(api.playUrl(42, 73), throwsA(isA<ApiException>().having(
+      (error) => error.message, 'message', '云端未获取到可用播放地址，请稍后重试',
+    )));
+  });
+
+  for (final row in [
+    (401, 'ACCESS_REQUIRED', '请到「我的 → 云端授权」填写有效的个人授权码'),
+    (403, 'UPSTREAM_ACCESS_DENIED', '内容平台拒绝了云端请求，请联系服务管理员检查平台登录状态或内容权限'),
+    (503, 'UPSTREAM_UNAVAILABLE', '内容服务暂不可用，请稍后重试'),
+    (403, 'unknown-provider-code', '云端请求被拒绝，暂时无法确认原因，请联系服务管理员'),
+  ]) {
+    test('只按固定诊断码 ${row.$2} 区分个人授权与平台响应', () async {
+      final api = _api(_fixture((_) => {
+        'code': row.$2, 'error': '未购买 secret-provider-session',
+      }, status: row.$1));
+      await expectLater(api.categoryAlbums(3), throwsA(isA<ApiException>().having(
+        (error) => error.message, 'message', row.$3,
+      )));
+    });
+  }
+
+  for (final status in [404, 405, 501]) {
+    test('旧云端 access 接口返回 $status 时提示升级并且不回退目录验证', () async {
+      final routes = <String>[];
+      final api = _api(_fixture((request) {
+        routes.add(request.uri.path);
+        return {'error': 'legacy endpoint'};
+      }, status: status));
+      await expectLater(api.probe(), throwsA(isA<ApiException>().having(
+        (error) => error.message, 'message', '云端需更新授权验证接口，请联系服务管理员',
+      )));
+      expect(routes, ['/nmts/audio/v1/access']);
+    });
+  }
+
+  for (final payload in <Object>[
+    {'items': <Object>[], 'hasMore': false},
+    {'access': 'metadata'},
+    'legacy non-object response',
+  ]) {
+    test('旧云端 200 响应未确认 personal 时不得继续目录请求：$payload', () async {
+      final routes = <String>[];
+      final api = _api(_fixture((request) {
+        routes.add(request.uri.path);
+        return payload;
+      }));
+      await expectLater(api.probe(), throwsA(isA<ApiException>().having(
+        (error) => error.message, 'message', '云端需更新授权验证接口，请联系服务管理员',
+      )));
+      expect(routes, ['/nmts/audio/v1/access']);
     });
   }
 

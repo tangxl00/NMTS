@@ -2,7 +2,9 @@
 
 // Normal catalog endpoints only. This adapter never decrypts a paid response or
 // follows a content URL; playback returns only a URL supplied by the normal API.
-const reject = status => { throw Object.assign(new Error('内容服务暂不可用'), { status }); };
+const reject = (status, code = status === 403 ? 'UPSTREAM_ACCESS_DENIED' : 'UPSTREAM_UNAVAILABLE') => {
+  throw Object.assign(new Error('内容服务暂不可用'), { status, code });
+};
 const text = value => String(value ?? '').replace(/<[^>]*>/g, '').trim().slice(0, 8192);
 const number = value => Number.isFinite(Number(value)) && Number(value) >= 0
   ? Math.min(Number.MAX_SAFE_INTEGER, Math.trunc(Number(value))) : 0;
@@ -129,7 +131,9 @@ exports.createXimalayaProvider = function ({ env = process.env, request = global
     if (operation === 'play') {
       const data = await json('/tracks/' + id(query.get('chapterId')) + '.json', {}, true);
       const url = https(data.play_path_64 || data.play_path_32 || data.play_path);
-      if (!url) reject(403);
+      // A missing ordinary URL does not establish whether a session, entitlement,
+      // provider response format or content availability caused the omission.
+      if (!url) reject(502, 'PLAYBACK_URL_UNAVAILABLE');
       return { url };
     }
     reject(404);

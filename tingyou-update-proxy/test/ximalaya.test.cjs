@@ -95,7 +95,8 @@ test('playback uses only a normal direct URL and never falls back to a paid endp
   assert.equal(f.calls[0].init.headers.Cookie, 'session=fixture-cloud-cookie');
   assert.equal(f.calls[0].init.headers.Authorization, undefined);
   const unavailable = provider(() => ({ is_paid: true, ep: 'unsupported-encrypted-response' }));
-  await assert.rejects(unavailable.get('play', { chapterId: '77' }), error => error.status === 403);
+  await assert.rejects(unavailable.get('play', { chapterId: '77' }),
+    error => error.status === 502 && error.code === 'PLAYBACK_URL_UNAVAILABLE');
   assert.equal(unavailable.calls.length, 1);
 });
 

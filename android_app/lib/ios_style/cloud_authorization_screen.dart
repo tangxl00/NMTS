@@ -30,7 +30,7 @@ class _CloudAuthorizationScreenState extends State<CloudAuthorizationScreen> {
   String _message = '';
 
   bool get _configured => widget.serviceConfigured ??
-      NmtsCloud.endpoint('audio/v1/browse') != null;
+      NmtsCloud.endpoint('audio/v1/access') != null;
   bool get _canSave => !_loading && !_busy && _configured &&
       _controller.text.trim().isNotEmpty;
 
@@ -63,9 +63,11 @@ class _CloudAuthorizationScreenState extends State<CloudAuthorizationScreen> {
 
   Future<void> _save() async {
     if (!_canSave) return;
+    FocusScope.of(context).unfocus();
     setState(() {
       _busy = true;
-      _message = '';
+      _isError = false;
+      _message = '正在验证个人云端授权并检查目录，请稍候…';
     });
     try {
       final code = NmtsCloudSession.normalize(_controller.text);
@@ -81,8 +83,21 @@ class _CloudAuthorizationScreenState extends State<CloudAuthorizationScreen> {
       setState(() {
         _hasSavedCode = true;
         _isError = false;
-        _message = '云端授权已验证并保存，返回后即可使用音源';
+        _message = '云端授权已验证并保存；具体章节仍由内容平台校验访问权限';
       });
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('授权验证成功'),
+          content: const Text('个人云端授权已保存。可以返回音源页重试；具体章节仍由内容平台校验访问权限。'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('知道了'),
+            ),
+          ],
+        ),
+      );
     } on FormatException catch (error) {
       _showError(error.message);
     } on ApiException catch (error) {
@@ -137,7 +152,7 @@ class _CloudAuthorizationScreenState extends State<CloudAuthorizationScreen> {
         children: [
           const Text('牛马听书云端音源', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
           const SizedBox(height: 12),
-          const Text('公开内容无需授权码。使用受保护的云端服务时，输入管理员单独提供给你的授权码；保存前会验证，验证失败时保留原有授权。'),
+          const Text('公开内容无需授权码。使用受保护的云端服务时，填写管理员提供的「手机授权码」原文，不要填写 64 位摘要、Cookie 或目录检查专用码。保存前会验证个人接入权限和目录响应；这不代表已获得内容平台的播放权限。验证失败时保留原有授权。'),
           const SizedBox(height: 20),
           if (!_configured) ...[
             Text('此版本尚未配置云服务地址，请联系服务管理员。',
