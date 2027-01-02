@@ -9,6 +9,8 @@ final class NMTSOnboardingUITests: XCTestCase {
         app.launchEnvironment["NMTS_UI_TEST_DISCOVERY_FIXTURE"] = "1"
         app.launchAfterSplash()
         app.tabBars.buttons["发现"].tap()
+        let categoryTabs = app.scrollViews["discover_category_tabs"]
+        XCTAssertTrue(categoryTabs.waitForExistence(timeout: 8))
         let tabs = [3, 12, 6, 9, 15].map { app.buttons["ximalaya_category_\($0)"] }
         for tab in tabs { XCTAssertTrue(tab.waitForExistence(timeout: 8)) }
         for pair in zip(tabs, tabs.dropFirst()) {
@@ -22,7 +24,7 @@ final class NMTSOnboardingUITests: XCTestCase {
         XCTAssertLessThan(first.frame.minX, second.frame.minX)
         attach(app, name: "04-discover-five-tabs-book-grid-fixture")
         XCTAssertFalse(app.buttons["discover_subcategory_menu"].exists, "子分类直接归属上方各父分类")
-        tabs[0].tap()
+        tapCategory(tabs[0], in: categoryTabs)
         XCTAssertTrue(app.buttons["全部"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["文学"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["正史"].exists, "有声书菜单不能混入其他父分类的选项")
@@ -30,17 +32,17 @@ final class NMTSOnboardingUITests: XCTestCase {
         app.buttons["文学"].tap()
         XCTAssertTrue(app.staticTexts["文学 · 1"].waitForExistence(timeout: 8))
         XCTAssertEqual(tabs[0].value as? String, "文学")
-        tabs[3].tap()
+        tapCategory(tabs[3], in: categoryTabs)
         XCTAssertTrue(app.buttons["正史"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["文学"].exists, "历史菜单只提供自己的子分类")
         app.buttons["全部"].tap()
         XCTAssertTrue(app.staticTexts["历史 · 1"].waitForExistence(timeout: 8))
         XCTAssertEqual(tabs[3].value as? String, "全部")
-        tabs[3].tap()
+        tapCategory(tabs[3], in: categoryTabs)
         app.buttons["正史"].tap()
         XCTAssertTrue(app.staticTexts["正史 · 1"].waitForExistence(timeout: 8))
         XCTAssertEqual(tabs[3].value as? String, "正史")
-        tabs[4].tap()
+        tapCategory(tabs[4], in: categoryTabs)
         XCTAssertTrue(app.buttons["架空"].waitForExistence(timeout: 5))
         app.buttons["全部"].tap()
         XCTAssertTrue(app.staticTexts["广播剧 · 1"].waitForExistence(timeout: 8))
@@ -97,6 +99,20 @@ final class NMTSOnboardingUITests: XCTestCase {
         app.buttons["mine_cloud_authorization"].tap()
         XCTAssertTrue(app.secureTextFields["cloud_access_code"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["cloud_access_save"].isEnabled, "未提交的草稿不应在重启后保存")
+    }
+
+    private func tapCategory(_ category: XCUIElement, in tabs: XCUIElement) {
+        // 选中的子分类文字会扩大父菜单；只滚动分类栏，不移动下方书籍网格。
+        for _ in 0..<4 {
+            if category.isHittable && tabs.frame.contains(category.frame) { break }
+            if category.frame.minX < tabs.frame.minX {
+                tabs.swipeRight()
+            } else {
+                tabs.swipeLeft()
+            }
+        }
+        XCTAssertTrue(category.isHittable, "父分类菜单必须滚动到可点击范围")
+        category.tap()
     }
 
     private func assertEmptyShelf(_ app: XCUIApplication) {

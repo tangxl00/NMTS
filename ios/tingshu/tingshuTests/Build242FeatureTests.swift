@@ -81,12 +81,15 @@ final class Build242FeatureTests: XCTestCase {
         let ios = try Self.source("tingshu/UI/Mine/SourceManageScreen.swift")
         XCTAssertTrue(ios.contains(
             "Row(id: SourceRegistry.XIMALAYA_FM, name: \"喜马拉雅FM\", note: \"个人云端授权\")"))
+        XCTAssertTrue(ios.contains("检测仅确认目录连接，不能代表章节可播放"),
+                      "目录检测成功不能宣称章节可播放")
         XCTAssertFalse(ios.contains("Row(id: SourceRegistry.YTYSXS"))
         XCTAssertFalse(ios.contains("Row(id: SourceRegistry.QINGTING"))
 
         let and = try Self.source("../../android_app/lib/ios_style/source_manage_screen.dart")
         XCTAssertTrue(and.contains(
-            "(id: SourceRegistry.ximalayaFm, name: '喜马拉雅FM', note: '个人云端授权')"))
+            "(id: SourceRegistry.ximalayaFm, name: '喜马拉雅FM', note: '仅检测目录')"),
+                      "音源状态须明确其检测范围仅为目录")
         XCTAssertFalse(and.contains("id: SourceRegistry.ytysxs"))
         XCTAssertFalse(and.contains("id: SourceRegistry.qingting"))
     }
