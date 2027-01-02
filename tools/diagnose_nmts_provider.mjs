@@ -46,6 +46,9 @@ const shape = value => value && typeof value === 'object'
 const codes = value => Object.fromEntries(['ret', 'code', 'error_code', 'errCode', 'status']
   .filter(key => Number.isSafeInteger(value?.[key]) && Math.abs(value[key]) <= 1000000)
   .map(key => [key, value[key]]));
+const accessFlags = value => Object.fromEntries(['is_paid', 'is_free', 'isVipFirst']
+  .filter(key => typeof value?.[key] === 'boolean' || [0, 1].includes(value?.[key]))
+  .map(key => [key, value[key]]));
 try {
   const search = await json('/revision/search', { core: 'album', kw: title, page: 1, rows: 20 });
   const albums = search.data?.result?.response?.docs; assert.ok(Array.isArray(albums));
@@ -61,6 +64,7 @@ try {
       const chapterId = id(row.trackId); const data = await json(`/tracks/${chapterId}.json`, {}, true);
       record({ stage: 'track-shape', albumId, chapterId,
         rootKeys: shape(data), dataKeys: shape(data.data), rootCodes: codes(data), dataCodes: codes(data.data),
+        accessFlags: accessFlags(data),
         root: Object.fromEntries(fields.map(key => [key, candidate(data[key])])),
         data: Object.fromEntries(fields.map(key => [key, candidate(data.data?.[key])])) });
     }
