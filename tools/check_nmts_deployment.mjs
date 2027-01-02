@@ -1,6 +1,20 @@
 // Transport verification runs only on a GitHub hosted runner and never fetches audio.
 import assert from 'node:assert/strict';
 import { appendFile } from 'node:fs/promises';
+const diagnosticFetch = globalThis.fetch;
+globalThis.fetch = async (input, options) => {
+  const target = new URL(input);
+  const stage = target.hostname.endsWith('.xmcdn.com') ? 'cover image' : target.pathname;
+  console.log('Transport request:', options?.method || 'GET', target.hostname, stage);
+  try {
+    const response = await diagnosticFetch(input, options);
+    console.log('Transport response:', target.hostname, stage, response.status);
+    return response;
+  } catch (error) {
+    console.log('Transport failure:', target.hostname, stage, error.name, error.cause?.code);
+    throw error;
+  }
+};
 assert.equal(process.env.GITHUB_ACTIONS, 'true');
 assert.equal(process.env.RUNNER_ENVIRONMENT, 'github-hosted');
 assert.equal(process.env.GITHUB_REPOSITORY, 'tangxl00/NMTS');
