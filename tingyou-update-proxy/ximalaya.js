@@ -30,6 +30,8 @@ const playbackURL = value => {
   } catch {}
   return '';
 };
+const playbackFieldState = value => value === undefined ? 'missing' : value === null ? 'null'
+  : typeof value !== 'string' ? 'non_string' : !value.trim() ? 'empty' : 'rejected';
 const cover = value => {
   if (typeof value !== 'string') return '';
   let raw = value.trim();
@@ -64,7 +66,8 @@ const book = row => ({
   ...(row.isFinished === undefined ? {} : { status: number(row.isFinished) })
 });
 
-exports.createXimalayaProvider = function ({ env = process.env, request = globalThis.fetch } = {}) {
+exports.createXimalayaProvider = function ({ env = process.env, request = globalThis.fetch,
+  diagnostic = event => console.warn(JSON.stringify(event)) } = {}) {
   return async (operation, query) => {
     const deadline = AbortSignal.timeout(24000);
     const cookie = env.NMTS_AUDIO_COOKIE || '';
@@ -165,7 +168,16 @@ exports.createXimalayaProvider = function ({ env = process.env, request = global
         .map(playbackURL).find(Boolean);
       // A missing ordinary URL does not establish whether a session, entitlement,
       // provider response format or content availability caused the omission.
-      if (!url) reject(502, 'PLAYBACK_URL_UNAVAILABLE');
+      if (!url) {
+        // Log only fixed state labels. Never include chapter IDs, titles, URLs,
+        // response bodies, request headers or any part of a runtime credential.
+        try {
+          diagnostic({ event: 'nmts_playback_url_unavailable', provider: 'ximalaya',
+            cookieConfigured: Boolean(cookie), fields: Object.fromEntries(
+              ['play_path_64', 'play_path_32', 'play_path'].map(key => [key, playbackFieldState(data[key])])) });
+        } catch {}
+        reject(502, 'PLAYBACK_URL_UNAVAILABLE');
+      }
       return { url };
     }
     reject(404);

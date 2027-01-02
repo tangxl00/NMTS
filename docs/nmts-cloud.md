@@ -72,6 +72,8 @@ GitHub 仓库 Variables 只需要公开的 `NMTS_CLOUD_BASE_URL`，例如服务�
 | `PLAYBACK_URL_UNAVAILABLE` | 普通响应未提供可用播放地址，不能据此断言未购买（502） |
 | `UPSTREAM_UNAVAILABLE` | 上游服务或响应暂不可用 |
 
+普通播放响应没有可用地址时，函数日志记录固定事件 `nmts_playback_url_unavailable`。日志仅包含是否配置云端会话，以及三个已知候选字段的 `missing`、`null`、`non_string`、`empty`、`rejected` 状态；不记录凭据、响应正文、媒体 URL、书名或章节 ID。`cookieConfigured=true` 仅代表配置存在，不证明平台登录状态有效。诊断不增加任何接口回退或媒体请求。
+
 本次诊断不增加付费接口回退或解密，也不改变内容权限。线上日志中目录成功、播放返回 403 只能定位到播放阶段；旧响应没有细分原因，不能单靠旧文案判定是否缺少会员权益。
 
 ## 验证与交付

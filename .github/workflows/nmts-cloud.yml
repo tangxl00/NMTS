@@ -17,6 +17,10 @@ on:
         description: 'Optional exact book title for read-only anonymous provider JSON diagnostics (no media)'
         type: string
         default: ''
+      upload_function_package:
+        description: 'Upload this verified package to a short-lived pre-authorized function staging object'
+        type: boolean
+        default: false
   workflow_call:
 
 permissions:
@@ -94,6 +98,11 @@ jobs:
             ${{ runner.temp }}/nmts-cloud/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 14
+      - name: Upload verified package to prepared function staging object
+        if: github.event_name == 'workflow_dispatch' && inputs.upload_function_package
+        env:
+          NMTS_FUNCTION_UPLOAD: ${{ secrets.NMTS_FUNCTION_UPLOAD }}
+        run: node ../tools/upload_nmts_function.mjs
       - name: Record deployment package status
         run: |
           echo "Cloud source package commit: $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
